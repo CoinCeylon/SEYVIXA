@@ -4,9 +4,14 @@
 import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
 import { z } from "zod";
 import {
+  type BudgetStub,
+  type BudgetSummary,
+  createProcurementRequestSchema,
+  createQuoteRequestSchema,
   gatewayRequestSchema,
   gatewayResponseSchema,
   idSchema,
+  procurementDetailResponseSchema,
   positiveLkrAmountSchema,
   timestampSchema,
   type ReasonCode,
@@ -21,6 +26,15 @@ import {
 } from "./actions.ts";
 import { BudgetGuardError, type BudgetGuard } from "@seyvixa/budget";
 import { authenticateAgent, type Queryable } from "./agent-auth.ts";
+import {
+  getOwnedProcurement,
+  insertProcurement,
+  insertQuote,
+  listDecisionLog,
+  listPermissions,
+  listQuotes,
+  supplierExists,
+} from "./owner-scope.ts";
 import { createTicket } from "./tickets.ts";
 import { API_GRANT_ISSUER, checkScopesForNewGrant, createGrant } from "./grants.ts";
 import {
@@ -78,6 +92,9 @@ export type AppOptions = {
   escrow?: EscrowConfig;
   // The budget guard (T4.1a) for POST /api/budget/reservations. Without it that route answers 500.
   budget?: BudgetGuard;
+  // Read-only budget summary for GET /api/procurements/:id (guide 4.3 getBudget, Prabhath's T4.3). Until it is
+  // connected the route returns a clearly marked stub, never made-up numbers.
+  getBudget?: (procurementId: string) => Promise<BudgetSummary>;
   logger?: false | { stream?: NodeJS.WritableStream; level?: string };
   now?: () => Date;
 };
@@ -374,6 +391,64 @@ export function buildApp(options: AppOptions): FastifyInstance {
       status: reserved.reservation.status,
       repeated: reserved.repeated,
     });
+  });
+
+  // The owner for the procurement routes (T1.6, Blueprint 9 item 10). Only the server-side session counts. An
+  // Authorization header (an agent credential) is ignored, so an agent can never use these routes. Null means 401.
+  const sessionOwner = async (request: FastifyRequest): Promise<string | null> => {
+    const ownerId = await getSessionOwnerId(request);
+    if (typeof ownerId !== "string" || ownerId === "") return null;
+    const owner = await db.query("SELECT id FROM users WHERE id = $1", [ownerId]);
+    return owner.rows.length === 1 ? ownerId : null;
+  };
+  const budgetStub: BudgetStub = { stub: true, message: "getBudget (T4.3) is not connected yet" };
+
+  // Create a procurement request (T1.6, Blueprint 4.3, 7). The body is strict (no owner_id, no description); the
+  // deadline is written into the description (D30). The procurement row and its audit event are one statement.
+  app.post("/api/procurements", async (request, reply) => {
+    const ownerId = await sessionOwner(request);
+    if (ownerId === null) return reply.code(401).send({ error: "UNAUTHENTICATED" });
+    const body = createProcurementRequestSchema.safeParse(request.body);
+    if (!body.success) return reply.code(400).send({ error: "INVALID_REQUEST" });
+    const { items, quantity, deadline, budget_lkr: budget } = body.data;
+    const created = await insertProcurement(db, ownerId, { description: `Buy ${quantity} ${items}. Deliver by ${deadline}.`, budget });
+    request.log.info({ event: "procurement_created", owner_id: ownerId }, "procurement created");
+    return reply.code(201).send(created);
+  });
+
+  // Request, workflow status, quotes, the owner's agent permissions, the decision log and the budget summary
+  // (decision D1: no separate feed route). Another owner's or an unknown procurement is the same 404.
+  app.get("/api/procurements/:id", async (request, reply) => {
+    const ownerId = await sessionOwner(request);
+    if (ownerId === null) return reply.code(401).send({ error: "UNAUTHENTICATED" });
+    const params = paramsSchema.safeParse(request.params);
+    if (!params.success) return reply.code(400).send({ error: "INVALID_REQUEST" });
+    const id = params.data.id.toLowerCase();
+    const procurement = await getOwnedProcurement(db, ownerId, id);
+    if (procurement === null) return reply.code(404).send({ error: "NOT_FOUND" });
+    const response = procurementDetailResponseSchema.parse({
+      procurement,
+      quotes: await listQuotes(db, ownerId, id),
+      permissions: await listPermissions(db, ownerId),
+      decision_log: await listDecisionLog(db, ownerId, id),
+      budget: options.getBudget === undefined ? budgetStub : await options.getBudget(id),
+    });
+    return reply.code(200).send(response);
+  });
+
+  // Store a supplier quote for one of the owner's procurements (T1.6, Blueprint 7). quote_data is untrusted supplier
+  // data: stored as received, never interpreted. The quote row and its audit event are one statement.
+  app.post("/api/quotes", async (request, reply) => {
+    const ownerId = await sessionOwner(request);
+    if (ownerId === null) return reply.code(401).send({ error: "UNAUTHENTICATED" });
+    const body = createQuoteRequestSchema.safeParse(request.body);
+    if (!body.success) return reply.code(400).send({ error: "INVALID_REQUEST" });
+    const { procurement_id: procurementId, supplier_id: supplierId, amount_lkr: amount, quote_data: quoteData } = body.data;
+    if (!(await supplierExists(db, supplierId))) return reply.code(400).send({ error: "INVALID_REQUEST" });
+    const stored = await insertQuote(db, ownerId, { procurementId: procurementId.toLowerCase(), supplierId: supplierId.toLowerCase(), amount, quoteData });
+    if (stored === null) return reply.code(404).send({ error: "NOT_FOUND" });
+    request.log.info({ event: "quote_stored", owner_id: ownerId }, "quote stored");
+    return reply.code(201).send(stored);
   });
 
   app.post("/api/agents/:id/grants", async (request, reply) => {
