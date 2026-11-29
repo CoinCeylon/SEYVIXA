@@ -132,3 +132,58 @@ export async function listPermissions(db: Queryable, ownerId: string): Promise<P
     revoked_at: r.revoked_at === null ? null : iso(r.revoked_at),
   }));
 }
+
+// T2.2, Blueprint 6.5: wallet registration challenges. challenges carries owner_id (D27), so every query filters on it.
+export async function insertRegistrationChallenge(db: Queryable, ownerId: string, nonce: string, expiresAt: Date): Promise<void> {
+  await db.query(
+    "INSERT INTO challenges (purpose, owner_id, nonce, expires_at) VALUES ('wallet_registration', $1, $2, $3)",
+    [ownerId, nonce, expiresAt],
+  );
+}
+
+// The owner's newest challenge that is unused and not expired at "now". Null when there is none.
+export async function findOpenRegistrationChallenge(
+  db: Queryable,
+  ownerId: string,
+  now: Date,
+): Promise<{ id: string; nonce: string; expires_at: Date } | null> {
+  const result = await db.query(
+    `SELECT id, nonce, expires_at FROM challenges
+      WHERE owner_id = $1 AND purpose = 'wallet_registration' AND used_at IS NULL AND expires_at > $2
+      ORDER BY expires_at DESC LIMIT 1`,
+    [ownerId, now],
+  );
+  const row = result.rows[0];
+  if (row === undefined) return null;
+  return { id: row.id as string, nonce: row.nonce as string, expires_at: row.expires_at as Date };
+}
+
+// One statement marks the challenge used, stores the key on the owner and writes the audit row. The challenge is
+// consumed only if the owner has no wallet yet and the challenge is still open, so a lost race or a second
+// registration changes nothing.
+export async function completeWalletRegistration(
+  db: Queryable,
+  input: { ownerId: string; challengeId: string; now: Date; address: string; publicKey: string; keyHash: string },
+): Promise<"OK" | "CHALLENGE_NOT_USABLE" | "ALREADY_REGISTERED"> {
+  const result = await db.query(
+    `WITH c AS (
+       UPDATE challenges SET used_at = $3
+        WHERE id = $2 AND owner_id = $1 AND purpose = 'wallet_registration' AND used_at IS NULL AND expires_at > $3
+          AND EXISTS (SELECT 1 FROM users WHERE id = $1 AND payment_key_hash IS NULL)
+        RETURNING id
+     ), u AS (
+       UPDATE users SET owner_address = $4, payment_pubkey = $5, payment_key_hash = $6
+        WHERE id = $1 AND payment_key_hash IS NULL AND EXISTS (SELECT 1 FROM c)
+        RETURNING id
+     ), e AS (
+       INSERT INTO policy_events (agent_id, action, decision, reason_code, resource)
+       SELECT NULL, 'WALLET_REGISTER', 'ALLOW', 'ALLOW', 'users/' || u.id::text FROM u
+     )
+     SELECT (SELECT count(*) FROM u)::int AS stored,
+            EXISTS (SELECT 1 FROM users WHERE id = $1 AND payment_key_hash IS NOT NULL) AS registered`,
+    [input.ownerId, input.challengeId, input.now, input.address, input.publicKey, input.keyHash],
+  );
+  const row = result.rows[0]!;
+  if ((row.stored as number) === 1) return "OK";
+  return row.registered === true ? "ALREADY_REGISTERED" : "CHALLENGE_NOT_USABLE";
+}
