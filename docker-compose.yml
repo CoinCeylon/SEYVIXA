@@ -23,6 +23,19 @@ services:
       - default
       - internal_net
 
+  connectors:
+    # T1.4: internal_net only, no published port. Agents are on agent_net and cannot reach it.
+    # Runs the repo source read-only (pnpm workspace layout); the gateway credential comes from .env.
+    image: node:26.13.1-alpine
+    working_dir: /app/services/connectors
+    command: ["node", "src/main.ts"]
+    environment:
+      CONNECTOR_GATEWAY_CREDENTIAL: ${CONNECTOR_GATEWAY_CREDENTIAL:?set CONNECTOR_GATEWAY_CREDENTIAL in .env}
+    volumes:
+      - .:/app:ro
+    networks:
+      - internal_net
+
 networks:
   agent_net: {}
   internal_net:
