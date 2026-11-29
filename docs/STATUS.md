@@ -1,6 +1,6 @@
 # SEYVIXA TrustOS — Current status
 
-Updated by Abdul. Last update: 29 Nov 2026 (from `development` after PR #64). The plan is `docs/blueprint-v4.4.md` (design) and `docs/guide.md` (who builds what). Decisions are in `docs/DECISIONS.md`. Who works on what is in `docs/prompts/README.md`. If this file disagrees with the Blueprint, the Blueprint wins.
+Updated by Abdul. Last update: 30 Nov 2026 (from `development` after PR #72). The plan is `docs/blueprint-v4.4.md` (design) and `docs/guide.md` (who builds what). Decisions are in `docs/DECISIONS.md`. Who works on what is in `docs/prompts/README.md`. If this file disagrees with the Blueprint, the Blueprint wins.
 
 A task is yours only when Abdul assigned it to you. When it is done, stop and report. Do not pick the next task from the guide.
 
@@ -31,9 +31,9 @@ About 35% overall. The backend core is the strongest part. No end-to-end flow wo
 | Database | Blueprint Section 8 tables plus additive columns. Migration `0002` adds `suppliers.payee_address` and makes the action record immutable. |
 | `contracts/cardano` (Afnan) | Datum spec, Aiken escrow validator, and a manual lock and release run on Preprod (evidence in `docs/evidence/`). The commitment salt of that run was not saved, so its commitment cannot be re-checked. Refund is not proven. |
 | `contracts/midnight` (Afnan) | Toolchain pinned, spike deployed, credential design and the Screen 3 privacy panel lists. Midnight is at spike and design level: nothing is wired to the API. |
-| `services/chain` (Divejikan) | Transaction status and `buildLockTx`. Release, refund, inspect and submit are not built. |
+| `services/chain` (Divejikan) | Transaction status, `buildLockTx`, `buildReleaseTx` and `buildRefundTx` (T7.4), and `inspectSignedTx` and `submitTx` with mismatch checks (T7.5). Not yet called by the API, because execute (T1.3) is not built. No live refund has been run. |
 | `apps/web` (Shahnas, Divejikan) | Next.js app with three routes (workspace, trust, settlement), stage indicator, persistent labels, Screen 1 request form, quote table and agent feed on mock data, and the CIP-30 wallet helper. Nothing is connected to the real API yet. |
-| Receipts (Divejikan) | Receipt format v0 and schema, the published receipt-signing public key (`keys/`), the hardened key generator (`tools/keygen`, T8.2b merged), the standalone verifier (`tools/verifier`) and the tamper demo script. A live Preprod run passed Check 3 (lock) and Check 5 (release) and failed Check 4 (commitment) because the salt was lost. The overall verdict was `REJECTED`, which is correct. The receipt generator (T8.1) is not built, so there are no real receipts yet. |
+| Receipts (Divejikan) | Receipt format v0 and schema, the published receipt-signing public key (`keys/`), the hardened key generator (`tools/keygen`, T8.2b merged), the standalone verifier (`tools/verifier`) and the tamper demo script. A live Preprod run passed Check 3 (lock) and Check 5 (release) and failed Check 4 (commitment) because the salt was lost. The overall verdict was `REJECTED`, which is correct. A real Lace Preprod wallet signature is now stored as a verifier fixture (T8.3d), so Check 2 is tested on a real signature. The receipt generator (T8.1) is not built, so there are no real receipts yet. |
 | `services/agents`, `services/connectors` | Agents: empty. Connectors (T1.4): a small internal service with supplier search, quote read and file read. Every call needs the gateway credential; a call without it gets 401. In `docker-compose.yml` on `internal_net` only, no published port (the compose service is not yet run end to end). The gateway client is `apps/api/src/connector-client.ts`; nothing calls it yet, because execute (T1.3) is not built. |
 | Prompt for the Procurement Agent | Template for Prabhath in `docs/prompts/prabhath/procurement-agent-prompt-template.md` (T4.1c, D56). |
 
@@ -43,7 +43,7 @@ About 35% overall. The backend core is the strongest part. No end-to-end flow wo
 |---|---|
 | Abdul | T1.3 execute (needs Divejikan's T7.5), T1.5 (probably already met by `policy_events` and `decision_log`; to confirm), T2.2 to T2.4 wallet registration and approvals, I2. Server start-up wiring (escrow settings, budget guard, `getBudget`). |
 | Afnan | None assigned yet. Drafts for Abdul to review: T5.4, T6.5, T6.6. |
-| Divejikan | None assigned yet. Drafts: T7.4, T7.5, T8.3d (real wallet-signed fixture and the Check 4 re-run). Later: T7.6, T7.7, T8.1, T8.6. |
+| Divejikan | None assigned yet. T7.4, T7.5 and T8.3d are merged. Later, for Abdul to assign: T7.6, T7.7, T8.1, T8.6. |
 | Prabhath | T0.4b seed script (no PR yet, so `pnpm seed` does not exist), then T4.2, then T4.3. Later: T3.1, T3.3, T3.4 (uses the prompt template). |
 | Shahnas | T10.2 interview notes. Later: Screens 2 and 3 on mock data. |
 
@@ -53,7 +53,7 @@ About 35% overall. The backend core is the strongest part. No end-to-end flow wo
 - **Server start-up must pass the escrow settings, the budget guard and `getBudget`** to `buildApp`. No env names exist for them yet.
 - **Second public place for the receipt-key fingerprint** (slide, video or submission document) is not done. Only the README has it (Blueprint 6.8).
 - **The private receipt key** must reach the server `.env` through a channel Abdul decides (D40 has a blank for it). Never chat or git.
-- **Verifier evidence:** a real Preprod run exists (2 of 3 chain checks pass), but there is no stored real wallet signature yet (T8.3d), and Check 4 needs a new lock with the salt saved.
+- **Verifier evidence:** a real Preprod run exists (2 of 3 chain checks pass) and a real wallet signature is stored (T8.3d), but Check 4 still needs a new lock with the salt saved, so there is no end-to-end `VERIFIED` result.
 - **Eligibility status** for the Procurement Agent has no source yet: the connectors (T1.4) do not return one and Midnight is not wired (D56), so it will be `unknown`.
 - **Review:** security-critical paths (`tools/verifier`, `keys/`, `tools/keygen`, `apps/api`, `contracts/cardano`, escrow and receipt code) need a review by someone other than the author (D42). Several recent PRs were merged without a recorded second review. Branch protection is not set yet, so this is enforced by hand.
 - **Node:** the repo pins 26.13.1. Some local runs use 24.x. Tests have not been run on 26.13.1 here.
