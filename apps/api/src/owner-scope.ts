@@ -187,3 +187,90 @@ export async function completeWalletRegistration(
   if ((row.stored as number) === 1) return "OK";
   return row.registered === true ? "ALREADY_REGISTERED" : "CHALLENGE_NOT_USABLE";
 }
+
+// T2.3, Blueprint 6.2 and 6.5: approval of one exact action. actions carries owner_id (D27), so every query filters on it.
+export type OwnedAction = {
+  id: string;
+  action_type: string;
+  status: string;
+  action_hash: string;
+  canonical_payload: string;
+  policy_version: string;
+};
+
+export async function getOwnedAction(db: Queryable, ownerId: string, actionId: string): Promise<OwnedAction | null> {
+  const result = await db.query(
+    "SELECT id, action_type, status, action_hash, canonical_payload, policy_version FROM actions WHERE id = $1 AND owner_id = $2",
+    [actionId, ownerId],
+  );
+  const row = result.rows[0];
+  if (row === undefined) return null;
+  return {
+    id: row.id as string,
+    action_type: row.action_type as string,
+    status: row.status as string,
+    action_hash: row.action_hash as string,
+    canonical_payload: row.canonical_payload as string,
+    policy_version: row.policy_version as string,
+  };
+}
+
+export async function getOwnerWallet(
+  db: Queryable,
+  ownerId: string,
+): Promise<{ owner_address: string; payment_pubkey: string; payment_key_hash: string } | null> {
+  const result = await db.query("SELECT owner_address, payment_pubkey, payment_key_hash FROM users WHERE id = $1", [ownerId]);
+  const row = result.rows[0];
+  if (row === undefined || row.owner_address === null || row.payment_pubkey === null || row.payment_key_hash === null) return null;
+  return {
+    owner_address: row.owner_address as string,
+    payment_pubkey: row.payment_pubkey as string,
+    payment_key_hash: row.payment_key_hash as string,
+  };
+}
+
+// One statement stores the approval, moves the action PENDING_APPROVAL to APPROVED, stores the ticket binding tag
+// and writes the audit row. approvals.nonce is UNIQUE: ON CONFLICT DO NOTHING makes a reused nonce store nothing
+// and change nothing (no error, so a surrounding transaction is not aborted). A second approval of the same
+// action finds it no longer PENDING_APPROVAL and also changes nothing. Returns true when it stored the approval.
+export async function recordApproval(
+  db: Queryable,
+  input: {
+    ownerId: string;
+    actionId: string;
+    nonce: string;
+    approvalExpiresAt: Date;
+    signature: string;
+    ticket: { storedNonce: string; expiresAt: Date };
+    now: Date;
+  },
+): Promise<boolean> {
+  const result = await db.query(
+    `WITH ap AS (
+       INSERT INTO approvals (action_hash, approver_id, expires_at, nonce, signature)
+       SELECT action_hash, $2, $4, $3, $5 FROM actions
+        WHERE id = $1 AND owner_id = $2 AND status = 'PENDING_APPROVAL' AND action_type = 'ESCROW_LOCK'
+       ON CONFLICT (nonce) DO NOTHING
+       RETURNING id
+     ), a AS (
+       UPDATE actions SET status = 'APPROVED', ticket_nonce = $6, ticket_expires_at = $7, updated_at = $8
+        WHERE id = $1 AND owner_id = $2 AND status = 'PENDING_APPROVAL' AND EXISTS (SELECT 1 FROM ap)
+        RETURNING id, procurement_id
+     ), e AS (
+       INSERT INTO policy_events (agent_id, action, decision, reason_code, resource, procurement_id, action_id)
+       SELECT NULL, 'APPROVAL_SUBMIT', 'ALLOW', 'ALLOW', 'actions/' || a.id::text, a.procurement_id, a.id FROM a
+     )
+     SELECT count(*)::int AS stored FROM a`,
+    [
+      input.actionId,
+      input.ownerId,
+      input.nonce,
+      input.approvalExpiresAt,
+      input.signature,
+      input.ticket.storedNonce,
+      input.ticket.expiresAt,
+      input.now,
+    ],
+  );
+  return (result.rows[0]!.stored as number) === 1;
+}
