@@ -14,7 +14,7 @@ About 35% overall. The backend core is the strongest part. No end-to-end flow wo
 |---|---|
 | Gateway and API | about 55% |
 | Budget | about 70% |
-| Cardano escrow | about 40% |
+| Cardano escrow | about 65% (prepare routes T7.6 and reconciliation T7.7 built; live salt-saved lock/release and live refund still pending) |
 | Midnight | about 20% |
 | Receipts and verifier | about 55% |
 | Agents | about 10% |
@@ -31,7 +31,7 @@ About 35% overall. The backend core is the strongest part. No end-to-end flow wo
 | Database | Blueprint Section 8 tables plus additive columns. Migration `0002` adds `suppliers.payee_address` and makes the action record immutable. |
 | `contracts/cardano` (Afnan) | Datum spec, Aiken escrow validator, and a manual lock and release run on Preprod (evidence in `docs/evidence/`). The commitment salt of that run was not saved, so its commitment cannot be re-checked. Refund is not proven. |
 | `contracts/midnight` (Afnan) | Toolchain pinned, spike deployed, credential design and the Screen 3 privacy panel lists. Midnight is at spike and design level: nothing is wired to the API. |
-| `services/chain` (Divejikan) | Transaction status, `buildLockTx`, `buildReleaseTx` and `buildRefundTx` (T7.4), and `inspectSignedTx` and `submitTx` with mismatch checks (T7.5). Not yet called by the API, because execute (T1.3) is not built. No live refund has been run. |
+| `services/chain` (Divejikan) | Transaction status (`getTxStatus`), `buildLockTx` (T7.3), `buildReleaseTx` and `buildRefundTx` (T7.4), `inspectSignedTx` and `submitTx` (T7.5), and `reconcileChainTx` (T7.7, P0-6). Three unsigned escrow prepare routes (`POST /api/escrows`, `POST /api/escrows/:id/release`, `POST /api/escrows/:id/refund`, T7.6) exist in `apps/api` and call the builders from stored actions only (never submitting). `reconcileChainTx` is ready for Abdul to wire into execute (BA). Live Preprod proof (salt-saved lock + release, and short-deadline lock + refund) is not yet run. |
 | `apps/web` (Shahnas, Divejikan) | Next.js app with three routes (workspace, trust, settlement), stage indicator, persistent labels, Screen 1 request form, quote table and agent feed on mock data, and the CIP-30 wallet helper. Nothing is connected to the real API yet. |
 | Receipts (Divejikan) | Receipt format v0 and schema, the published receipt-signing public key (`keys/`), the hardened key generator (`tools/keygen`, T8.2b merged), the standalone verifier (`tools/verifier`) and the tamper demo script. A live Preprod run passed Check 3 (lock) and Check 5 (release) and failed Check 4 (commitment) because the salt was lost. The overall verdict was `REJECTED`, which is correct. A real Lace Preprod wallet signature is now stored as a verifier fixture (T8.3d), so Check 2 is tested on a real signature. The receipt generator (T8.1) is not built, so there are no real receipts yet. |
 | `services/agents`, `services/connectors` | Agents: empty. Connectors (T1.4): a small internal service with supplier search, quote read and file read. Every call needs the gateway credential; a call without it gets 401. In `docker-compose.yml` on `internal_net` only, no published port (the compose service is not yet run end to end). The gateway client is `apps/api/src/connector-client.ts`; nothing calls it yet, because execute (T1.3) is not built. |
