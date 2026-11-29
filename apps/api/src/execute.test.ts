@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, test } from "node:test";
 import { MeshWallet } from "@meshsdk/core";
 import pg from "pg";
 import { createAgent } from "./agent-auth.ts";
-import { ESCROW_SCRIPT_ADDRESS, signedLockTx } from "./chain-test-helpers.ts";
+import { ESCROW_SCRIPT_ADDRESS, signedLockTx } from "../test-support/chain-helpers.ts";
 import { buildApp, type AppOptions } from "./app.ts";
 import { approvalMessage } from "./approvals.ts";
 import { savepointTransaction, type Executor } from "./execute.ts";

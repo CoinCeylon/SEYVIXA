@@ -357,10 +357,12 @@ async function buildSettlementTx(
       `Refusing to build ${kind} transaction: action "${actionId}" is already settled (SUCCEEDED).`,
     );
   }
-  if (action.status !== "APPROVED") {
+  // D17: release and refund stay PENDING_APPROVAL until the owner signs this very transaction, so the prepare step
+  // must be able to build it from PENDING_APPROVAL. Execute inspects the signed result.
+  if (action.status !== "APPROVED" && action.status !== "PENDING_APPROVAL") {
     throw new SettlementTxError(
       "ACTION_NOT_EXECUTABLE",
-      `Refusing to build ${kind} transaction for action in status "${action.status}" (expected "APPROVED").`,
+      `Refusing to build ${kind} transaction for action in status "${action.status}" (expected "APPROVED" or "PENDING_APPROVAL").`,
     );
   }
 
