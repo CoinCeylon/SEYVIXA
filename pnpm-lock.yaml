@@ -197,6 +197,9 @@ importers:
       '@seyvixa/budget':
         specifier: workspace:*
         version: link:../../services/budget
+      '@seyvixa/chain':
+        specifier: workspace:*
+        version: link:../../services/chain
       '@seyvixa/shared':
         specifier: workspace:*
         version: link:../../packages/shared
