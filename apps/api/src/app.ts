@@ -35,6 +35,7 @@ import {
   listQuotes,
   supplierExists,
 } from "./owner-scope.ts";
+import { approveAction, type ApprovalFailure } from "./approvals.ts";
 import { createTicket } from "./tickets.ts";
 import { API_GRANT_ISSUER, checkScopesForNewGrant, createGrant } from "./grants.ts";
 import {
@@ -70,6 +71,18 @@ const createGrantBody = z.strictObject({
   expires_at: timestampSchema,
 });
 const paramsSchema = z.strictObject({ id: idSchema });
+// T2.3: the approval body. Strict, so no owner, hash, nonce or expiry can ride along. The message the wallet signed is
+// rebuilt by the server from the stored action.
+const approvalRequestSchema = z.strictObject({ action_id: idSchema, signature: z.string().min(1), key: z.string().min(1) });
+const APPROVAL_STATUS: Record<ApprovalFailure, number> = {
+  NOT_FOUND: 404,
+  WRONG_ACTION_TYPE: 409,
+  NOT_PENDING_APPROVAL: 409,
+  APPROVAL_EXPIRED: 409,
+  WALLET_NOT_REGISTERED: 409,
+  INVALID_SIGNATURE: 400,
+  NONCE_REUSED: 409,
+};
 // POST /api/budget/reservations (D2, T4.1b). The agent comes from the credential, never from the body.
 const reserveBody = z.strictObject({
   procurement_id: idSchema,
@@ -507,6 +520,29 @@ export function buildApp(options: AppOptions): FastifyInstance {
       expires_at: grant.expires_at.toISOString(),
       revoked_at: null,
       issuer: grant.issuer,
+    });
+  });
+
+  // T2.3, Blueprint 6.5 and 7: the owner submits the wallet signature for one exact purchase action. The owner comes
+  // only from the session. On success the action becomes APPROVED and the single-use ticket is returned once (D52).
+  app.post("/api/approvals", async (request, reply) => {
+    const ownerId = await sessionOwner(request);
+    if (ownerId === null) return reply.code(401).send({ error: "UNAUTHENTICATED" });
+    const body = approvalRequestSchema.safeParse(request.body);
+    if (!body.success) return reply.code(400).send({ error: "INVALID_REQUEST" });
+    const result = await approveAction(
+      db,
+      { ownerId, actionId: body.data.action_id.toLowerCase(), signature: body.data.signature, key: body.data.key },
+      now(),
+    );
+    if (!result.ok) return reply.code(APPROVAL_STATUS[result.code]).send({ error: result.code });
+    request.log.info({ event: "approval_recorded", owner_id: ownerId, action_id: body.data.action_id }, "approval recorded");
+    return reply.code(200).send({
+      action_id: body.data.action_id.toLowerCase(),
+      action_hash: result.actionHash,
+      status: "APPROVED",
+      ticket: result.ticket,
+      ticket_expires_at: result.ticketExpiresAt.toISOString(),
     });
   });
 
