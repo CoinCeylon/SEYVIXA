@@ -36,6 +36,7 @@ import {
   supplierExists,
 } from "./owner-scope.ts";
 import { approveAction, type ApprovalFailure } from "./approvals.ts";
+import { createChainExecutors, type ChainPort } from "./chain-actions.ts";
 import {
   prepareEscrowLock,
   prepareEscrowRefund,
@@ -82,7 +83,7 @@ const paramsSchema = z.strictObject({ id: idSchema });
 // rebuilt by the server from the stored action.
 // T1.3a: the execute body. The caller sends only the action id, the ticket and, for owner-signed escrow actions
 // (T1.3b), the signed transaction. Never a payload, hash, owner or agent.
-const executeRequestSchema = z.strictObject({ action_id: idSchema, ticket: z.string().min(1), signed_tx: z.string().min(1).optional() });
+const executeRequestSchema = z.strictObject({ action_id: idSchema, ticket: z.string().min(1).optional(), signed_tx: z.string().min(1).optional() });
 const approvalRequestSchema = z.strictObject({ action_id: idSchema, signature: z.string().min(1), key: z.string().min(1) });
 // T7.6: escrow prepare body. Strict — carries only action_id; no amount, address, deadline or owner can ride along.
 const escrowPrepareBodySchema = z.strictObject({ action_id: idSchema });
@@ -123,6 +124,9 @@ export type AppOptions = {
   // savepoint in tests). Without it that route answers 500. executors add or replace the external call per action type.
   transaction?: ExecuteTransaction;
   executors?: Executors;
+  // T1.3b, T1.3c: the chain. With it, escrow actions get real executors and retries reconcile. Without it they are
+  // not executable (ACTION_NOT_EXECUTABLE). Built in main.ts from the chain config (BB).
+  chain?: ChainPort;
   // Read-only budget summary for GET /api/procurements/:id (guide 4.3 getBudget, Prabhath's T4.3). Until it is
   // connected the route returns a clearly marked stub, never made-up numbers.
   getBudget?: (procurementId: string) => Promise<BudgetSummary>;
@@ -583,10 +587,22 @@ export function buildApp(options: AppOptions): FastifyInstance {
       caller = { kind: "owner", ownerId };
     }
     const body = executeRequestSchema.safeParse(request.body);
-    if (!body.success) return reply.code(400).send({ error: "INVALID_REQUEST" });
+    // Only an owner running a release or refund may leave out the ticket (D17): those have none.
+    if (!body.success || (body.data.ticket === undefined && caller.kind === "agent")) {
+      return reply.code(400).send({ error: "INVALID_REQUEST" });
+    }
     const result = await executeAction(
-      { transaction: options.transaction, integrityKey, executors: { ...DEFAULT_EXECUTORS, ...options.executors } },
-      { caller, actionId: body.data.action_id.toLowerCase(), ticket: body.data.ticket, signedTx: body.data.signed_tx },
+      {
+        transaction: options.transaction,
+        integrityKey,
+        chain: options.chain,
+        executors: {
+          ...DEFAULT_EXECUTORS,
+          ...(options.chain === undefined ? {} : createChainExecutors(options.chain)),
+          ...options.executors,
+        },
+      },
+      { caller, actionId: body.data.action_id.toLowerCase(), ticket: body.data.ticket ?? "", signedTx: body.data.signed_tx },
       now(),
     );
     if (!result.ok) {

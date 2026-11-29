@@ -6,12 +6,15 @@
 //      connector or chain call: escrow types have no executor yet and are refused before anything changes.
 //   3. Outcome (second transaction): SUCCEEDED (a bound reservation becomes COMMITTED), FAILED (it becomes
 //      RELEASED) or UNKNOWN (it stays held).
-// Reconciliation of EXECUTING and UNKNOWN actions is T1.3c. Until then such an action is not executable again.
+// Chain actions (T1.3b, T2.4): the signed transaction is inspected in phase 1 and its id is stored before submission.
+// Submission is not confirmation, so the outcome is UNKNOWN until reconciliation sees it confirmed (T1.3c). A retry of an
+// EXECUTING or UNKNOWN chain action by its owner runs reconciliation instead of the ticket check, which the first run consumed.
 // The caller sends only the action id and the ticket. The stored payload is the only thing that is ever executed.
 // Nothing here logs. Never log a ticket.
 import { createBudgetGuard } from "@seyvixa/budget";
 import { sha256Hex, type ReasonCode } from "@seyvixa/shared";
 import type { Queryable } from "./agent-auth.ts";
+import { isChainAction, inspectForTransition, reconcileAction, type ChainPort, type PreparedChainTx } from "./chain-actions.ts";
 import { POLICY_VERSION, checkPolicy, toCents, type PolicyCaller } from "./policy.ts";
 import { validateTicket } from "./tickets.ts";
 
@@ -47,8 +50,17 @@ export type ExecutableAction = {
 
 // What an executor returns. FAILED means it is certain nothing took effect. Throwing means the result is not
 // known (timeout, crash, lost response): the action becomes UNKNOWN and its reservation stays held.
-export type ExecutorResult = { outcome: "SUCCEEDED"; externalRef?: string } | { outcome: "FAILED"; error: string };
-export type Executor = (call: { action: ExecutableAction; idempotencyKey: string; signedTx?: string }) => Promise<ExecutorResult>;
+// PENDING: submitted, not confirmed. The action becomes UNKNOWN with its reservation held until reconciliation decides.
+export type ExecutorResult =
+  | { outcome: "SUCCEEDED"; externalRef?: string }
+  | { outcome: "FAILED"; error: string }
+  | { outcome: "PENDING"; externalRef: string };
+export type Executor = (call: {
+  action: ExecutableAction;
+  idempotencyKey: string;
+  signedTx?: string;
+  externalRef?: string;
+}) => Promise<ExecutorResult>;
 export type Executors = Partial<Record<string, Executor>>;
 
 // PROPOSE_PURCHASE has no external effect (decision for T1.3): executing it records that the approved proposal
@@ -64,17 +76,38 @@ export type ExecuteResult =
 type Denied = { denied: ReasonCode };
 
 export async function executeAction(
-  deps: { transaction: ExecuteTransaction; integrityKey: string; executors: Executors },
+  deps: { transaction: ExecuteTransaction; integrityKey: string; executors: Executors; chain?: ChainPort },
   input: { caller: PolicyCaller; actionId: string; ticket: string; signedTx?: string },
   now: Date,
 ): Promise<ExecuteResult> {
   const { transaction, integrityKey, executors } = deps;
   const { caller, actionId } = input;
 
+  // Retry (T1.3c): the owner of an EXECUTING or UNKNOWN chain action asks again. The ticket was consumed by the first
+  // run, so this runs reconciliation. It never builds or accepts a different transaction.
+  if (deps.chain !== undefined && caller.kind === "owner") {
+    try {
+      const peek = await transaction(async (tx) =>
+        (await tx.query("SELECT owner_id, action_type, status FROM actions WHERE id = $1", [actionId])).rows[0],
+      );
+      if (
+        peek !== undefined &&
+        peek.owner_id === caller.ownerId &&
+        isChainAction(peek.action_type as string) &&
+        (peek.status === "EXECUTING" || peek.status === "UNKNOWN")
+      ) {
+        return await reconcileAction({ transaction, chain: deps.chain }, { actionId, signedTx: input.signedTx }, now);
+      }
+    } catch {
+      return { ok: false, code: "INTERNAL_ERROR" };
+    }
+  }
+
   // Phase 1: transition.
-  let started: { action: ExecutableAction; idempotencyKey: string } | Denied;
+  type Started = { action: ExecutableAction; idempotencyKey: string; chainTx: PreparedChainTx | null };
+  let started: Started | Denied;
   try {
-    started = await transaction(async (tx): Promise<{ action: ExecutableAction; idempotencyKey: string } | Denied> => {
+    started = await transaction(async (tx): Promise<Started | Denied> => {
       // Lock the action first. Everything below reads state that cannot change under us.
       const locked = await tx.query(
         `SELECT id, owner_id, procurement_id, action_type, action_hash, canonical_payload, policy_version,
@@ -86,8 +119,16 @@ export async function executeAction(
       // An unknown action, another owner's action and a bad ticket all look the same.
       if (row === undefined) return { denied: "TICKET_INVALID" };
       if (caller.kind === "owner" && row.owner_id !== caller.ownerId) return { denied: "TICKET_INVALID" };
-      const ticket = await validateTicket(tx, { ticket: input.ticket, actionId, caller }, now);
-      if (!ticket.ok) return { denied: ticket.code };
+      // Release and refund (D17): the owner's signature on the exact transaction is the approval, checked below, so
+      // they have no ticket. Only the owner session may run one, and only from PENDING_APPROVAL.
+      const isSettlement =
+        (row.action_type === "ESCROW_RELEASE" || row.action_type === "ESCROW_REFUND") &&
+        row.status === "PENDING_APPROVAL" &&
+        caller.kind === "owner";
+      if (!isSettlement) {
+        const ticket = await validateTicket(tx, { ticket: input.ticket, actionId, caller }, now);
+        if (!ticket.ok) return { denied: ticket.code };
+      }
 
       const action: ExecutableAction = {
         id: row.id as string,
@@ -178,6 +219,27 @@ export async function executeAction(
         }
       }
 
+      // Chain actions (T2.4): the owner signed transaction must match the stored action exactly. The action is
+      // still APPROVED here, so a mismatch changes nothing and the ticket stays usable.
+      let chainTx: PreparedChainTx | null = null;
+      if (isChainAction(action.action_type)) {
+        // Inspection expects an APPROVED action. For a settlement this is the same transaction, so a mismatch rolls
+        // it back to PENDING_APPROVAL.
+        if (isSettlement) {
+          const approved = await tx.query(
+            "UPDATE actions SET status = 'APPROVED' WHERE id = $1 AND status = 'PENDING_APPROVAL' RETURNING id",
+            [action.id],
+          );
+          if (approved.rows.length !== 1) throw new Error("settlement was not PENDING_APPROVAL");
+        }
+        const inspected = await inspectForTransition(tx, action, input.signedTx);
+        if (!inspected.ok) {
+          if (isSettlement) await tx.query("UPDATE actions SET status = 'PENDING_APPROVAL' WHERE id = $1", [action.id]);
+          return { denied: inspected.code };
+        }
+        chainTx = inspected.prepared;
+      }
+
       // The transition. The ticket is consumed by leaving APPROVED (D50). A retry of the same action later uses
       // the same idempotency key.
       const idempotencyKey = `exec-${action.id}`;
@@ -186,44 +248,67 @@ export async function executeAction(
         if (used.rows.length !== 1) throw new Error("approval was used concurrently");
       }
       const moved = await tx.query(
-        "UPDATE actions SET status = 'EXECUTING', idempotency_key = $2, updated_at = $3 WHERE id = $1 AND status = 'APPROVED' RETURNING id",
-        [action.id, idempotencyKey, now],
+        "UPDATE actions SET status = 'EXECUTING', idempotency_key = $2, updated_at = $3, external_ref = $4 WHERE id = $1 AND status = 'APPROVED' RETURNING id",
+        [action.id, idempotencyKey, now, chainTx?.txHash ?? null],
       );
       if (moved.rows.length !== 1) throw new Error("action was not APPROVED");
+      if (chainTx !== null) {
+        // Written before submission, so a crash after this point leaves a trace to reconcile from (Blueprint 6.2).
+        const written = await tx.query(
+          `INSERT INTO chain_transactions (chain, network, kind, tx_hash, escrow_utxo_ref, action_commitment, status)
+           VALUES ('cardano', 'preprod', $1, $2, $3, $4, 'SUBMITTING') ON CONFLICT DO NOTHING RETURNING id`,
+          [action.action_type, chainTx.txHash, chainTx.escrowRef, chainTx.commitment],
+        );
+        if (written.rows.length !== 1) return { denied: "TX_MISMATCH" };
+      }
       await tx.query(
         `INSERT INTO policy_events (agent_id, action, decision, reason_code, resource, procurement_id, action_id)
          VALUES ($1, 'EXECUTE_START', 'ALLOW', 'ALLOW', $2, $3, $4)`,
         [caller.kind === "agent" ? caller.agentId : null, `actions/${action.id}`, action.procurement_id, action.id],
       );
-      return { action, idempotencyKey };
+      return { action, idempotencyKey, chainTx };
     });
   } catch {
     // Fail closed. The transaction was rolled back, so the action is unchanged.
     return { ok: false, code: "INTERNAL_ERROR" };
   }
   if ("denied" in started) return { ok: false, code: started.denied };
-  const { action, idempotencyKey } = started;
+  const { action, idempotencyKey, chainTx } = started;
 
   // Phase 2: the external call. No database transaction is open and no lock is held.
   let result: ExecutorResult | null;
   try {
-    result = await executors[action.action_type]!({ action, idempotencyKey, signedTx: input.signedTx });
+    result = await executors[action.action_type]!({ action, idempotencyKey, signedTx: input.signedTx, externalRef: chainTx?.txHash });
   } catch {
     result = null;
   }
-  const status = result === null ? "UNKNOWN" : result.outcome;
+  const status = result === null || result.outcome === "PENDING" ? "UNKNOWN" : result.outcome;
   const externalRef = result !== null && result.outcome === "SUCCEEDED" ? (result.externalRef ?? null) : null;
   // A fixed code, never the executor's own message (it could carry a secret or supplier text).
-  const lastError = result === null ? "EXECUTOR_RESULT_UNKNOWN" : result.outcome === "FAILED" ? result.error.slice(0, 200) : null;
+  const lastError =
+    result === null
+      ? "EXECUTOR_RESULT_UNKNOWN"
+      : result.outcome === "PENDING"
+        ? "AWAITING_CONFIRMATION"
+        : result.outcome === "FAILED"
+          ? result.error.slice(0, 200)
+          : null;
 
   // Phase 3: the outcome. If this transaction cannot commit, the action stays EXECUTING for reconciliation (T1.3c).
   try {
     await transaction(async (tx) => {
       const updated = await tx.query(
-        "UPDATE actions SET status = $2, external_ref = $3, last_error = $4, updated_at = $5 WHERE id = $1 AND status = 'EXECUTING' RETURNING id",
+        "UPDATE actions SET status = $2, external_ref = COALESCE($3, external_ref), last_error = $4, updated_at = $5 WHERE id = $1 AND status = 'EXECUTING' RETURNING id",
         [action.id, status, externalRef, lastError, now],
       );
       if (updated.rows.length !== 1) throw new Error("action was not EXECUTING");
+      if (chainTx !== null) {
+        const chainStatus = status === "FAILED" ? "FAILED" : status === "SUCCEEDED" ? "CONFIRMED" : "SUBMITTED";
+        await tx.query("UPDATE chain_transactions SET status = $2 WHERE tx_hash = $1 AND chain = 'cardano' AND network = 'preprod'", [
+          chainTx.txHash,
+          chainStatus,
+        ]);
+      }
       // The reservation moves in the same transaction as the status. UNKNOWN keeps it held.
       if (action.reservation_id !== null && status !== "UNKNOWN") {
         const guard = createBudgetGuard((fn) => fn(tx));
@@ -239,5 +324,5 @@ export async function executeAction(
   } catch {
     return { ok: false, code: "INTERNAL_ERROR" };
   }
-  return { ok: true, actionId: action.id, status, externalRef };
+  return { ok: true, actionId: action.id, status, externalRef: externalRef ?? chainTx?.txHash ?? null };
 }
