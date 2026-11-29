@@ -9,8 +9,10 @@
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {
+    "@meshsdk/core": "1.9.1",
     "@seyvixa/budget": "workspace:*",
     "@seyvixa/shared": "workspace:*",
+    "@seyvixa/verifier": "workspace:*",
     "fastify": "5.12.8",
     "pg": "8.23.1",
     "zod": "4.6.7"

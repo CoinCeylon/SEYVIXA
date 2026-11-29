@@ -10,5 +10,9 @@
   },
   "dependencies": {
     "@meshsdk/core": "1.9.1"
+  },
+  "exports": {
+    "./verify": "./src/verify.ts",
+    "./chain-reader": "./src/chain-reader.ts"
   }
 }
