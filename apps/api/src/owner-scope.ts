@@ -322,6 +322,7 @@ export type ReceiptGenerationRows = {
   approval: StoredReceiptApprovalRow | null;
   lock_chain_tx: StoredReceiptChainRow | null;
   settlement_action: { action_type: "ESCROW_RELEASE" | "ESCROW_REFUND"; external_ref: string | null } | null;
+  settlement_chain_tx: StoredReceiptChainRow | null;
   policy_events: StoredReceiptPolicyRow[];
   midnight: StoredReceiptMidnightRow | null;
 };
@@ -380,7 +381,7 @@ export async function loadReceiptGenerationRows(
       const chainRes = await db.query(
         `SELECT kind, tx_hash, escrow_utxo_ref, status
            FROM chain_transactions
-          WHERE tx_hash = $1 AND kind = 'ESCROW_LOCK'
+          WHERE chain = 'cardano' AND network = 'preprod' AND tx_hash = $1 AND kind = 'ESCROW_LOCK'
           LIMIT 1`,
         [lockAction.external_ref],
       );
@@ -413,6 +414,26 @@ export async function loadReceiptGenerationRows(
           action_type: sRow.action_type as "ESCROW_RELEASE" | "ESCROW_REFUND",
           external_ref: (sRow.external_ref as string | null) ?? null,
         };
+
+  let settlementChainTx: StoredReceiptChainRow | null = null;
+  if (settlementAction !== null && settlementAction.external_ref !== null) {
+    const scRes = await db.query(
+      `SELECT kind, tx_hash, escrow_utxo_ref, status
+         FROM chain_transactions
+        WHERE chain = 'cardano' AND network = 'preprod' AND tx_hash = $1 AND kind = $2
+        LIMIT 1`,
+      [settlementAction.external_ref, settlementAction.action_type],
+    );
+    const scRow = scRes.rows[0];
+    if (scRow !== undefined) {
+      settlementChainTx = {
+        kind: scRow.kind as string,
+        tx_hash: scRow.tx_hash as string,
+        escrow_utxo_ref: (scRow.escrow_utxo_ref as string | null) ?? null,
+        status: scRow.status as string,
+      };
+    }
+  }
 
   const eventsRes = await db.query(
     `SELECT a.name AS agent_name, e.action, e.decision, e.resource, e.reason_code
@@ -458,6 +479,7 @@ export async function loadReceiptGenerationRows(
     approval,
     lock_chain_tx: lockChainTx,
     settlement_action: settlementAction,
+    settlement_chain_tx: settlementChainTx,
     policy_events: policyEvents,
     midnight,
   };

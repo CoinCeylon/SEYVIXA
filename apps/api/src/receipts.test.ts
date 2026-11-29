@@ -20,7 +20,7 @@ import { validateReceiptV0 } from "../../../schemas/validate-receipt-v0.mjs";
 import { tamperReceiptObject } from "../../../tools/verifier/tamper/tamper-receipt.ts";
 import { buildApp } from "./app.ts";
 import type { Queryable } from "./agent-auth.ts";
-import { generateReceipt } from "./receipts.ts";
+import { ReceiptGenerationError, generateReceipt } from "./receipts.ts";
 import { publicKeyFromCoseKey } from "./wallet-registration.ts";
 
 const OWNER_A = "11111111-1111-4111-8111-111111111111";
@@ -39,7 +39,10 @@ const SUPPLIER_KEY_HASH = extractTestnetPaymentKeyHash(SUPPLIER_ADDR)!;
 
 const LOCK_TX_ID = "cc".repeat(32);
 const RELEASE_TX_ID = "dd".repeat(32);
+const REFUND_TX_ID = "ee".repeat(32);
 const COMMITMENT_SALT = "bb".repeat(32);
+// Preprod slot strictly after 2026-12-03T12:00:00.000Z (140616000n)
+const DEADLINE_AFTER_SLOT = 140_616_060n;
 
 function makeEphemeralReceiptSigningKey() {
   const { publicKey, privateKey } = generateKeyPairSync("ed25519");
@@ -120,10 +123,18 @@ type StoredReceiptEntry = {
 
 function makeFakeDb(
   ownerFix: Awaited<ReturnType<typeof makeOwnerCip30Fixture>>,
-  options: { settled?: "released" | "locked"; storedReceipts?: StoredReceiptEntry[] } = {},
+  options: {
+    settled?: "released" | "refunded" | "locked";
+    omitSettlementChainTx?: boolean;
+    commitmentSalt?: string | null;
+    paymentKeyHashOverride?: string;
+    approvalNonceOverride?: string;
+    storedReceipts?: StoredReceiptEntry[];
+  } = {},
 ): { db: Queryable; storedReceipts: StoredReceiptEntry[] } {
   const settled = options.settled ?? "released";
   const storedReceipts = options.storedReceipts ?? [];
+  const salt = options.commitmentSalt === undefined ? COMMITMENT_SALT : options.commitmentSalt;
 
   const db: Queryable = {
     async query(sql: string, params: unknown[] = []) {
@@ -139,7 +150,7 @@ function makeFakeDb(
                 id: PROCUREMENT_A,
                 owner_address: ownerFix.address,
                 payment_pubkey: ownerFix.paymentPubkey,
-                payment_key_hash: ownerFix.keyHash,
+                payment_key_hash: options.paymentKeyHashOverride ?? ownerFix.keyHash,
               },
             ],
           };
@@ -153,7 +164,7 @@ function makeFakeDb(
               id: LOCK_ACTION_ID,
               canonical_payload: ownerFix.canonicalPayload,
               action_hash: ownerFix.computedActionHash,
-              commitment_salt: COMMITMENT_SALT,
+              commitment_salt: salt,
               external_ref: LOCK_TX_ID,
             },
           ],
@@ -163,7 +174,7 @@ function makeFakeDb(
         return {
           rows: [
             {
-              nonce: ownerFix.approvedAction.nonce,
+              nonce: options.approvalNonceOverride ?? ownerFix.approvedAction.nonce,
               expires_at: new Date(ownerFix.approvedAction.expiry),
               signature: ownerFix.approvalSignatureHex,
             },
@@ -182,9 +193,26 @@ function makeFakeDb(
           ],
         };
       }
+      if (sql.includes("FROM chain_transactions") && sql.includes("kind = $2")) {
+        if (options.omitSettlementChainTx) return { rows: [] };
+        const [txHash, kind] = params as [string, string];
+        return {
+          rows: [
+            {
+              kind,
+              tx_hash: txHash,
+              escrow_utxo_ref: null,
+              status: "CONFIRMED",
+            },
+          ],
+        };
+      }
       if (sql.includes("action_type IN ('ESCROW_RELEASE', 'ESCROW_REFUND')")) {
         if (settled === "released") {
           return { rows: [{ action_type: "ESCROW_RELEASE", external_ref: RELEASE_TX_ID }] };
+        }
+        if (settled === "refunded") {
+          return { rows: [{ action_type: "ESCROW_REFUND", external_ref: REFUND_TX_ID }] };
         }
         return { rows: [] };
       }
@@ -300,6 +328,22 @@ function makeConfirmedChainReader(
     requiredSigners: [ownerFix.keyHash],
   };
 
+  const refundDetails: ChainTxDetails = {
+    txHash: REFUND_TX_ID,
+    validContract: true,
+    invalidBeforeSlot: DEADLINE_AFTER_SLOT,
+    inputs: [{ txHash: LOCK_TX_ID, outputIndex: 0, isSpendInput: true }],
+    outputs: [
+      {
+        address: ownerFix.address,
+        outputIndex: 0,
+        lovelace: 5_000_000n,
+        inlineDatumHex: null,
+      },
+    ],
+    requiredSigners: [ownerFix.keyHash],
+  };
+
   const confirmedStatus = { status: "confirmed" as const, confirmations: 5, blockHeight: 100 };
   return {
     async getTransaction(txHash: string) {
@@ -308,6 +352,9 @@ function makeConfirmedChainReader(
       }
       if (txHash === RELEASE_TX_ID) {
         return { kind: "ok", status: confirmedStatus, details: releaseDetails };
+      }
+      if (txHash === REFUND_TX_ID) {
+        return { kind: "ok", status: confirmedStatus, details: refundDetails };
       }
       return { kind: "not_found", status: { status: "not_found" } };
     },
@@ -417,6 +464,95 @@ describe("DV2 — T8.1 generateReceipt (full & verification views, schema, priva
     });
     assert.equal(repUnknownKid.verdict, "REJECTED");
   });
+
+  it("supports locked and refunded outcomes and fails closed on wrong owner, missing salt, mismatched pubkey hash, or missing settlement chain_tx", async () => {
+    const ownerFix = await ownerFixturePromise;
+    const chainReader = makeConfirmedChainReader(ownerFix);
+
+    // 1. Locked outcome (before settlement) -> schema-valid & VERIFIED
+    const { db: dbLocked } = makeFakeDb(ownerFix, { settled: "locked" });
+    const lockedReceipt = await generateReceipt(dbLocked, OWNER_A, PROCUREMENT_A, "verification", {
+      receiptSigningPrivateKey: receiptKey.pkcs8Base64Url,
+      expectedFingerprint: receiptKey.fingerprint,
+      createReceiptId: () => VERIF_RECEIPT_ID,
+    });
+    assert.equal((lockedReceipt.chain as { outcome: string }).outcome, "locked");
+    assert.equal("release_tx_id" in (lockedReceipt.chain as Record<string, unknown>), false);
+    assert.equal("refund_tx_id" in (lockedReceipt.chain as Record<string, unknown>), false);
+    const lockedReport = await verifyReceipt(lockedReceipt, receiptKey.fingerprint, {
+      publicKeyDoc: receiptKey.publicKeyDoc,
+      chainReader,
+    });
+    assert.equal(lockedReport.verdict, "VERIFIED");
+
+    // 2. Refunded outcome -> schema-valid & VERIFIED
+    const { db: dbRefunded } = makeFakeDb(ownerFix, { settled: "refunded" });
+    const refundedReceipt = await generateReceipt(dbRefunded, OWNER_A, PROCUREMENT_A, "full", {
+      receiptSigningPrivateKey: receiptKey.pkcs8Base64Url,
+      expectedFingerprint: receiptKey.fingerprint,
+      createReceiptId: () => FULL_RECEIPT_ID,
+    });
+    assert.equal((refundedReceipt.chain as { outcome: string }).outcome, "refunded");
+    assert.equal((refundedReceipt.chain as { refund_tx_id: string }).refund_tx_id, REFUND_TX_ID);
+    const refundedReport = await verifyReceipt(refundedReceipt, receiptKey.fingerprint, {
+      publicKeyDoc: receiptKey.publicKeyDoc,
+      chainReader,
+    });
+    assert.equal(refundedReport.verdict, "VERIFIED");
+
+    // 3. Fail-closed checks in generateReceipt
+    await assert.rejects(
+      () =>
+        generateReceipt(dbLocked, OWNER_B, PROCUREMENT_A, "verification", {
+          receiptSigningPrivateKey: receiptKey.pkcs8Base64Url,
+          expectedFingerprint: receiptKey.fingerprint,
+        }),
+      (err: unknown) => err instanceof ReceiptGenerationError && err.code === "NOT_FOUND",
+    );
+
+    const { db: dbNoSalt } = makeFakeDb(ownerFix, { commitmentSalt: null });
+    await assert.rejects(
+      () =>
+        generateReceipt(dbNoSalt, OWNER_A, PROCUREMENT_A, "verification", {
+          receiptSigningPrivateKey: receiptKey.pkcs8Base64Url,
+          expectedFingerprint: receiptKey.fingerprint,
+        }),
+      (err: unknown) => err instanceof ReceiptGenerationError && err.code === "RECEIPT_PREREQUISITES_MISSING",
+    );
+
+    const { db: dbBadKeyHash } = makeFakeDb(ownerFix, { paymentKeyHashOverride: "ff".repeat(28) });
+    await assert.rejects(
+      () =>
+        generateReceipt(dbBadKeyHash, OWNER_A, PROCUREMENT_A, "verification", {
+          receiptSigningPrivateKey: receiptKey.pkcs8Base64Url,
+          expectedFingerprint: receiptKey.fingerprint,
+        }),
+      (err: unknown) => err instanceof ReceiptGenerationError && err.code === "RECEIPT_PREREQUISITES_MISSING",
+    );
+
+    const { db: dbBadNonce } = makeFakeDb(ownerFix, { approvalNonceOverride: "wrong-nonce" });
+    await assert.rejects(
+      () =>
+        generateReceipt(dbBadNonce, OWNER_A, PROCUREMENT_A, "verification", {
+          receiptSigningPrivateKey: receiptKey.pkcs8Base64Url,
+          expectedFingerprint: receiptKey.fingerprint,
+        }),
+      (err: unknown) => err instanceof ReceiptGenerationError && err.code === "RECEIPT_PREREQUISITES_MISSING",
+    );
+
+    const { db: dbNoSettleChain } = makeFakeDb(ownerFix, {
+      settled: "released",
+      omitSettlementChainTx: true,
+    });
+    await assert.rejects(
+      () =>
+        generateReceipt(dbNoSettleChain, OWNER_A, PROCUREMENT_A, "verification", {
+          receiptSigningPrivateKey: receiptKey.pkcs8Base64Url,
+          expectedFingerprint: receiptKey.fingerprint,
+        }),
+      (err: unknown) => err instanceof ReceiptGenerationError && err.code === "RECEIPT_PREREQUISITES_MISSING",
+    );
+  });
 });
 
 describe("DV2 — T8.6 GET /api/receipts/:id/verify route", () => {
@@ -483,6 +619,30 @@ describe("DV2 — T8.6 GET /api/receipts/:id/verify route", () => {
     });
     assert.equal(okRes.statusCode, 200);
     assert.equal((okRes.json() as { verdict: string }).verdict, "VERIFIED");
+
+    // Reject query-string fingerprint override attempts -> 400
+    const queryInjectRes = await appOk.inject({
+      method: "GET",
+      url: `/api/receipts/${VERIF_RECEIPT_ID}/verify?trusted_fingerprint=${"00".repeat(32)}`,
+      headers: { cookie },
+    });
+    assert.equal(queryInjectRes.statusCode, 400);
+
+    // Tampered DB row key_id vs payload.kid -> REJECTED
+    const tamperedRowId = "99999999-9999-4999-8999-999999999999";
+    storedReceipts.push({
+      ...storedReceipts[0]!,
+      id: tamperedRowId,
+      key_id: "0000000000000000",
+    });
+    const tamperedRowRes = await appOk.inject({
+      method: "GET",
+      url: `/api/receipts/${tamperedRowId}/verify`,
+      headers: { cookie },
+    });
+    assert.equal(tamperedRowRes.statusCode, 200);
+    assert.equal((tamperedRowRes.json() as { verdict: string }).verdict, "REJECTED");
+
     await appOk.close();
 
     // 2. Chain API down -> UNVERIFIABLE (never VERIFIED)

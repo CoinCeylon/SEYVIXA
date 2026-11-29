@@ -82,6 +82,7 @@ const createGrantBody = z.strictObject({
   expires_at: timestampSchema,
 });
 const paramsSchema = z.strictObject({ id: idSchema });
+const emptyQuerySchema = z.strictObject({});
 // T2.3: the approval body. Strict, so no owner, hash, nonce or expiry can ride along. The message the wallet signed is
 // rebuilt by the server from the stored action.
 // T1.3a: the execute body. The caller sends only the action id, the ticket and, for owner-signed escrow actions
@@ -682,7 +683,8 @@ export function buildApp(options: AppOptions): FastifyInstance {
     const ownerId = await sessionOwner(request);
     if (ownerId === null) return reply.code(401).send({ error: "UNAUTHENTICATED" });
     const params = paramsSchema.safeParse(request.params);
-    if (!params.success) return reply.code(400).send({ error: "INVALID_REQUEST" });
+    const query = emptyQuerySchema.safeParse(request.query ?? {});
+    if (!params.success || !query.success) return reply.code(400).send({ error: "INVALID_REQUEST" });
     const result = await verifyStoredReceipt(db, ownerId, params.data.id.toLowerCase(), options.receiptVerify);
     if (!result.ok) return reply.code(result.status).send({ error: result.error });
     request.log.info(

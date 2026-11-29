@@ -20,8 +20,10 @@ import {
   type KeyObject,
 } from "node:crypto";
 import { actionPayloadSchema, canonicalize, sha256Hex } from "@seyvixa/shared";
+import { cst } from "@meshsdk/core";
 import { tadaToLovelace } from "@seyvixa/chain";
 import {
+  MIDNIGHT_HONEST_NOTE,
   isValidFingerprint,
   verifyReceipt,
   type VerificationReport,
@@ -208,6 +210,21 @@ export async function generateReceipt(
     );
   }
   const approvedAction = payloadParsed.data;
+  if (
+    approvedAction.procurement_id.toLowerCase() !== normalizedProcurementId ||
+    approvedAction.owner_id.toLowerCase() !== ownerId.toLowerCase()
+  ) {
+    throw new ReceiptGenerationError(
+      "RECEIPT_PREREQUISITES_MISSING",
+      "Stored lock payload procurement_id or owner_id does not match procurement owner.",
+    );
+  }
+  if (rows.approval.nonce !== approvedAction.nonce) {
+    throw new ReceiptGenerationError(
+      "RECEIPT_PREREQUISITES_MISSING",
+      "Stored approval nonce does not match stored action payload nonce.",
+    );
+  }
 
   const ownerPubKeyHex = rows.payment_pubkey.toLowerCase();
   const ownerKeyHashHex = rows.payment_key_hash.toLowerCase();
@@ -215,6 +232,15 @@ export async function generateReceipt(
     throw new ReceiptGenerationError(
       "RECEIPT_PREREQUISITES_MISSING",
       "Registered owner key or key hash is malformed.",
+    );
+  }
+  const derivedOwnerKeyHash = String(
+    cst.blake2b.hash(Buffer.from(ownerPubKeyHex, "hex"), 28),
+  ).toLowerCase();
+  if (derivedOwnerKeyHash !== ownerKeyHashHex) {
+    throw new ReceiptGenerationError(
+      "RECEIPT_PREREQUISITES_MISSING",
+      "Registered payment_pubkey does not hash to registered payment_key_hash.",
     );
   }
 
@@ -254,18 +280,19 @@ export async function generateReceipt(
   let refundTxId: string | undefined;
   if (rows.settlement_action !== null) {
     const settleRef = rows.settlement_action.external_ref?.toLowerCase() ?? "";
-    if (!HEX_32_BYTES_RE.test(settleRef)) {
+    const settleChainHash = rows.settlement_chain_tx?.tx_hash.toLowerCase() ?? "";
+    if (!HEX_32_BYTES_RE.test(settleRef) || settleChainHash !== settleRef) {
       throw new ReceiptGenerationError(
         "RECEIPT_PREREQUISITES_MISSING",
-        "Succeeded settlement action is missing a valid 32-byte external_ref tx hash.",
+        "Succeeded settlement action is missing a matching chain_transactions record.",
       );
     }
     if (rows.settlement_action.action_type === "ESCROW_RELEASE") {
       outcome = "released";
-      releaseTxId = settleRef;
+      releaseTxId = settleChainHash;
     } else {
       outcome = "refunded";
-      refundTxId = settleRef;
+      refundTxId = settleChainHash;
     }
   }
 
@@ -437,8 +464,36 @@ export async function verifyStoredReceipt(
     return { ok: false, status: 500, error: "INTERNAL_ERROR" };
   }
 
+  const parsedRecord = payloadObj as Record<string, unknown>;
+  if (
+    row.key_id !== parsedRecord.kid ||
+    row.view !== parsedRecord.view ||
+    row.procurement_id.toLowerCase() !== String(parsedRecord.procurement_id ?? "").toLowerCase()
+  ) {
+    const view: "full" | "verification" | "unknown" =
+      parsedRecord.view === "full" || parsedRecord.view === "verification" ? parsedRecord.view : "unknown";
+    return {
+      ok: true,
+      receipt_id: row.id,
+      report: {
+        verdict: "REJECTED",
+        view,
+        fallbackLabel: null,
+        midnightNote: MIDNIGHT_HONEST_NOTE,
+        checks: [
+          {
+            check: 1,
+            name: "Trusted key, schema & receipt signature",
+            status: "fail",
+            message: "Stored receipt row metadata (key_id, view, or procurement_id) does not match signed payload.",
+          },
+        ],
+      },
+    };
+  }
+
   const receiptObj: Record<string, unknown> = {
-    ...(payloadObj as Record<string, unknown>),
+    ...parsedRecord,
     signature: row.signature,
   };
 

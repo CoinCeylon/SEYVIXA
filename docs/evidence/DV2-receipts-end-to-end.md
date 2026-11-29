@@ -17,9 +17,9 @@
 ### Commands Run & Observed Results
 
 ```bash
-# 1. DV2 generator, P0-7 tamper, privacy stripping, and GET /api/receipts/:id/verify route tests
+# 1. DV2 generator, P0-7 tamper, privacy stripping, outcomes (locked/released/refunded), fail-closed & verify route tests
 cd apps/api && node --test "src/receipts.test.ts"
-# -> 3/3 passed (full & verification views pass all 6 verifier checks including Check 2 real CIP-30 and Check 4 commitment salt; P0-7 field tampering, embedded key, and unknown kid -> REJECTED; route 401/404/VERIFIED/UNVERIFIABLE/configured-fingerprint -> pass)
+# -> 4/4 passed (full & verification views pass all 6 verifier checks; locked & refunded outcomes pass; P0-7 field tampering, embedded key, unknown kid, and DB row metadata mismatch -> REJECTED; query-param override -> 400; route 401/404/VERIFIED/UNVERIFIABLE/configured-fingerprint -> pass)
 
 # 2. TypeScript strict check
 tsc --noEmit -p apps/api
@@ -33,6 +33,19 @@ node --test "schemas/receipt.v0.schema.test.mjs"
 cd tools/verifier && node --test "tamper/tamper.test.ts"
 # -> 3/3 passed
 ```
+
+### Scratch Mutation Table (`apps/api/src/receipts.ts` & `app.ts`)
+
+| # | Mutated Check | Result |
+|---|---|---|
+| M1 | Include `approved_action` in `verification` view (privacy leak) | **KILLED** |
+| M2 | Disable `approval.nonce === approvedAction.nonce` check | **KILLED** |
+| M3 | Disable `Blake2b-224(payment_pubkey) === payment_key_hash` check | **KILLED** |
+| M4 | Disable settlement `chain_transactions` match check | **KILLED** |
+| M5 | Allow `null` `commitment_salt` | *Caught by defense-in-depth (`!HEX_32_BYTES_RE.test`)* |
+| M6 | Disable stored row metadata (`key_id`/`view`/`procurement_id`) vs signed payload check | **KILLED** |
+| M7 | Allow arbitrary query params on `GET /api/receipts/:id/verify` | **KILLED** |
+| M8 | Skip `sessionOwner` auth check on `GET /api/receipts/:id/verify` | **KILLED** |
 
 ## 2. What Was NOT Yet Run (Live Preprod E2E Receipt — Pending Dependencies)
 
