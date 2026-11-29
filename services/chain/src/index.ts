@@ -44,3 +44,16 @@ export {
   type StoredLockChainRecord,
   type StoredSettlementActionRecord,
 } from "./settlement-tx.ts";
+export {
+  DEFAULT_MAX_COLLATERAL_LOVELACE,
+  DEFAULT_MAX_FEE_LOVELACE,
+  inspectSignedTx,
+  submitTx,
+  type InspectSignedTxDeps,
+  type InspectSignedTxResult,
+  type InspectTxDataReader,
+  type StoredInspectActionRecord,
+  type SubmitTxDeps,
+  type SubmitTxResult,
+  type TxSubmitterLike,
+} from "./inspect-submit-tx.ts";
