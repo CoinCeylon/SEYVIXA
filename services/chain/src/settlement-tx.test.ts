@@ -362,6 +362,26 @@ describe("T7.4 — buildReleaseTx(actionId, deps)", () => {
       () => buildReleaseTx(mainnetAction.id, { ...baseDeps, db: createMockDb(mainnetAction) }),
       (err: unknown) => err instanceof SettlementTxError && err.code === "NETWORK_NOT_TESTNET",
     );
+
+    // Escrow UTxO holds fewer lovelace than stored escrow_amount_tada (fail-closed)
+    const underfundedEscrowUtxos: UTxO[] = [
+      {
+        ...FAKE_SCRIPT_UTXOS[0],
+        output: {
+          ...FAKE_SCRIPT_UTXOS[0].output,
+          amount: [{ unit: "lovelace", quantity: "4999999" }],
+        },
+      },
+    ];
+    await assert.rejects(
+      () =>
+        buildReleaseTx(releaseAction.id, {
+          ...baseDeps,
+          db: createMockDb(releaseAction),
+          getScriptUtxos: async () => underfundedEscrowUtxos,
+        }),
+      (err: unknown) => err instanceof SettlementTxError && err.code === "ESCROW_UTXO_INSUFFICIENT",
+    );
   });
 });
 
