@@ -6,3 +6,4 @@ export * from "./primitives.ts";
 export * from "./tables.ts";
 export * from "./action-payload.ts";
 export * from "./gateway.ts";
+export * from "./procurement-api.ts";
