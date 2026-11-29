@@ -1,42 +1,63 @@
 # SEYVIXA TrustOS — Current status
 
-Updated by Abdul. Last update: 28 Nov 2026 (from `development` after PR #52). The plan is `docs/blueprint-v4.4.md` (design) and `docs/guide.md` (who builds what). Decisions are in `docs/DECISIONS.md`. Who works on what is in `docs/prompts/README.md`. If this file disagrees with the Blueprint, the Blueprint wins.
+Updated by Abdul. Last update: 29 Nov 2026 (from `development` after PR #64). The plan is `docs/blueprint-v4.4.md` (design) and `docs/guide.md` (who builds what). Decisions are in `docs/DECISIONS.md`. Who works on what is in `docs/prompts/README.md`. If this file disagrees with the Blueprint, the Blueprint wins.
 
 A task is yours only when Abdul assigned it to you. When it is done, stop and report. Do not pick the next task from the guide.
+
+**Keeping this file current:** the PR that finishes a task also updates the rows of this file that the task changes (see "What exists" and "Open work"). It touches only those rows. Abdul merges it.
+
+## Rough progress (Abdul's estimate on 29 Nov, plus or minus 10 points)
+
+About 35% overall. The backend core is the strongest part. No end-to-end flow works yet: the request, quote, agent proposal, owner approval, escrow lock, release and receipt are not connected. The demo recording is on 12 to 13 Dec.
+
+| Area | Done |
+|---|---|
+| Gateway and API | about 55% |
+| Budget | about 70% |
+| Cardano escrow | about 40% |
+| Midnight | about 20% |
+| Receipts and verifier | about 55% |
+| Agents | about 10% |
+| Web | about 25% (mock data, nothing connected) |
+| Business, README, pitch, demo | about 10% |
 
 ## What exists in the repo
 
 | Area | State |
 |---|---|
-| `apps/api` (Abdul) | Agent credentials, grants, owner session, `POST /api/actions/evaluate` with the policy check, `policy_events`, and the immutable action record (hash, salt, status, reservation binding). Only 3 routes exist: `/api/auth/login`, `/api/actions/evaluate`, `/api/agents/:id/grants`. Evaluate returns 501 for `ALLOW` until the execution ticket (T1.2c) is built. |
-| `packages/shared` (Abdul) | Canonical JSON, SHA-256, zod schemas, reason codes, grant integrity tag. |
+| `apps/api` (Abdul) | Agent credentials, grants, owner session, `POST /api/actions/evaluate` with the policy check, `policy_events`, the immutable action record, and the single-use execution ticket (T1.2c). Evaluate returns an execution ticket for an allowed `PROPOSE_PURCHASE`; other allowed tools still answer 501 until execute and the connectors exist. Seven routes exist: `/api/auth/login`, `/api/actions/evaluate`, `/api/agents/:id/grants`, `/api/budget/reservations`, `POST /api/procurements`, `GET /api/procurements/:id`, `POST /api/quotes` (owner-scoped, D55). Not built: `/api/actions/execute`, approvals, suppliers verify, escrows, receipts verify. |
+| `packages/shared` (Abdul) | Canonical JSON, SHA-256, zod schemas, reason codes, grant integrity tag, procurement route schemas, and the Procurement Agent output schema (`proposal.ts`, D56). |
+| `services/budget` (Abdul) | Budget guard: reserve, commit and release with row locks and idempotency keys (D53). The read helper `getBudget` (T4.3, Prabhath) is not built, so `GET /api/procurements/:id` returns a marked stub for the budget. |
 | Database | Blueprint Section 8 tables plus additive columns. Migration `0002` adds `suppliers.payee_address` and makes the action record immutable. |
-| `contracts/cardano` (Afnan) | Datum spec, Aiken escrow validator, and a manual lock and release run on Preprod (evidence in `docs/evidence/`). |
+| `contracts/cardano` (Afnan) | Datum spec, Aiken escrow validator, and a manual lock and release run on Preprod (evidence in `docs/evidence/`). The commitment salt of that run was not saved, so its commitment cannot be re-checked. Refund is not proven. |
 | `contracts/midnight` (Afnan) | Toolchain pinned, spike deployed, credential design and the Screen 3 privacy panel lists. Midnight is at spike and design level: nothing is wired to the API. |
 | `services/chain` (Divejikan) | Transaction status and `buildLockTx`. Release, refund, inspect and submit are not built. |
 | `apps/web` (Shahnas, Divejikan) | Next.js app with three routes (workspace, trust, settlement), stage indicator, persistent labels, Screen 1 request form, quote table and agent feed on mock data, and the CIP-30 wallet helper. Nothing is connected to the real API yet. |
-| Receipts (Divejikan) | Receipt format v0 and schema, the published receipt-signing public key (`keys/`), the key generator (`tools/keygen`), the standalone verifier (`tools/verifier`) and the tamper demo script. The receipt generator (T8.1) is not built, so there are no real receipts yet. |
-| `services/agents`, `services/budget`, `services/connectors` | Empty (connectors hold only the quote fixtures and `payroll.csv`). |
+| Receipts (Divejikan) | Receipt format v0 and schema, the published receipt-signing public key (`keys/`), the hardened key generator (`tools/keygen`, T8.2b merged), the standalone verifier (`tools/verifier`) and the tamper demo script. A live Preprod run passed Check 3 (lock) and Check 5 (release) and failed Check 4 (commitment) because the salt was lost. The overall verdict was `REJECTED`, which is correct. The receipt generator (T8.1) is not built, so there are no real receipts yet. |
+| `services/agents`, `services/connectors` | Agents: empty. Connectors: only the quote fixtures and `payroll.csv`. |
+| Prompt for the Procurement Agent | Template for Prabhath in `docs/prompts/prabhath/procurement-agent-prompt-template.md` (T4.1c, D56). |
 
 ## Open work
 
 | Owner | Open |
 |---|---|
-| Abdul | T1.2c ticket, T1.3 execute, T1.4 connectors, T1.5, T1.6 procurement routes, T2.2 to T2.4 wallet registration and approvals, T4.1a to T4.1c budget, I2. |
-| Afnan | No batch-1 task open. Abdul assigns the next one. |
-| Divejikan | T8.2b (make the key generator safe), the real Preprod run for the verifier. Later: T7.4 to T7.7, T8.1, T8.6. |
-| Prabhath | T0.4b seed script (no PR yet, so `pnpm seed` does not exist), then T4.2. |
+| Abdul | T1.3 execute (needs Divejikan's T7.5), T1.4 connectors (next), T1.5 (probably already met by `policy_events` and `decision_log`; to confirm), T2.2 to T2.4 wallet registration and approvals, I2. Server start-up wiring (escrow settings, budget guard, `getBudget`). |
+| Afnan | None assigned yet. Drafts for Abdul to review: T5.4, T6.5, T6.6. |
+| Divejikan | None assigned yet. Drafts: T7.4, T7.5, T8.3d (real wallet-signed fixture and the Check 4 re-run). Later: T7.6, T7.7, T8.1, T8.6. |
+| Prabhath | T0.4b seed script (no PR yet, so `pnpm seed` does not exist), then T4.2, then T4.3. Later: T3.1, T3.3, T3.4 (uses the prompt template). |
 | Shahnas | T10.2 interview notes. Later: Screens 2 and 3 on mock data. |
 
 ## Known gaps and risks
 
 - **Seeded suppliers cannot yet be used for an action:** `suppliers.payee_address` is empty until the seed script sets it.
-- **Server start-up must pass the escrow settings** (`escrow` option of `buildApp`). No env names exist for them yet.
+- **Server start-up must pass the escrow settings, the budget guard and `getBudget`** to `buildApp`. No env names exist for them yet.
 - **Second public place for the receipt-key fingerprint** (slide, video or submission document) is not done. Only the README has it (Blueprint 6.8).
-- **The private receipt key** must reach the server `.env` through a channel Abdul decides. Never chat or git.
-- **Verifier evidence:** no real Preprod run and no stored real wallet signature yet.
-- **Review:** security-critical paths (`tools/verifier`, `keys/`, `tools/keygen`, `apps/api`, `contracts/cardano`, escrow and receipt code) need a review by someone other than the author (D42). Branch protection is not set yet, so this is enforced by hand.
+- **The private receipt key** must reach the server `.env` through a channel Abdul decides (D40 has a blank for it). Never chat or git.
+- **Verifier evidence:** a real Preprod run exists (2 of 3 chain checks pass), but there is no stored real wallet signature yet (T8.3d), and Check 4 needs a new lock with the salt saved.
+- **Eligibility status** for the Procurement Agent has no source until the connectors exist (D56), so it may be `unknown`.
+- **Review:** security-critical paths (`tools/verifier`, `keys/`, `tools/keygen`, `apps/api`, `contracts/cardano`, escrow and receipt code) need a review by someone other than the author (D42). Several recent PRs were merged without a recorded second review. Branch protection is not set yet, so this is enforced by hand.
 - **Node:** the repo pins 26.13.1. Some local runs use 24.x. Tests have not been run on 26.13.1 here.
+- **Flaky tests, cause unknown:** a few full `apps/api` runs showed several test files failing for 2 to 3 seconds with no database errors. Later runs were green.
 
 ## What is not built and must stay out
 

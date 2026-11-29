@@ -33,3 +33,4 @@ Only AI agents are enforced in the MVP. Staff and software are a future extensio
 - Small commits. One task per session.
 - Work only on the task card you were given (`docs/prompts/<member>/`) or the task Abdul named. When it is done, stop and report. Do not suggest, plan or start any other task, even one listed in docs/guide.md. If asked "what's next", answer: ask Abdul. The next task comes only from Abdul.
 - Security-critical paths (`tools/verifier`, `keys/`, `tools/keygen`, `apps/api`, `contracts/cardano`, escrow and receipt code) need a review by someone other than the author before merge. Never merge your own PR on these paths (decision D42).
+- When a task is finished, the same PR updates `docs/STATUS.md`: the "What exists in the repo" and "Open work" rows that the task changes, and nothing else. State only what is built and tested; never write a plan as if it were done. Abdul merges it.
