@@ -89,7 +89,7 @@ The marker helps the model but is not a security control. Do not strip, rewrite 
 
 ## 4. What your agent code does with the output (T3.4)
 
-- Parse the reply as JSON and validate it with zod. Accept exactly the two shapes above. Reject any other key (strict object). On a parse or validation failure, treat the run as "no proposal" and show the failure. Do not retry in a loop and do not repair the text.
+- Parse the reply as JSON and validate it with `procurementAgentOutputSchema` from `packages/shared` (zod). It accepts exactly the two shapes above. Reject any other key (strict object). On a parse or validation failure, treat the run as "no proposal" and show the failure. Do not retry in a loop and do not repair the text.
 - The model does not supply `procurement_id`. Your code adds it from the run input.
 - To submit, your code calls `proposePurchase` with `procurement_id`, `quote_id` and `total_lkr`. These are the fields the gateway reads for `PROPOSE_PURCHASE`. The gateway looks the supplier up from the quote and checks that `total_lkr` equals the stored quote total. A mismatch is the gateway's decision, not yours.
 - Never put `agent_id`, `owner_id`, `action_hash`, `ticket` or any hash in the parameters. The gateway rejects them.
