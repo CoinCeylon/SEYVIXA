@@ -37,6 +37,12 @@ import {
 } from "./owner-scope.ts";
 import { approveAction, type ApprovalFailure } from "./approvals.ts";
 import { createChainExecutors, type ChainPort } from "./chain-actions.ts";
+import {
+  prepareEscrowLock,
+  prepareEscrowRefund,
+  prepareEscrowRelease,
+  type EscrowPrepareDeps,
+} from "./escrow-prepare.ts";
 import { DEFAULT_EXECUTORS, executeAction, type ExecuteTransaction, type Executors } from "./execute.ts";
 import { createTicket } from "./tickets.ts";
 import { API_GRANT_ISSUER, checkScopesForNewGrant, createGrant } from "./grants.ts";
@@ -79,6 +85,8 @@ const paramsSchema = z.strictObject({ id: idSchema });
 // (T1.3b), the signed transaction. Never a payload, hash, owner or agent.
 const executeRequestSchema = z.strictObject({ action_id: idSchema, ticket: z.string().min(1).optional(), signed_tx: z.string().min(1).optional() });
 const approvalRequestSchema = z.strictObject({ action_id: idSchema, signature: z.string().min(1), key: z.string().min(1) });
+// T7.6: escrow prepare body. Strict — carries only action_id; no amount, address, deadline or owner can ride along.
+const escrowPrepareBodySchema = z.strictObject({ action_id: idSchema });
 const APPROVAL_STATUS: Record<ApprovalFailure, number> = {
   NOT_FOUND: 404,
   WRONG_ACTION_TYPE: 409,
@@ -108,6 +116,8 @@ export type AppOptions = {
   integrityKey: string;
   // Fixed demo escrow values (T1.2b). Without them, evaluate cannot build an escrow or purchase action and answers 500.
   escrow?: EscrowConfig;
+  // T7.6: unsigned escrow transaction builder wiring for POST /api/escrows, /:id/release, /:id/refund.
+  escrowPrepare?: EscrowPrepareDeps;
   // The budget guard (T4.1a) for POST /api/budget/reservations. Without it that route answers 500.
   budget?: BudgetGuard;
   // T1.3a: runs one database transaction for POST /api/actions/execute (a pooled BEGIN/COMMIT in production, a
@@ -602,6 +612,78 @@ export function buildApp(options: AppOptions): FastifyInstance {
     }
     request.log.info({ event: "execute_outcome", status: result.status, action_id: result.actionId }, "execute outcome");
     return reply.code(200).send({ action_id: result.actionId, status: result.status, external_ref: result.externalRef });
+  });
+
+  // T7.6, Blueprint 6.5, 6.7 and 7: the three escrow prepare endpoints. Owner comes from the session only.
+  // Body is strict ({ action_id } only). Each builds an UNSIGNED transaction from the stored action and never submits.
+  app.post("/api/escrows", async (request, reply) => {
+    const ownerId = await sessionOwner(request);
+    if (ownerId === null) return reply.code(401).send({ error: "UNAUTHENTICATED" });
+    const body = escrowPrepareBodySchema.safeParse(request.body);
+    if (!body.success) return reply.code(400).send({ error: "INVALID_REQUEST" });
+    if (options.escrowPrepare === undefined) return reply.code(500).send({ error: "INTERNAL_ERROR" });
+    const result = await prepareEscrowLock(db, ownerId, body.data.action_id.toLowerCase(), options.escrowPrepare, now());
+    if (!result.ok) return reply.code(result.status).send({ error: result.error });
+    request.log.info({ event: "escrow_lock_prepared", owner_id: ownerId, action_id: result.action_id }, "escrow lock prepared");
+    return reply.code(200).send({
+      action_id: result.action_id,
+      action_type: result.action_type,
+      unsigned_tx: result.unsigned_tx,
+      valid_until: result.valid_until,
+      script_address: result.script_address,
+    });
+  });
+
+  app.post("/api/escrows/:id/release", async (request, reply) => {
+    const ownerId = await sessionOwner(request);
+    if (ownerId === null) return reply.code(401).send({ error: "UNAUTHENTICATED" });
+    const params = paramsSchema.safeParse(request.params);
+    const body = escrowPrepareBodySchema.safeParse(request.body);
+    if (!params.success || !body.success) return reply.code(400).send({ error: "INVALID_REQUEST" });
+    if (options.escrowPrepare === undefined) return reply.code(500).send({ error: "INTERNAL_ERROR" });
+    const result = await prepareEscrowRelease(
+      db,
+      ownerId,
+      params.data.id.toLowerCase(),
+      body.data.action_id.toLowerCase(),
+      options.escrowPrepare,
+      now(),
+    );
+    if (!result.ok) return reply.code(result.status).send({ error: result.error });
+    request.log.info({ event: "escrow_release_prepared", owner_id: ownerId, action_id: result.action_id }, "escrow release prepared");
+    return reply.code(200).send({
+      action_id: result.action_id,
+      action_type: result.action_type,
+      unsigned_tx: result.unsigned_tx,
+      valid_until: result.valid_until,
+      script_address: result.script_address,
+    });
+  });
+
+  app.post("/api/escrows/:id/refund", async (request, reply) => {
+    const ownerId = await sessionOwner(request);
+    if (ownerId === null) return reply.code(401).send({ error: "UNAUTHENTICATED" });
+    const params = paramsSchema.safeParse(request.params);
+    const body = escrowPrepareBodySchema.safeParse(request.body);
+    if (!params.success || !body.success) return reply.code(400).send({ error: "INVALID_REQUEST" });
+    if (options.escrowPrepare === undefined) return reply.code(500).send({ error: "INTERNAL_ERROR" });
+    const result = await prepareEscrowRefund(
+      db,
+      ownerId,
+      params.data.id.toLowerCase(),
+      body.data.action_id.toLowerCase(),
+      options.escrowPrepare,
+      now(),
+    );
+    if (!result.ok) return reply.code(result.status).send({ error: result.error });
+    request.log.info({ event: "escrow_refund_prepared", owner_id: ownerId, action_id: result.action_id }, "escrow refund prepared");
+    return reply.code(200).send({
+      action_id: result.action_id,
+      action_type: result.action_type,
+      unsigned_tx: result.unsigned_tx,
+      valid_until: result.valid_until,
+      script_address: result.script_address,
+    });
   });
 
   return app;

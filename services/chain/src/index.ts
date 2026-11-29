@@ -57,3 +57,9 @@ export {
   type SubmitTxResult,
   type TxSubmitterLike,
 } from "./inspect-submit-tx.ts";
+export {
+  reconcileChainTx,
+  type ReconcileChainTxDeps,
+  type ReconcileChainTxInput,
+  type ReconcileTxOutcome,
+} from "./reconcile-tx.ts";
