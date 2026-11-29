@@ -56,6 +56,7 @@ export type SettlementTxErrorCode =
   | "OWNER_KEY_UNREGISTERED"
   | "LOCK_TX_MISSING"
   | "ESCROW_UTXO_NOT_FOUND"
+  | "ESCROW_UTXO_INSUFFICIENT"
   | "INVALID_ADDRESS"
   | "NETWORK_NOT_TESTNET"
   | "DEADLINE_NOT_PASSED"
@@ -239,6 +240,22 @@ export function loadEscrowValidatorCbor(plutusJsonPath: string = DEFAULT_PLUTUS_
   }
 
   return applyCborEncoding(def.compiledCode);
+}
+
+function getUtxoLovelace(utxo: UTxO): bigint {
+  let total = 0n;
+  for (const asset of utxo.output.amount) {
+    if (asset.unit === "lovelace") {
+      if (!/^\d+$/.test(asset.quantity)) {
+        throw new SettlementTxError(
+          "ESCROW_UTXO_INSUFFICIENT",
+          "Escrow UTxO contains an invalid lovelace quantity.",
+        );
+      }
+      total += BigInt(asset.quantity);
+    }
+  }
+  return total;
 }
 
 /**
@@ -494,6 +511,13 @@ async function buildSettlementTx(
     throw new SettlementTxError(
       "ESCROW_UTXO_NOT_FOUND",
       `Escrow UTxO "${lockRecord.escrow_utxo_ref}" was not found at script address "${scriptAddress}".`,
+    );
+  }
+  const escrowLovelace = getUtxoLovelace(escrowUtxo);
+  if (escrowLovelace < lockedAmountLovelace) {
+    throw new SettlementTxError(
+      "ESCROW_UTXO_INSUFFICIENT",
+      `Escrow UTxO "${lockRecord.escrow_utxo_ref}" holds ${escrowLovelace.toString()} lovelace, which is less than stored escrow_amount_tada (${lockedAmountLovelace.toString()} lovelace).`,
     );
   }
 
