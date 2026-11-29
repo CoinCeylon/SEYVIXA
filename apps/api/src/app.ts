@@ -42,6 +42,10 @@ import {
   prepareEscrowRelease,
   type EscrowPrepareDeps,
 } from "./escrow-prepare.ts";
+import {
+  verifyStoredReceipt,
+  type ReceiptVerifyRouteDeps,
+} from "./receipts.ts";
 import { DEFAULT_EXECUTORS, executeAction, type ExecuteTransaction, type Executors } from "./execute.ts";
 import { createTicket } from "./tickets.ts";
 import { API_GRANT_ISSUER, checkScopesForNewGrant, createGrant } from "./grants.ts";
@@ -117,6 +121,8 @@ export type AppOptions = {
   escrow?: EscrowConfig;
   // T7.6: unsigned escrow transaction builder wiring for POST /api/escrows, /:id/release, /:id/refund.
   escrowPrepare?: EscrowPrepareDeps;
+  // T8.6: receipt verification configuration for GET /api/receipts/:id/verify (configured trusted fingerprint + chainReader).
+  receiptVerify?: ReceiptVerifyRouteDeps;
   // The budget guard (T4.1a) for POST /api/budget/reservations. Without it that route answers 500.
   budget?: BudgetGuard;
   // T1.3a: runs one database transaction for POST /api/actions/execute (a pooled BEGIN/COMMIT in production, a
@@ -667,6 +673,30 @@ export function buildApp(options: AppOptions): FastifyInstance {
       unsigned_tx: result.unsigned_tx,
       valid_until: result.valid_until,
       script_address: result.script_address,
+    });
+  });
+
+  // T8.6, Blueprint 6.8 and 7: convenience server wrapper around @seyvixa/verifier using the server's configured
+  // trusted fingerprint. Owner-scoped (D27: another owner's receipt answers 404). Independent verification stays the CLI.
+  app.get("/api/receipts/:id/verify", async (request, reply) => {
+    const ownerId = await sessionOwner(request);
+    if (ownerId === null) return reply.code(401).send({ error: "UNAUTHENTICATED" });
+    const params = paramsSchema.safeParse(request.params);
+    if (!params.success) return reply.code(400).send({ error: "INVALID_REQUEST" });
+    const result = await verifyStoredReceipt(db, ownerId, params.data.id.toLowerCase(), options.receiptVerify);
+    if (!result.ok) return reply.code(result.status).send({ error: result.error });
+    request.log.info(
+      { event: "receipt_verified", owner_id: ownerId, receipt_id: result.receipt_id, verdict: result.report.verdict },
+      "receipt verified",
+    );
+    return reply.code(200).send({
+      receipt_id: result.receipt_id,
+      verdict: result.report.verdict,
+      view: result.report.view,
+      fallback_label: result.report.fallbackLabel,
+      midnight_note: result.report.midnightNote,
+      checks: result.report.checks,
+      independent_verifier_note: "Server convenience check only; run tools/verifier CLI with your out-of-band fingerprint for independent verification.",
     });
   });
 

@@ -274,3 +274,257 @@ export async function recordApproval(
   );
   return (result.rows[0]!.stored as number) === 1;
 }
+
+// T8.1 & T8.6 (DV2), Blueprint 6.8, decision D27: owner-scoped receipt generation inputs, storage, and lookup.
+// `receipts` has no `owner_id`, so every lookup joins `procurements` on `p.owner_id = $1`.
+export type StoredReceiptLockRow = {
+  id: string;
+  canonical_payload: string;
+  action_hash: string;
+  commitment_salt: string | null;
+  external_ref: string | null;
+};
+
+export type StoredReceiptApprovalRow = {
+  nonce: string;
+  expires_at: string;
+  signature: string;
+};
+
+export type StoredReceiptChainRow = {
+  kind: string;
+  tx_hash: string;
+  escrow_utxo_ref: string | null;
+  status: string;
+};
+
+export type StoredReceiptPolicyRow = {
+  agent_name: string | null;
+  action: string;
+  decision: "ALLOW" | "DENY" | "APPROVAL_REQUIRED";
+  resource: string | null;
+  reason_code: string;
+};
+
+export type StoredReceiptMidnightRow = {
+  challenge_id: string;
+  supplier_id: string | null;
+  used_at: string | null;
+  tx_hash: string | null;
+};
+
+export type ReceiptGenerationRows = {
+  procurement_id: string;
+  owner_address: string | null;
+  payment_pubkey: string | null;
+  payment_key_hash: string | null;
+  lock_action: StoredReceiptLockRow | null;
+  approval: StoredReceiptApprovalRow | null;
+  lock_chain_tx: StoredReceiptChainRow | null;
+  settlement_action: { action_type: "ESCROW_RELEASE" | "ESCROW_REFUND"; external_ref: string | null } | null;
+  policy_events: StoredReceiptPolicyRow[];
+  midnight: StoredReceiptMidnightRow | null;
+};
+
+export async function loadReceiptGenerationRows(
+  db: Queryable,
+  ownerId: string,
+  procurementId: string,
+): Promise<ReceiptGenerationRows | null> {
+  const proc = await db.query(
+    "SELECT p.id, u.owner_address, u.payment_pubkey, u.payment_key_hash FROM procurements p JOIN users u ON u.id = p.owner_id WHERE p.id = $1 AND p.owner_id = $2",
+    [procurementId, ownerId],
+  );
+  const pRow = proc.rows[0];
+  if (pRow === undefined) return null;
+
+  const lockActRes = await db.query(
+    `SELECT id, canonical_payload, action_hash, commitment_salt, external_ref
+       FROM actions
+      WHERE procurement_id = $1 AND owner_id = $2 AND action_type = 'ESCROW_LOCK' AND status = 'SUCCEEDED'
+      ORDER BY updated_at DESC LIMIT 1`,
+    [procurementId, ownerId],
+  );
+  const lRow = lockActRes.rows[0];
+  const lockAction: StoredReceiptLockRow | null =
+    lRow === undefined
+      ? null
+      : {
+          id: lRow.id as string,
+          canonical_payload: lRow.canonical_payload as string,
+          action_hash: lRow.action_hash as string,
+          commitment_salt: (lRow.commitment_salt as string | null) ?? null,
+          external_ref: (lRow.external_ref as string | null) ?? null,
+        };
+
+  let approval: StoredReceiptApprovalRow | null = null;
+  let lockChainTx: StoredReceiptChainRow | null = null;
+  if (lockAction !== null) {
+    const appRes = await db.query(
+      `SELECT nonce, expires_at, signature
+         FROM approvals
+        WHERE action_hash = $1 AND approver_id = $2
+        ORDER BY expires_at DESC LIMIT 1`,
+      [lockAction.action_hash, ownerId],
+    );
+    const aRow = appRes.rows[0];
+    if (aRow !== undefined) {
+      approval = {
+        nonce: aRow.nonce as string,
+        expires_at: iso(aRow.expires_at),
+        signature: aRow.signature as string,
+      };
+    }
+
+    if (lockAction.external_ref !== null) {
+      const chainRes = await db.query(
+        `SELECT kind, tx_hash, escrow_utxo_ref, status
+           FROM chain_transactions
+          WHERE tx_hash = $1 AND kind = 'ESCROW_LOCK'
+          LIMIT 1`,
+        [lockAction.external_ref],
+      );
+      const cRow = chainRes.rows[0];
+      if (cRow !== undefined) {
+        lockChainTx = {
+          kind: cRow.kind as string,
+          tx_hash: cRow.tx_hash as string,
+          escrow_utxo_ref: (cRow.escrow_utxo_ref as string | null) ?? null,
+          status: cRow.status as string,
+        };
+      }
+    }
+  }
+
+  const settleRes = await db.query(
+    `SELECT action_type, external_ref
+       FROM actions
+      WHERE procurement_id = $1 AND owner_id = $2
+        AND action_type IN ('ESCROW_RELEASE', 'ESCROW_REFUND')
+        AND status = 'SUCCEEDED'
+      ORDER BY updated_at DESC LIMIT 1`,
+    [procurementId, ownerId],
+  );
+  const sRow = settleRes.rows[0];
+  const settlementAction =
+    sRow === undefined
+      ? null
+      : {
+          action_type: sRow.action_type as "ESCROW_RELEASE" | "ESCROW_REFUND",
+          external_ref: (sRow.external_ref as string | null) ?? null,
+        };
+
+  const eventsRes = await db.query(
+    `SELECT a.name AS agent_name, e.action, e.decision, e.resource, e.reason_code
+       FROM policy_events e
+       JOIN procurements p ON p.id = e.procurement_id
+       LEFT JOIN agents a ON a.id = e.agent_id
+      WHERE p.owner_id = $1 AND e.procurement_id = $2
+      ORDER BY e.created_at ASC, e.id ASC`,
+    [ownerId, procurementId],
+  );
+  const policyEvents: StoredReceiptPolicyRow[] = eventsRes.rows.map((r) => ({
+    agent_name: (r.agent_name as string | null) ?? null,
+    action: r.action as string,
+    decision: r.decision as "ALLOW" | "DENY" | "APPROVAL_REQUIRED",
+    resource: (r.resource as string | null) ?? null,
+    reason_code: r.reason_code as string,
+  }));
+
+  const midRes = await db.query(
+    `SELECT id, supplier_id, used_at
+       FROM challenges
+      WHERE procurement_id = $1 AND owner_id = $2 AND purpose = 'midnight_proof'
+      ORDER BY expires_at DESC LIMIT 1`,
+    [procurementId, ownerId],
+  );
+  const mRow = midRes.rows[0];
+  let midnight: StoredReceiptMidnightRow | null = null;
+  if (mRow !== undefined) {
+    midnight = {
+      challenge_id: mRow.id as string,
+      supplier_id: (mRow.supplier_id as string | null) ?? null,
+      used_at: mRow.used_at === null || mRow.used_at === undefined ? null : iso(mRow.used_at),
+      tx_hash: null,
+    };
+  }
+
+  return {
+    procurement_id: pRow.id as string,
+    owner_address: (pRow.owner_address as string | null) ?? null,
+    payment_pubkey: (pRow.payment_pubkey as string | null) ?? null,
+    payment_key_hash: (pRow.payment_key_hash as string | null) ?? null,
+    lock_action: lockAction,
+    approval,
+    lock_chain_tx: lockChainTx,
+    settlement_action: settlementAction,
+    policy_events: policyEvents,
+    midnight,
+  };
+}
+
+export async function insertSignedReceipt(
+  db: Queryable,
+  input: {
+    id: string;
+    ownerId: string;
+    procurementId: string;
+    view: "full" | "verification";
+    canonicalPayload: string;
+    signature: string;
+    keyId: string;
+    createdAt: Date;
+  },
+): Promise<boolean> {
+  const result = await db.query(
+    `INSERT INTO receipts (id, view, payload, signature, key_id, created_at, procurement_id)
+     SELECT $1, $4, $5, $6, $7, $8, p.id
+       FROM procurements p
+      WHERE p.id = $3 AND p.owner_id = $2
+     RETURNING id`,
+    [
+      input.id,
+      input.ownerId,
+      input.procurementId,
+      input.view,
+      input.canonicalPayload,
+      input.signature,
+      input.keyId,
+      input.createdAt,
+    ],
+  );
+  return result.rows.length === 1;
+}
+
+export async function getOwnedReceipt(
+  db: Queryable,
+  ownerId: string,
+  receiptId: string,
+): Promise<{
+  id: string;
+  view: string;
+  payload: string;
+  signature: string;
+  key_id: string;
+  created_at: string;
+  procurement_id: string;
+} | null> {
+  const result = await db.query(
+    `SELECT r.id, r.view, r.payload, r.signature, r.key_id, r.created_at, r.procurement_id
+       FROM receipts r
+       JOIN procurements p ON p.id = r.procurement_id
+      WHERE r.id = $1 AND p.owner_id = $2`,
+    [receiptId, ownerId],
+  );
+  const row = result.rows[0];
+  if (row === undefined) return null;
+  return {
+    id: row.id as string,
+    view: row.view as string,
+    payload: row.payload as string,
+    signature: row.signature as string,
+    key_id: row.key_id as string,
+    created_at: iso(row.created_at),
+    procurement_id: row.procurement_id as string,
+  };
+}
