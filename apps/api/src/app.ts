@@ -36,6 +36,7 @@ import {
   supplierExists,
 } from "./owner-scope.ts";
 import { approveAction, type ApprovalFailure } from "./approvals.ts";
+import { DEFAULT_EXECUTORS, executeAction, type ExecuteTransaction, type Executors } from "./execute.ts";
 import { createTicket } from "./tickets.ts";
 import { API_GRANT_ISSUER, checkScopesForNewGrant, createGrant } from "./grants.ts";
 import {
@@ -73,6 +74,9 @@ const createGrantBody = z.strictObject({
 const paramsSchema = z.strictObject({ id: idSchema });
 // T2.3: the approval body. Strict, so no owner, hash, nonce or expiry can ride along. The message the wallet signed is
 // rebuilt by the server from the stored action.
+// T1.3a: the execute body. The caller sends only the action id, the ticket and, for owner-signed escrow actions
+// (T1.3b), the signed transaction. Never a payload, hash, owner or agent.
+const executeRequestSchema = z.strictObject({ action_id: idSchema, ticket: z.string().min(1), signed_tx: z.string().min(1).optional() });
 const approvalRequestSchema = z.strictObject({ action_id: idSchema, signature: z.string().min(1), key: z.string().min(1) });
 const APPROVAL_STATUS: Record<ApprovalFailure, number> = {
   NOT_FOUND: 404,
@@ -105,6 +109,10 @@ export type AppOptions = {
   escrow?: EscrowConfig;
   // The budget guard (T4.1a) for POST /api/budget/reservations. Without it that route answers 500.
   budget?: BudgetGuard;
+  // T1.3a: runs one database transaction for POST /api/actions/execute (a pooled BEGIN/COMMIT in production, a
+  // savepoint in tests). Without it that route answers 500. executors add or replace the external call per action type.
+  transaction?: ExecuteTransaction;
+  executors?: Executors;
   // Read-only budget summary for GET /api/procurements/:id (guide 4.3 getBudget, Prabhath's T4.3). Until it is
   // connected the route returns a clearly marked stub, never made-up numbers.
   getBudget?: (procurementId: string) => Promise<BudgetSummary>;
@@ -544,6 +552,40 @@ export function buildApp(options: AppOptions): FastifyInstance {
       ticket: result.ticket,
       ticket_expires_at: result.ticketExpiresAt.toISOString(),
     });
+  });
+
+  // T1.3a, Blueprint 6.2: execute an evaluated and approved action. The caller is an agent (Authorization header) or
+  // the owner session, as in evaluate. The ticket must be bound to that caller. A refused request changes nothing.
+  app.post("/api/actions/execute", async (request, reply) => {
+    if (options.transaction === undefined) {
+      request.log.error({ event: "execute_not_configured" }, "execute needs a transaction option");
+      return reply.code(500).send({ error: "INTERNAL_ERROR" });
+    }
+    let caller: { kind: "agent"; agentId: string } | { kind: "owner"; ownerId: string };
+    if (request.headers.authorization !== undefined) {
+      const auth = await authenticateAgent(request, db);
+      if (auth.ok) caller = { kind: "agent", agentId: auth.agentId };
+      else if (auth.kind === "AGENT_INACTIVE") return reply.code(403).send({ error: "AGENT_INACTIVE" });
+      else return reply.code(401).send({ error: "UNAUTHENTICATED" });
+    } else {
+      const ownerId = await sessionOwner(request);
+      if (ownerId === null) return reply.code(401).send({ error: "UNAUTHENTICATED" });
+      caller = { kind: "owner", ownerId };
+    }
+    const body = executeRequestSchema.safeParse(request.body);
+    if (!body.success) return reply.code(400).send({ error: "INVALID_REQUEST" });
+    const result = await executeAction(
+      { transaction: options.transaction, integrityKey, executors: { ...DEFAULT_EXECUTORS, ...options.executors } },
+      { caller, actionId: body.data.action_id.toLowerCase(), ticket: body.data.ticket, signedTx: body.data.signed_tx },
+      now(),
+    );
+    if (!result.ok) {
+      request.log.info({ event: "execute_refused", reason_code: result.code, action_id: body.data.action_id }, "execute refused");
+      const status = result.code === "INTERNAL_ERROR" ? 500 : result.code === "ACTION_NOT_EXECUTABLE" ? 409 : 403;
+      return reply.code(status).send({ error: result.code, message: DENY_MESSAGES[result.code] });
+    }
+    request.log.info({ event: "execute_outcome", status: result.status, action_id: result.actionId }, "execute outcome");
+    return reply.code(200).send({ action_id: result.actionId, status: result.status, external_ref: result.externalRef });
   });
 
   return app;
