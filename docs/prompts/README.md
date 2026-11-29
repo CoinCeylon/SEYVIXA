@@ -16,6 +16,21 @@ A task is yours only when it is listed here for you or Abdul sends you a card. A
 | Prabhath | T0.4b (seed script, no PR yet), then T4.2 after T4.1a | Abdul assigns |
 | Shahnas | T10.2 (T9.4, T9.5a to T9.5c are merged) | Abdul assigns |
 
+## Bundle cards (30 Nov, Abdul and Divejikan)
+
+To save setup cost, later work for Abdul and Divejikan is grouped into bundle cards. One bundle is one fresh session, one plan, one branch, and one commit per task id. Security-critical bundles are their own PR. A bundle starts only when Abdul says go.
+
+| Card | Tasks | Owner | Needs first |
+|---|---|---|---|
+| [BA](abdul/BA-execute-real.md) | T1.3b, T2.4, T1.3c: real execute and reconciliation | Abdul | PR #77 merged |
+| [BB](abdul/BB-server-go-live.md) | Start-up wiring, transaction helper, compose, wallet setup script, Node 26 run | Abdul | PR #77 merged |
+| [BC](abdul/BC-read-tools.md) | D51 read tools through the gateway | Abdul | PR #77 merged |
+| [BD](abdul/BD-p0-tests.md) | P0 and P1 test pack | Abdul | BA, BB, BC |
+| [BE](abdul/BE-records.md) | DECISIONS drafts, STATUS, review list | Abdul | none |
+| [DV1](divejikan/DV1-escrow-api-live-proof.md) | T7.6, T7.7, live Preprod proof | Divejikan (draft) | PR #77 merged |
+| [DV2](divejikan/DV2-receipts-end-to-end.md) | T8.1, T8.6, real VERIFIED receipt, P0-7 | Divejikan (draft) | DV1, BA |
+| [DV3](divejikan/DV3-screens-wiring.md) | T9.2b, T9.3 | Divejikan (draft) | Shahnas layouts, DV1, DV2 |
+
 Security-critical paths (`tools/verifier`, `keys/`, `tools/keygen`, `apps/api`, `contracts/cardano`, escrow and receipt code) need a review by someone other than the author before merge (decision D42).
 
 ## How to use a card
