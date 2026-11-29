@@ -267,7 +267,7 @@ pnpm --filter @seyvixa/budget test        # budget guard (needs the database run
 pnpm --filter @seyvixa/connectors test    # connectors
 pnpm --filter @seyvixa/chain test         # chain service
 pnpm --filter @seyvixa/web test           # web helpers and mock data
-pnpm --filter ./tools/verifier test       # verifier and tamper demo
+pnpm --filter @seyvixa/verifier test       # verifier and tamper demo
 ```
 
 Database tests use a real PostgreSQL, not mocks. A few full `apps/api` runs have shown unexplained short-lived failures that did not repeat; this is tracked in `docs/STATUS.md`. If a package filter name differs on your machine, run `pnpm test` inside that package folder instead.
