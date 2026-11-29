@@ -27,3 +27,20 @@ export {
   type StoredLockActionRecord,
   type StoredOwnerRecord,
 } from "./lock-tx.ts";
+export {
+  DEFAULT_PLUTUS_JSON_PATH,
+  ESCROW_VALIDATOR_TITLE,
+  SettlementTxError,
+  buildRefundTx,
+  buildReleaseTx,
+  computeRefundValidityWindow,
+  loadEscrowValidatorCbor,
+  selectCollateralUtxo,
+  type BuildSettlementTxDeps,
+  type BuiltSettlementTx,
+  type SettlementTxBuilderLike,
+  type SettlementTxDataReader,
+  type SettlementTxErrorCode,
+  type StoredLockChainRecord,
+  type StoredSettlementActionRecord,
+} from "./settlement-tx.ts";
