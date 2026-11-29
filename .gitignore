@@ -38,5 +38,6 @@ docs/*
 !docs/guide.md
 !docs/receipt-spec-v0.md
 !docs/STATUS.md
+!docs/USER_FLOW.md
 !docs/prompts/
 !docs/prompts/**
