@@ -139,31 +139,27 @@ async function loadSucceededLockContext(
 
   const lockActionId = lockAction.id as string;
   const externalRef = (lockAction.external_ref as string | null) ?? null;
+  if (externalRef === null) return null;
 
-  // Look up the corresponding chain_transactions lock row by external_ref (tx_hash) if present.
-  let chainTxId: string | null = null;
-  let txHash: string | null = externalRef;
-  let escrowUtxoRef: string | null = externalRef !== null ? `${externalRef}#0` : null;
-  let status = "CONFIRMED";
+  // Fail closed: require a stored chain_transactions lock row with an explicit non-null escrow_utxo_ref.
+  // Never guess or synthesize `#0` when the on-chain UTxO reference is not recorded.
+  const chainResult = await db.query(
+    `SELECT id, tx_hash, escrow_utxo_ref, status
+       FROM chain_transactions
+      WHERE tx_hash = $1 AND kind = 'ESCROW_LOCK'
+      LIMIT 1`,
+    [externalRef],
+  );
+  const chainRow = chainResult.rows[0];
+  if (chainRow === undefined) return null;
 
-  if (externalRef !== null) {
-    const chainResult = await db.query(
-      `SELECT id, tx_hash, escrow_utxo_ref, status
-         FROM chain_transactions
-        WHERE tx_hash = $1 AND kind = 'ESCROW_LOCK'
-        LIMIT 1`,
-      [externalRef],
-    );
-    const chainRow = chainResult.rows[0];
-    if (chainRow !== undefined) {
-      chainTxId = chainRow.id as string;
-      txHash = chainRow.tx_hash as string;
-      escrowUtxoRef = (chainRow.escrow_utxo_ref as string | null) ?? `${txHash}#0`;
-      status = chainRow.status as string;
-    }
+  const chainTxId = chainRow.id as string;
+  const txHash = (chainRow.tx_hash as string | null) ?? null;
+  const escrowUtxoRef = (chainRow.escrow_utxo_ref as string | null) ?? null;
+  const status = (chainRow.status as string | null) ?? null;
+  if (txHash === null || escrowUtxoRef === null || escrowUtxoRef.trim().length === 0 || status === null) {
+    return null;
   }
-
-  if (txHash === null || escrowUtxoRef === null) return null;
 
   // Check if a release or refund action for this procurement has already SUCCEEDED.
   const settledResult = await db.query(

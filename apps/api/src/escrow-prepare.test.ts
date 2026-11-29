@@ -473,4 +473,101 @@ describe("T7.6 — Escrow prepare endpoints (POST /api/escrows, /:id/release, /:
 
     await app.close();
   });
+
+  it("fails closed (409) when chain_transactions lock row is missing or escrow_utxo_ref is null (never guesses #0)", async () => {
+    const lockPayload = makePayload("ESCROW_LOCK");
+    const releasePayload = makePayload("ESCROW_RELEASE");
+    const refundPayload = makePayload("ESCROW_REFUND");
+
+    const actions: ActionFixture[] = [
+      {
+        id: LOCK_ACTION_ID,
+        procurement_id: PROCUREMENT_ID,
+        owner_id: OWNER_A,
+        action_type: "ESCROW_LOCK",
+        status: "SUCCEEDED",
+        ...lockPayload,
+        commitment_salt: COMMITMENT_SALT,
+        external_ref: LOCK_TX_HASH,
+      },
+      {
+        id: RELEASE_ACTION_ID,
+        procurement_id: PROCUREMENT_ID,
+        owner_id: OWNER_A,
+        action_type: "ESCROW_RELEASE",
+        status: "APPROVED",
+        ...releasePayload,
+        commitment_salt: COMMITMENT_SALT,
+        external_ref: null,
+      },
+      {
+        id: REFUND_ACTION_ID,
+        procurement_id: PROCUREMENT_ID,
+        owner_id: OWNER_A,
+        action_type: "ESCROW_REFUND",
+        status: "APPROVED",
+        ...refundPayload,
+        commitment_salt: COMMITMENT_SALT,
+        external_ref: null,
+      },
+    ];
+
+    // Case 1: chain_transactions row missing completely
+    // Case 2: chain_transactions row exists but escrow_utxo_ref is null
+    for (const mode of ["missing_row", "null_utxo_ref"] as const) {
+      const baseDb = makeFakeDb(actions);
+      const db: Queryable = {
+        async query(sql: string, params: unknown[] = []) {
+          if (sql.includes("FROM chain_transactions")) {
+            if (mode === "missing_row") return { rows: [] };
+            return {
+              rows: [
+                {
+                  id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+                  tx_hash: LOCK_TX_HASH,
+                  escrow_utxo_ref: null,
+                  status: "CONFIRMED",
+                },
+              ],
+            };
+          }
+          return baseDb.query(sql, params);
+        },
+      };
+
+      const app = buildApp({
+        db,
+        ownerId: OWNER_A,
+        ownerLogin: { login: "owner@example.com", password: "test-password-123" },
+        integrityKey: "test-integrity-key",
+        logger: false,
+        now: () => NOW_AFTER_DEADLINE,
+        escrowPrepare: {
+          scriptAddress: SCRIPT_ADDR,
+          getBuyerUtxos: async () => BUYER_UTXOS,
+          getScriptUtxos: async () => [],
+          createSettlementTxBuilder: () => makeOfflineBuilder(),
+        },
+      });
+      const cookie = await loginAndGetCookie(app);
+
+      const relRes = await app.inject({
+        method: "POST",
+        url: `/api/escrows/${PROCUREMENT_ID}/release`,
+        headers: { cookie },
+        payload: { action_id: RELEASE_ACTION_ID },
+      });
+      assert.equal(relRes.statusCode, 409, `release must fail closed on ${mode}`);
+
+      const refRes = await app.inject({
+        method: "POST",
+        url: `/api/escrows/${PROCUREMENT_ID}/refund`,
+        headers: { cookie },
+        payload: { action_id: REFUND_ACTION_ID },
+      });
+      assert.equal(refRes.statusCode, 409, `refund must fail closed on ${mode}`);
+
+      await app.close();
+    }
+  });
 });
