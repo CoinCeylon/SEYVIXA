@@ -1,0 +1,17 @@
+{
+  "task_id": "T8.3d",
+  "wallet": "Lace (Chrome extension, CIP-30 signData)",
+  "network": "Cardano Preprod testnet (networkId 0, test funds only)",
+  "how_produced": "Signed in Chrome with a throwaway Lace Preprod wallet via apps/web/lib/wallet/verify-harness.mjs (CIP-30 signData) over the exact RFC 8785 canonical JSON approval message. Public signature, COSE_Key, message, address, and key hash only — no seed phrase or private key was saved or committed.",
+  "address": "addr_test1qzq65rw6r8yj4cjxxzj4ruust5d42uyn9whlqxlxkaerjl8nmw68xx0kdgp4692zg9t8ly2s8kl3645srqqa8xum3pas8njewh",
+  "owner_key_hash": "81aa0dda19c92ae24630a551f3905d1b5570932baff01be6b772397c",
+  "approval_payload": {
+    "domain": "seyvixa-approval-v1",
+    "action_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "nonce": "t8-3d-real-lace-preprod-001",
+    "expires_at": "2026-12-03T12:00:00.000Z"
+  },
+  "canonical_message": "{\"action_hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"domain\":\"seyvixa-approval-v1\",\"expires_at\":\"2026-12-03T12:00:00.000Z\",\"nonce\":\"t8-3d-real-lace-preprod-001\"}",
+  "signature": "845882a301270458390081aa0dda19c92ae24630a551f3905d1b5570932baff01be6b772397cf3dbb47319f66a035d154241567f91503dbf1d56901801d39b9b887b676164647265737358390081aa0dda19c92ae24630a551f3905d1b5570932baff01be6b772397cf3dbb47319f66a035d154241567f91503dbf1d56901801d39b9b887ba166686173686564f458bf7b22616374696f6e5f68617368223a2261616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161222c22646f6d61696e223a22736579766978612d617070726f76616c2d7631222c22657870697265735f6174223a22323032362d31322d30335431323a30303a30302e3030305a222c226e6f6e6365223a2274382d33642d7265616c2d6c6163652d70726570726f642d303031227d584030dc8bf6e0c9fe15dab0079132243bb4dd8fd38bada15ae2d2200cca82ff6eb1b4f3bae25acd60c90048698b8e62792708291f6cbfb48f65992015fa9dbe9702",
+  "key": "a501010258390081aa0dda19c92ae24630a551f3905d1b5570932baff01be6b772397cf3dbb47319f66a035d154241567f91503dbf1d56901801d39b9b887b0327200621582028f7ba9156970a22df07b6967b751dee4ea3218c4397b40bb4b7fab65a0a9705"
+}

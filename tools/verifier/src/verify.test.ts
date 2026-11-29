@@ -10,7 +10,10 @@
 
 import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
 import { MeshWallet, resolvePaymentKeyHash } from "@meshsdk/core";
 import { canonicalize } from "../../../packages/shared/src/canonical.ts";
 import { actionHash } from "../../../packages/shared/src/hash.ts";
@@ -952,5 +955,63 @@ describe("T8.3c — negative tests for surviving mutants (Blueprint 6.5, 6.8)", 
     assert.equal(await call(approval.signature.replace("a30127", "a30126")), false);
     const otherHash = (await unrelatedWalletPromise).keyHash;
     assert.equal(await call(approval.signature.replace(approval.owner_key_hash, otherHash)), false);
+  });
+});
+
+describe("T8.3d — Stored real Lace Preprod CIP-30 signData fixture (offline)", () => {
+  it("verifies the stored real Lace Preprod CIP-30 approval signature offline and rejects 1-byte tampering", async () => {
+    const fixturePath = path.resolve(
+      path.dirname(fileURLToPath(import.meta.url)),
+      "../fixtures/real-cip30-lace-approval.json",
+    );
+    const fixture = JSON.parse(readFileSync(fixturePath, "utf8")) as {
+      address: string;
+      owner_key_hash: string;
+      canonical_message: string;
+      approval_payload: {
+        domain: string;
+        action_hash: string;
+        nonce: string;
+        expires_at: string;
+      };
+      signature: string;
+      key: string;
+    };
+
+    assert.equal(canonicalize(fixture.approval_payload), fixture.canonical_message);
+    assert.equal(extractTestnetPaymentKeyHash(fixture.address), fixture.owner_key_hash);
+
+    // Positive: real Lace Preprod CIP-30 signature passes offline verification.
+    const valid = await verifyCip30OwnerApproval({
+      payload: fixture.approval_payload,
+      signature: fixture.signature,
+      key: fixture.key,
+      ownerKeyHash: fixture.owner_key_hash,
+    });
+    assert.equal(valid, true);
+
+    // Negative 1: flipping 1 byte in the signature fails verification.
+    const lastByte = Number.parseInt(fixture.signature.slice(-2), 16);
+    const flippedSig = `${fixture.signature.slice(0, -2)}${(lastByte ^ 0x01).toString(16).padStart(2, "0")}`;
+    assert.equal(
+      await verifyCip30OwnerApproval({
+        payload: fixture.approval_payload,
+        signature: flippedSig,
+        key: fixture.key,
+        ownerKeyHash: fixture.owner_key_hash,
+      }),
+      false,
+    );
+
+    // Negative 2: altering 1 character in the approval payload fails verification.
+    assert.equal(
+      await verifyCip30OwnerApproval({
+        payload: { ...fixture.approval_payload, nonce: "t8-3d-real-lace-preprod-002" },
+        signature: fixture.signature,
+        key: fixture.key,
+        ownerKeyHash: fixture.owner_key_hash,
+      }),
+      false,
+    );
   });
 });
