@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, test } from "node:test";
 import { MeshWallet } from "@meshsdk/core";
 import pg from "pg";
 import { createAgent } from "./agent-auth.ts";
+import { ESCROW_SCRIPT_ADDRESS, signedLockTx } from "./chain-test-helpers.ts";
 import { buildApp, type AppOptions } from "./app.ts";
 import { approvalMessage } from "./approvals.ts";
 import { savepointTransaction, type Executor } from "./execute.ts";
@@ -19,7 +20,7 @@ const KEY = "test-grant-key-not-a-secret";
 const T0 = new Date("2026-11-30T10:00:00.000Z");
 const OWNER_LOGIN = { login: "demo-owner-test", password: "a-test-password-123" };
 const SCOPES = ["supplier:search", "quote:read", "file:read", "proposal:prepare", "resource:suppliers/*", "resource:quotes/*"];
-const ESCROW = { scriptAddress: "addr_test1zrphkx6acpnf78fuvxn0mkew3l0fd058hzquvz7w36x4gten0d3vllmyqwsx5wktcd8cc3sq835lu7drv2xwl2wywfgsxj90mg", amountTada: "5.000000" };
+const ESCROW = { scriptAddress: ESCROW_SCRIPT_ADDRESS, amountTada: "5.000000" };
 const PAYEE = "addr_test1vz2fxv2umyhttkxyxp8x0dlpdt3k6cwng5pxj3jhsydzerspjrlsz";
 
 let db: InstanceType<typeof pg.Client>;
@@ -304,7 +305,9 @@ describe("execute an escrow lock (owner)", () => {
     const signed = await wallet.signData(approvalMessage({ action_hash: stored.action_hash as string, nonce: payload.nonce, expires_at: payload.expiry }), address);
     const approved = await server.inject({ method: "POST", url: "/api/approvals", payload: { action_id: actionId, ...signed }, headers: { cookie } });
     assert.equal(approved.statusCode, 200);
-    return { actionId, ticket: approved.json().ticket as string };
+    // T2.4: execute checks the owner's signed transaction against the stored action before it does anything.
+    const signedTx = await signedLockTx(db, wallet, address, actionId, T0.getTime());
+    return { actionId, ticket: approved.json().ticket as string, signedTx };
   }
   const lockExecutor: Executor = async () => ({ outcome: "SUCCEEDED", externalRef: "c".repeat(64) });
 
@@ -322,8 +325,8 @@ describe("execute an escrow lock (owner)", () => {
   test("with an executor: SUCCEEDED, the approval is marked used and bound, the reference is stored, replay is refused", async () => {
     const server = app({ executors: { ESCROW_LOCK: lockExecutor } });
     const cookie = await ownerCookie(server);
-    const { actionId, ticket } = await approvedLock(server, cookie);
-    const response = await execute(server, { cookie }, { action_id: actionId, ticket });
+    const { actionId, ticket, signedTx } = await approvedLock(server, cookie);
+    const response = await execute(server, { cookie }, { action_id: actionId, ticket, signed_tx: signedTx });
     assert.equal(response.statusCode, 200);
     assert.equal(response.json().status, "SUCCEEDED");
     const action = await row(actionId);

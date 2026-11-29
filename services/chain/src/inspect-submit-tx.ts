@@ -91,8 +91,10 @@ export interface SubmitTxResult {
   readonly txHash: string;
 }
 
+// The stored payload has no action_type field: Blueprint Section 8 keeps action_type in its own column and the shared
+// payload schema is strict (packages/shared action-payload.ts). A payload that does carry one must still agree with the row.
 const storedEscrowPayloadSchema = z.object({
-  action_type: z.enum(["ESCROW_LOCK", "ESCROW_RELEASE", "ESCROW_REFUND"]),
+  action_type: z.enum(["ESCROW_LOCK", "ESCROW_RELEASE", "ESCROW_REFUND"]).optional(),
   procurement_id: z.string().min(1),
   payee_address: z.string().min(1),
   escrow_amount_tada: z.string().regex(TADA_6_DECIMALS_RE),
@@ -303,7 +305,7 @@ export async function inspectSignedTx(
   }
   const payload = payloadParsed.data;
   if (
-    payload.action_type !== action.action_type ||
+    (payload.action_type !== undefined && payload.action_type !== action.action_type) ||
     payload.procurement_id !== action.procurement_id
   ) {
     return mismatch("Stored payload action_type or procurement_id does not match action row.");
