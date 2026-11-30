@@ -4,8 +4,16 @@
 // quote (ids), and each id is checked against the owner. The agent never supplies a hash, an owner, a payee,
 // an amount or a deadline. Nothing here logs.
 import { randomBytes } from "node:crypto";
-import { actionHash, actionPayloadSchema, canonicalize, idSchema, type ActionType } from "@seyvixa/shared";
+import {
+  actionHash,
+  actionPayloadSchema,
+  canonicalize,
+  idSchema,
+  readActionPayloadSchema,
+  type ActionType,
+} from "@seyvixa/shared";
 import type { Queryable } from "./agent-auth.ts";
+import { loadValidGrant } from "./grants.ts";
 import { POLICY_VERSION, toCents, type PolicyCaller } from "./policy.ts";
 
 // How long an approval request stays valid (the payload field `expiry`) and how far ahead the refund
@@ -13,9 +21,16 @@ import { POLICY_VERSION, toCents, type PolicyCaller } from "./policy.ts";
 export const APPROVAL_TTL_MS = 30 * 60 * 1000;
 export const REFUND_DEADLINE_OFFSET_MS = 7 * 24 * 60 * 60 * 1000;
 
-// Tools that create an action record. Read tools (search, quote read, file read) create none: they get
-// their ticket in T1.2c.
-export const RECORD_ACTION_TYPES = ["PROPOSE_PURCHASE", "ESCROW_LOCK", "ESCROW_RELEASE", "ESCROW_REFUND"] as const;
+// Tools that create an action record. Read tools (search, quote read, file read; BC, D51 option A) store one too,
+// already APPROVED, because the grant is their approval (D17).
+export const READ_ACTION_TYPES = ["SUPPLIER_SEARCH", "QUOTE_READ", "FILE_READ"] as const;
+export const RECORD_ACTION_TYPES = [
+  "PROPOSE_PURCHASE",
+  "ESCROW_LOCK",
+  "ESCROW_RELEASE",
+  "ESCROW_REFUND",
+  ...READ_ACTION_TYPES,
+] as const;
 
 export function createsActionRecord(tool: string): boolean {
   return (RECORD_ACTION_TYPES as readonly string[]).includes(tool);
@@ -35,7 +50,8 @@ export type PreparedAction = {
   ownerId: string;
   canonicalPayload: string;
   actionHash: string;
-  commitmentSalt: string;
+  // Read actions have no on-chain commitment, so no salt.
+  commitmentSalt: string | null;
   status: "PENDING_APPROVAL" | "APPROVED";
   reservationId: string | null;
 };
@@ -43,6 +59,10 @@ export type PreparedAction = {
 type PrepareInput = {
   caller: PolicyCaller;
   tool: ActionType;
+  // The evaluated resource name. Only read actions store it (BC).
+  resource: string;
+  // The grant key. A read action checks the owner's grant with it (BC).
+  integrityKey: string;
   decision: "ALLOW" | "APPROVAL_REQUIRED";
   parameters: Record<string, unknown>;
 };
@@ -66,7 +86,52 @@ export async function prepareAction(
   if (input.tool === "ESCROW_RELEASE" || input.tool === "ESCROW_REFUND") {
     return prepareFromLock(db, input);
   }
+  if ((READ_ACTION_TYPES as readonly string[]).includes(input.tool)) return prepareRead(db, input, now);
   return prepareFromQuote(db, input, escrow, now);
+}
+
+// BC (D51 option A): a read action. Only an agent asks for one. The procurement comes from parameters.procurement_id,
+// the owner from the stored procurement, and the agent must hold a grant from that owner. The resource must have the
+// shape its tool reads (suppliers/search, quotes/<supplier id>, or a file path). It becomes the only connector
+// argument at execute. No reservation, no approval and no salt: nothing is spent and nothing goes on-chain.
+const SUPPLIER_SEARCH_RESOURCE = "suppliers/search";
+const QUOTE_RESOURCE_PREFIX = "quotes/";
+
+async function prepareRead(db: Queryable, input: PrepareInput, now: Date): Promise<PreparedAction> {
+  if (input.caller.kind !== "agent") throw new InvalidActionRequest();
+  const procurementId = asId(input.parameters.procurement_id);
+  const procurement = await db.query("SELECT owner_id FROM procurements WHERE id = $1", [procurementId]);
+  const ownerId = procurement.rows[0]?.owner_id as string | undefined;
+  if (ownerId === undefined) throw new InvalidActionRequest();
+  // The grant that the policy check enforced (the live one with the latest expiry) must be this owner's. A revoked or
+  // expired grant of the owner, next to a live grant of someone else, is not a grant from this owner.
+  const grant = await loadValidGrant(db, input.caller.agentId, input.integrityKey, now);
+  if (!grant.ok || grant.grant.owner_id !== ownerId) throw new InvalidActionRequest();
+
+  if (input.tool === "SUPPLIER_SEARCH" && input.resource !== SUPPLIER_SEARCH_RESOURCE) throw new InvalidActionRequest();
+  if (input.tool === "QUOTE_READ") {
+    if (!input.resource.startsWith(QUOTE_RESOURCE_PREFIX)) throw new InvalidActionRequest();
+    asId(input.resource.slice(QUOTE_RESOURCE_PREFIX.length));
+  }
+
+  const payload = readActionPayloadSchema.safeParse({
+    procurement_id: procurementId,
+    owner_id: ownerId,
+    tool: input.tool,
+    resource: input.resource,
+    nonce: randomBytes(16).toString("hex"),
+  });
+  if (!payload.success) throw new InvalidActionRequest();
+  return {
+    actionType: input.tool,
+    procurementId,
+    ownerId,
+    canonicalPayload: canonicalize(payload.data),
+    actionHash: actionHash(payload.data),
+    commitmentSalt: null,
+    status: statusFor(input.decision),
+    reservationId: null,
+  };
 }
 
 // Release and refund act on a purchase that was locked. They copy the lock action's stored payload, hash and

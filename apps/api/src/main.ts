@@ -10,6 +10,7 @@ import { createBudgetGuard } from "@seyvixa/budget";
 import { BlockfrostProvider, getTxStatus, submitTx } from "@seyvixa/chain";
 import { buildApp } from "./app.ts";
 import { reconcileOpenActions, type ChainPort } from "./chain-actions.ts";
+import { createConnectorClient } from "./connector-client.ts";
 import { loadApiConfig } from "./config.ts";
 import { poolTransaction } from "./pool-transaction.ts";
 
@@ -51,6 +52,8 @@ const app = buildApp({
   budget: createBudgetGuard(transaction),
   transaction,
   chain,
+  // BC: the gateway is the only holder of the connector credential. Read actions call the connectors through it.
+  connectors: createConnectorClient({ baseUrl: config.connectorUrl, credential: config.connectorCredential }),
   // getBudget stays unconnected: the budget summary (T4.3) has not merged, so GET /api/procurements/:id returns its
   // marked stub (never made-up numbers).
   logger: { level: process.env.LOG_LEVEL ?? "info" },

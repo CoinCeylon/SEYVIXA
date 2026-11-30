@@ -31,3 +31,17 @@ export const actionPayloadSchema = z.strictObject({
   nonce: textSchema,
 });
 export type ActionPayload = z.infer<typeof actionPayloadSchema>;
+
+// BC (decision D51 option A, drafted as D59): the stored payload of a read action (supplier search, quote read, file
+// read). The server builds it from the stored procurement and the evaluated resource only. The resource carries every
+// connector argument (quotes/<supplier id>, a file path, or suppliers/search), so no separate parameters field exists.
+// The nonce makes two reads of the same resource two different actions with two different hashes.
+export const READ_ACTION_TOOLS = ["SUPPLIER_SEARCH", "QUOTE_READ", "FILE_READ"] as const;
+export const readActionPayloadSchema = z.strictObject({
+  procurement_id: idSchema,
+  owner_id: idSchema,
+  tool: z.enum(READ_ACTION_TOOLS),
+  resource: textSchema,
+  nonce: textSchema,
+});
+export type ReadActionPayload = z.infer<typeof readActionPayloadSchema>;

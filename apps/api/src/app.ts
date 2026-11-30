@@ -37,6 +37,8 @@ import {
 } from "./owner-scope.ts";
 import { approveAction, type ApprovalFailure } from "./approvals.ts";
 import { createChainExecutors, type ChainPort } from "./chain-actions.ts";
+import type { ConnectorClient } from "./connector-client.ts";
+import { createReadExecutors } from "./read-actions.ts";
 import {
   prepareEscrowLock,
   prepareEscrowRefund,
@@ -140,6 +142,9 @@ export type AppOptions = {
   // T1.3b, T1.3c: the chain. With it, escrow actions get real executors and retries reconcile. Without it they are
   // not executable (ACTION_NOT_EXECUTABLE). Built in main.ts from the chain config (BB).
   chain?: ChainPort;
+  // BC: the connector client. With it, read actions (search, quote read, file read) get executors. Without it they are
+  // not executable (ACTION_NOT_EXECUTABLE). Only the gateway holds the connector credential (Blueprint 6.2).
+  connectors?: ConnectorClient;
   // Read-only budget summary for GET /api/procurements/:id (guide 4.3 getBudget, Prabhath's T4.3). Until it is
   // connected the route returns a clearly marked stub, never made-up numbers.
   getBudget?: (procurementId: string) => Promise<BudgetSummary>;
@@ -229,8 +234,8 @@ export function buildApp(options: AppOptions): FastifyInstance {
   // never from the body. An Authorization header means an agent; without one the owner session is used, and
   // the owner may only ask for escrow actions. Every decision writes a policy_events row before the response.
   // A decision is data, not an HTTP status: DENY and the others answer 200, and a client must treat anything
-  // but ALLOW as "not allowed". ALLOW and APPROVAL_REQUIRED answer 501 until the action record and ticket exist
-  // (T1.2b, T1.2c): nothing is allowed yet. Nothing from the request body is logged.
+  // but ALLOW as "not allowed". An ALLOW stores the action record and returns the ticket (T1.2b, T1.2c; read tools
+  // since BC). Nothing from the request body is logged.
   app.post("/api/actions/evaluate", async (request, reply) => {
     let caller: { kind: "agent"; agentId: string } | { kind: "owner"; ownerId: string };
     let inactiveAgentId: string | null = null;
@@ -293,7 +298,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
       });
       return reply.code(200).send(response);
     }
-    // Read tools create no action record; they get their ticket in T1.2c, so they still answer 501.
+    // Every action type in the enum creates a record now (BC); this guard only keeps an unknown future type at 501.
     if (!createsActionRecord(tool)) {
       await recordPolicyEvent(db, { agentId, tool, resource, result });
       logDecision();
@@ -304,7 +309,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
     // action is a 400 and writes no event and no action, like the other 400s; it never says why.
     let prepared: PreparedAction;
     try {
-      prepared = await prepareAction(db, { caller, tool, decision: result.decision, parameters }, options.escrow, now());
+      prepared = await prepareAction(db, { caller, tool, resource, integrityKey, decision: result.decision, parameters }, options.escrow, now());
     } catch (error) {
       if (error instanceof InvalidActionRequest) return reply.code(400).send({ error: "INVALID_REQUEST" });
       request.log.error({ event: "action_prepare_failed" }, "could not prepare the action");
@@ -612,6 +617,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
         executors: {
           ...DEFAULT_EXECUTORS,
           ...(options.chain === undefined ? {} : createChainExecutors(options.chain)),
+          ...(options.connectors === undefined ? {} : createReadExecutors(options.connectors)),
           ...options.executors,
         },
       },
@@ -624,7 +630,10 @@ export function buildApp(options: AppOptions): FastifyInstance {
       return reply.code(status).send({ error: result.code, message: DENY_MESSAGES[result.code] });
     }
     request.log.info({ event: "execute_outcome", status: result.status, action_id: result.actionId }, "execute outcome");
-    return reply.code(200).send({ action_id: result.actionId, status: result.status, external_ref: result.externalRef });
+    // A read action returns its data here and nowhere else. It is supplier content: data, never instructions, so it
+    // is wrapped and flagged. It is not stored and not logged.
+    const data = result.data === undefined ? {} : { data: { kind: "connector_data", untrusted: true, content: result.data } };
+    return reply.code(200).send({ action_id: result.actionId, status: result.status, external_ref: result.externalRef, ...data });
   });
 
   // T7.6, Blueprint 6.5, 6.7 and 7: the three escrow prepare endpoints. Owner comes from the session only.

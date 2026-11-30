@@ -12,9 +12,11 @@
 // The caller sends only the action id and the ticket. The stored payload is the only thing that is ever executed.
 // Nothing here logs. Never log a ticket.
 import { createBudgetGuard } from "@seyvixa/budget";
-import { sha256Hex, type ReasonCode } from "@seyvixa/shared";
+import { sha256Hex, type ActionType, type ReasonCode } from "@seyvixa/shared";
 import type { Queryable } from "./agent-auth.ts";
 import { isChainAction, inspectForTransition, reconcileAction, type ChainPort, type PreparedChainTx } from "./chain-actions.ts";
+import { READ_ACTION_TYPES } from "./actions.ts";
+import { loadValidGrant } from "./grants.ts";
 import { POLICY_VERSION, checkPolicy, toCents, type PolicyCaller } from "./policy.ts";
 import { validateTicket } from "./tickets.ts";
 
@@ -52,7 +54,7 @@ export type ExecutableAction = {
 // known (timeout, crash, lost response): the action becomes UNKNOWN and its reservation stays held.
 // PENDING: submitted, not confirmed. The action becomes UNKNOWN with its reservation held until reconciliation decides.
 export type ExecutorResult =
-  | { outcome: "SUCCEEDED"; externalRef?: string }
+  | { outcome: "SUCCEEDED"; externalRef?: string; data?: unknown } // data: a read action's result, returned and never stored
   | { outcome: "FAILED"; error: string }
   | { outcome: "PENDING"; externalRef: string };
 export type Executor = (call: {
@@ -70,7 +72,7 @@ export const DEFAULT_EXECUTORS: Executors = {
 };
 
 export type ExecuteResult =
-  | { ok: true; actionId: string; status: "SUCCEEDED" | "FAILED" | "UNKNOWN"; externalRef: string | null }
+  | { ok: true; actionId: string; status: "SUCCEEDED" | "FAILED" | "UNKNOWN"; externalRef: string | null; data?: unknown }
   | { ok: false; code: ReasonCode };
 
 type Denied = { denied: ReasonCode };
@@ -143,7 +145,7 @@ export async function executeAction(
       // Policy version (D16), then the stored payload still hashes to the stored action hash (D43).
       if (row.policy_version !== POLICY_VERSION) return { denied: "POLICY_VERSION_STALE" };
       if (sha256Hex(action.canonical_payload) !== action.action_hash) return { denied: "PAYLOAD_HASH_MISMATCH" };
-      let payload: { total_lkr?: unknown; nonce?: unknown };
+      let payload: { total_lkr?: unknown; nonce?: unknown; resource?: unknown };
       try {
         payload = JSON.parse(action.canonical_payload) as typeof payload;
       } catch {
@@ -162,6 +164,10 @@ export async function executeAction(
         );
         const resource = evaluated.rows[0]?.resource;
         if (typeof resource !== "string") return { denied: "OWNER_MISMATCH" };
+        // A read action stores its resource. It must have one, and it must still be the one that was evaluated.
+        const isRead = (READ_ACTION_TYPES as readonly string[]).includes(action.action_type);
+        if (isRead && typeof payload.resource !== "string") return { denied: "PAYLOAD_HASH_MISMATCH" };
+        if (payload.resource !== undefined && payload.resource !== resource) return { denied: "PAYLOAD_HASH_MISMATCH" };
         const grant = await tx.query("SELECT 1 FROM agent_grants WHERE agent_id = $1 AND owner_id = $2 FOR UPDATE", [
           caller.agentId,
           action.owner_id,
@@ -171,7 +177,7 @@ export async function executeAction(
           tx,
           {
             caller,
-            tool: action.action_type as "PROPOSE_PURCHASE",
+            tool: action.action_type as ActionType,
             resource,
             parameters: { total_lkr: payload.total_lkr },
           },
@@ -179,6 +185,10 @@ export async function executeAction(
           now,
         );
         if (policy.decision !== "ALLOW") return { denied: policy.decision === "DENY" ? policy.reasonCode : "INTERNAL_ERROR" };
+        // The grant the policy check enforced (the live one with the latest expiry) must belong to the action's owner.
+        // The query above only proves that some grant of this owner exists, even a revoked one.
+        const enforced = await loadValidGrant(tx, caller.agentId, integrityKey, now);
+        if (!enforced.ok || enforced.grant.owner_id !== action.owner_id) return { denied: "OWNER_MISMATCH" };
       }
 
       // Item 5: where the purchase needs approval (ESCROW_LOCK), the approval must exist for this exact action,
@@ -341,5 +351,6 @@ export async function executeAction(
   } catch {
     return { ok: false, code: "INTERNAL_ERROR" };
   }
-  return { ok: true, actionId: action.id, status: finalStatus, externalRef: externalRef ?? chainTx?.txHash ?? null };
+  const data = result !== null && result.outcome === "SUCCEEDED" && finalStatus === "SUCCEEDED" ? result.data : undefined;
+  return { ok: true, actionId: action.id, status: finalStatus, externalRef: externalRef ?? chainTx?.txHash ?? null, data };
 }
