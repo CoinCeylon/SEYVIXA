@@ -1,0 +1,50 @@
+pragma language_version >= 0.20;
+
+import CompactStandardLibrary;
+
+export struct SupplierCredential {
+  subject_id: Bytes<32>,
+  credential_id: Bytes<32>,
+  issue_date: Uint<64>,
+  expiry_date: Uint<64>
+}
+
+// Private witnesses provided by the prover
+witness get_supplier_credential(): SupplierCredential;
+witness get_issuer_commitment(): Bytes<32>;
+
+// On-chain ledger state
+export ledger allowlisted_issuer_ref: Bytes<32>;
+export ledger last_verified_supplier: Bytes<32>;
+export ledger last_challenge_nonce: Bytes<32>;
+
+constructor(issuer_ref: Bytes<32>) {
+  allowlisted_issuer_ref = disclose(issuer_ref);
+}
+
+// In-circuit verification with subject binding
+export circuit verify_supplier_eligibility(
+  supplier_id: Bytes<32>,
+  verification_date: Uint<64>,
+  challenge: Bytes<32>
+): [] {
+  const cred = get_supplier_credential();
+  const issuer_ref = get_issuer_commitment();
+
+  // 1. Subject binding assertion (Blueprint §6.6):
+  // Asserts that the private credential's subject_id exactly matches the public supplier_id
+  assert(cred.subject_id == supplier_id, "Subject mismatch: credential does not belong to evaluated supplier");
+
+  // 2. Issuer check assertion:
+  // Asserts that the issuer commitment matches the on-chain allowlisted registry reference
+  assert(issuer_ref == allowlisted_issuer_ref, "Issuer mismatch: credential not issued by allowlisted registry");
+
+  // 3. Expiry check assertion:
+  // Asserts that the credential is unexpired relative to the verification date
+  assert(cred.expiry_date >= verification_date, "Credential expired: expiry date is before verification date");
+
+  // 4. Challenge binding & audit record:
+  // Records the public verification outcome and challenge nonce on-chain
+  last_verified_supplier = disclose(supplier_id);
+  last_challenge_nonce = disclose(challenge);
+}
