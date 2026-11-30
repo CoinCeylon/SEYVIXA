@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "start": "node --env-file-if-exists=../../.env src/main.ts",
-    "test": "node --env-file-if-exists=../../.env --test \"src/**/*.test.ts\" && node --env-file-if-exists=../../.env --test --test-concurrency=1 \"committed-tests/*.test.ts\"",
+    "test": "node --env-file-if-exists=../../.env --test \"src/**/*.test.ts\" && node --env-file-if-exists=../../.env --test --test-concurrency=1 \"p0-tests/*.test.ts\" \"committed-tests/*.test.ts\"",
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {
