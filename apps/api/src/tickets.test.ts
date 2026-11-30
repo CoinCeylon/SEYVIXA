@@ -124,14 +124,14 @@ describe("ticket issued by evaluate", () => {
     assert.equal(row.ticket_expires_at, null);
   });
 
-  test("read tools still answer 501 and create no action (decided with the connectors card, T1.4)", async () => {
+  test("a read without a procurement id is a 400 and creates no action (reads are stored since BC, read-actions.test.ts)", async () => {
     const response = await app().inject({
       method: "POST",
       url: "/api/actions/evaluate",
       payload: { tool: "QUOTE_READ", resource: "quotes/a", parameters: {} },
       headers: asAgent(),
     });
-    assert.equal(response.statusCode, 501);
+    assert.equal(response.statusCode, 400);
     assert.equal((await db.query("SELECT count(*)::int AS n FROM actions")).rows[0]!.n, 0);
   });
 

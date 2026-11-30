@@ -268,11 +268,11 @@ describe("PROPOSE_PURCHASE by an agent", () => {
     assert.equal((await actions()).length, 0);
   });
 
-  test("an agent cannot ask for an escrow action, and read tools create no action row", async () => {
+  test("an agent cannot ask for an escrow action, and a read without a procurement id is a 400 with no action row", async () => {
     const escrow = await evaluate(app(), lockBody(), asAgent());
     assert.equal(escrow.json().reason_code, "TOOL_OUT_OF_SCOPE");
     const read = await evaluate(app(), { tool: "QUOTE_READ", resource: "quotes/a", parameters: {} }, asAgent());
-    assert.equal(read.statusCode, 501);
+    assert.equal(read.statusCode, 400); // BC: a read action needs parameters.procurement_id (see read-actions.test.ts)
     assert.equal((await actions()).length, 0);
   });
 });

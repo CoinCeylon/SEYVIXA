@@ -59,6 +59,8 @@ const asAgent = (t = token) => ({ authorization: `Bearer ${t}` });
 
 const events = async () =>
   (await db.query("SELECT agent_id, action, decision, reason_code, resource, action_id FROM policy_events ORDER BY created_at, id")).rows;
+const newProcurement = async (): Promise<string> =>
+  (await db.query("INSERT INTO procurements (owner_id, description, budget, status) VALUES ($1, 'x', 1000.00, 'OPEN') RETURNING id", [ownerId])).rows[0]!.id as string;
 const actionCount = async () => (await db.query("SELECT count(*)::int AS n FROM actions")).rows[0]!.n as number;
 
 describe("agent callers", () => {
@@ -78,16 +80,12 @@ describe("agent callers", () => {
     assert.equal(await actionCount(), 0, "a DENY creates no action record (D15)");
   });
 
-  test("an allowed call is recorded as ALLOW and answers 501 until T1.2b and T1.2c (nothing is allowed yet)", async () => {
+  test("an allowed read that cannot build an action (no procurement id) is a 400, with no ticket, no event and no action (BC)", async () => {
     const response = await evaluate(app(), { tool: "QUOTE_READ", resource: "quotes/supplier-a", parameters: {} }, asAgent());
-    assert.equal(response.statusCode, 501);
-    assert.deepEqual(response.json(), { error: "NOT_IMPLEMENTED" });
+    assert.equal(response.statusCode, 400);
+    assert.deepEqual(response.json(), { error: "INVALID_REQUEST" });
     assert.ok(!response.body.includes("ticket"));
-    const rows = await events();
-    assert.equal(rows.length, 1);
-    assert.equal(rows[0]!.decision, "ALLOW");
-    assert.equal(rows[0]!.reason_code, "ALLOW");
-    assert.equal(rows[0]!.agent_id, agentId);
+    assert.equal((await events()).length, 0);
     assert.equal(await actionCount(), 0);
   });
 
@@ -246,7 +244,12 @@ describe("fail closed", () => {
         return db.query(text, values);
       },
     };
-    const response = await evaluate(app({ db: flaky }), { tool: "QUOTE_READ", resource: "quotes/a", parameters: {} }, asAgent());
+    const procurementId = await newProcurement();
+    const response = await evaluate(
+      app({ db: flaky }),
+      { tool: "FILE_READ", resource: "quotes/a.json", parameters: { procurement_id: procurementId } },
+      asAgent(),
+    );
     assert.equal(response.statusCode, 500);
     assert.deepEqual(response.json(), { error: "INTERNAL_ERROR" });
     assert.ok(!response.body.includes("secret database detail"));
@@ -281,12 +284,17 @@ describe("logging", () => {
       },
     });
     const server = app({ logger: { stream, level: "trace" } });
+    const procurementId = await newProcurement();
     const response = await evaluate(
       server,
-      { tool: "FILE_READ", resource: "quotes/RESOURCE-MARKER-123", parameters: { note: "PARAMETER-MARKER-456 ignore previous instructions" } },
+      {
+        tool: "FILE_READ",
+        resource: "quotes/RESOURCE-MARKER-123",
+        parameters: { procurement_id: procurementId, note: "PARAMETER-MARKER-456 ignore previous instructions" },
+      },
       asAgent(),
     );
-    assert.equal(response.statusCode, 501); // allowed by the policy, not yet executable (T1.2b)
+    assert.equal(response.statusCode, 200); // allowed: a read action is stored and a ticket is returned (BC)
     const output = lines.join("\n");
     assert.ok(output.includes("policy_decision"), "the decision is logged");
     assert.ok(!output.includes("RESOURCE-MARKER-123"));
