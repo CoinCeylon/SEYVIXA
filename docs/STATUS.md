@@ -1,6 +1,6 @@
 # SEYVIXA TrustOS — Current status
 
-Updated by Abdul. Last update: 30 Nov 2026 (from `development` after PR #72). The plan is `docs/blueprint-v4.4.md` (design) and `docs/guide.md` (who builds what). Decisions are in `docs/DECISIONS.md`. Who works on what is in `docs/prompts/README.md`. If this file disagrees with the Blueprint, the Blueprint wins.
+Updated by Abdul. Last update: 30 Nov 2026 (from `development` after PR #107). The plan is `docs/blueprint-v4.4.md` (design) and `docs/guide.md` (who builds what). Decisions are in `docs/DECISIONS.md`. Who works on what is in `docs/prompts/README.md`. If this file disagrees with the Blueprint, the Blueprint wins.
 
 A task is yours only when Abdul assigned it to you. When it is done, stop and report. Do not pick the next task from the guide.
 
@@ -42,7 +42,7 @@ About 35% overall. The backend core is the strongest part. No end-to-end flow wo
 
 | Owner | Open |
 |---|---|
-| Abdul | T1.5 (probably already met by `policy_events` and `decision_log`; to confirm), T2.2 wallet registration, I2. `getBudget` hookup (needs Prabhath's T4.3), the real Lace registration signature fixture (manual, B5), the live Preprod run. |
+| Abdul | T1.5 (the audit log and `decision_log` exist; the BE report lists what the guide row still needs), I2. T2.2 wallet registration is a library plus `tools/register-wallet.mjs`, with no HTTP route (option A). `getBudget` hookup (needs Prabhath's T4.3), the real Lace registration signature fixture (manual, B5), the live Preprod run. DECISIONS entries drafted in the BE pull request wait for Abdul's numbers and approval. |
 | Afnan | None assigned yet. Drafts for Abdul to review: T5.4, T6.5, T6.6. |
 | Divejikan | None assigned yet. T7.4, T7.5 and T8.3d are merged. Later, for Abdul to assign: T7.6, T7.7, T8.1, T8.6. |
 | Prabhath | T0.4b seed script (no PR yet, so `pnpm seed` does not exist), then T4.2, then T4.3. Later: T3.1, T3.3, T3.4 (uses the prompt template). |
@@ -56,6 +56,7 @@ About 35% overall. The backend core is the strongest part. No end-to-end flow wo
 - **The private receipt key** must reach the server `.env` through a channel Abdul decides (D40 has a blank for it). Never chat or git.
 - **Verifier evidence:** a real Preprod run exists (2 of 3 chain checks pass) and a real wallet signature is stored (T8.3d), but Check 4 still needs a new lock with the salt saved, so there is no end-to-end `VERIFIED` result.
 - **Eligibility status** for the Procurement Agent has no source yet: the connectors (T1.4) do not return one and Midnight is not wired (D56), so it will be `unknown`.
+- **Gateway checks left open (BC, BD):** the signed escrow transaction inspection does not pin the fee (outputs, script, signer and expiry are checked); Abdul has not decided whether to pin it. In `execute.ts` the owner-grant lock (`SELECT 1 ... FOR UPDATE`) covers the owner's grant rows, not the enforced grant row, so a very small race with a concurrent revoke remains; the enforced-grant check after the ALLOW is the backstop. The connector response has no size cap. The expired-grant and tampered-grant variants of the "grant must belong to the procurement owner" check have no test of their own.
 - **Review:** security-critical paths (`tools/verifier`, `keys/`, `tools/keygen`, `apps/api`, `contracts/cardano`, escrow and receipt code) need a review by someone other than the author (D42). Several recent PRs were merged without a recorded second review. Branch protection is not set yet, so this is enforced by hand.
 - **Node:** the repo pins 26.13.1. Local runs use 24.x. The full `apps/api` suite (294 + 4 tests) passed 4 times in a row on 26.13.1 (Docker image built from the repo `Dockerfile`) and on 24.19.0. Other packages were not run on 26.13.1.
 - **Flaky tests:** an earlier note recorded a few full `apps/api` runs where several files failed for 2 to 3 seconds with no database errors. That did not repeat in 10 later runs (Node 24 and 26) and its cause is still unknown. Separately, BB found a real hazard: a test that commits rows (the pooled-transaction and wallet-script tests) makes other files' "writes nothing" row counts fail when files run in parallel. Those two tests now live in `apps/api/committed-tests/` and run after the parallel phase, one at a time. Any new test that commits rows must go there.
