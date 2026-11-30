@@ -10,6 +10,17 @@ const nextConfig: NextConfig = {
         util: false,
         fs: false,
         path: false,
+        stream: false,
+        buffer: false,
+      };
+      config.resolve.alias = {
+        ...config.resolve.alias,
+        'node:crypto': false,
+        'node:util': false,
+        'node:fs': false,
+        'node:path': false,
+        'node:stream': false,
+        'node:buffer': false,
       };
       config.plugins.push(
         new webpack.NormalModuleReplacementPlugin(/^node:/, (resource: { request: string }) => {
