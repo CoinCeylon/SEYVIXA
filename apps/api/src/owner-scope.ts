@@ -188,6 +188,54 @@ export async function completeWalletRegistration(
   return row.registered === true ? "ALREADY_REGISTERED" : "CHALLENGE_NOT_USABLE";
 }
 
+// T5.5, Blueprint 6.6: midnight proof challenges bound to owner_id, procurement_id and supplier_id (D27).
+export async function insertMidnightChallenge(
+  db: Queryable,
+  input: { ownerId: string; procurementId: string; supplierId: string; nonce: string; expiresAt: Date },
+): Promise<string> {
+  const result = await db.query(
+    `INSERT INTO challenges (purpose, owner_id, procurement_id, supplier_id, nonce, expires_at)
+     VALUES ('midnight_proof', $1, $2, $3, $4, $5)
+     RETURNING id`,
+    [input.ownerId, input.procurementId, input.supplierId, input.nonce, input.expiresAt],
+  );
+  return result.rows[0]!.id as string;
+}
+
+export async function findMidnightChallenge(
+  db: Queryable,
+  input: { challengeId: string; ownerId: string },
+): Promise<{ id: string; nonce: string; procurement_id: string; supplier_id: string; expires_at: Date; used_at: Date | null } | null> {
+  const result = await db.query(
+    `SELECT id, nonce, procurement_id, supplier_id, expires_at, used_at FROM challenges
+      WHERE id = $1 AND owner_id = $2 AND purpose = 'midnight_proof'`,
+    [input.challengeId, input.ownerId],
+  );
+  const row = result.rows[0];
+  if (!row) return null;
+  return {
+    id: row.id as string,
+    nonce: row.nonce as string,
+    procurement_id: row.procurement_id as string,
+    supplier_id: row.supplier_id as string,
+    expires_at: row.expires_at as Date,
+    used_at: (row.used_at as Date | null) ?? null,
+  };
+}
+
+export async function consumeMidnightChallenge(
+  db: Queryable,
+  input: { challengeId: string; ownerId: string; now: Date },
+): Promise<boolean> {
+  const result = await db.query(
+    `UPDATE challenges SET used_at = $3
+      WHERE id = $1 AND owner_id = $2 AND purpose = 'midnight_proof' AND used_at IS NULL AND expires_at > $3
+      RETURNING id`,
+    [input.challengeId, input.ownerId, input.now],
+  );
+  return result.rows.length === 1;
+}
+
 // T2.3, Blueprint 6.2 and 6.5: approval of one exact action. actions carries owner_id (D27), so every query filters on it.
 export type OwnedAction = {
   id: string;
