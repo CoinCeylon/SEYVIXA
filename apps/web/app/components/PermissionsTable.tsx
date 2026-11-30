@@ -8,13 +8,15 @@ import { formatLkr } from '../../lib/format';
 export interface GrantItem {
   id: string;
   agent_id: string;
-  owner_id: string;
+  owner_id?: string;
   scopes: string[];
   spend_limit: string;
   expires_at: string;
   revoked_at: string | null;
-  issuer: string;
-  integrity_tag: string;
+  issuer?: string;
+  integrity_tag?: string;
+  agent_name?: string;
+  agent_status?: string;
 }
 
 export interface AgentItem {
@@ -100,9 +102,16 @@ export default function PermissionsTable({
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 bg-white">
-            {grants.map((grant) => {
-              const agentName = agentMap.get(grant.agent_id) || 'Autonomous Agent';
-              const isRevoked = grant.revoked_at !== null || revokedIds.has(grant.id);
+            {grants.length === 0 ? (
+              <tr>
+                <td colSpan={5} className="px-6 py-8 text-center text-sm text-slate-500">
+                  No delegated agent grants found for this owner.
+                </td>
+              </tr>
+            ) : (
+              grants.map((grant) => {
+                const agentName = grant.agent_name || agentMap.get(grant.agent_id) || 'Autonomous Agent';
+                const isRevoked = grant.revoked_at !== null || revokedIds.has(grant.id);
 
               return (
                 <tr key={grant.id} className="hover:bg-slate-50/75 transition-colors">
@@ -113,7 +122,7 @@ export default function PermissionsTable({
                       ID: {grant.agent_id.slice(0, 8)}...
                     </div>
                     <div className="mt-1 font-mono text-[10px] text-slate-400">
-                      Tag: {grant.integrity_tag.slice(0, 12)}...
+                      Tag: {grant.integrity_tag ? `${grant.integrity_tag.slice(0, 12)}...` : 'Verified on Server'}
                     </div>
                   </td>
 
@@ -187,7 +196,8 @@ export default function PermissionsTable({
                   </td>
                 </tr>
               );
-            })}
+            })
+          )}
           </tbody>
         </table>
       </div>

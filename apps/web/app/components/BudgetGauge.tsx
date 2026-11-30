@@ -29,8 +29,10 @@ export interface AgentItem {
   status: string;
 }
 
+export type BudgetProp = BudgetSummary | { stub: true; message: string };
+
 interface BudgetGaugeProps {
-  budget?: BudgetSummary;
+  budget?: BudgetProp;
   agents?: AgentItem[];
 }
 
@@ -46,10 +48,12 @@ export default function BudgetGauge({
     return map;
   }, [agents]);
 
-  const total = parseFloat(budget.total_budget_lkr) || 120000;
-  const reserved = parseFloat(budget.reserved_lkr) || 0;
-  const committed = parseFloat(budget.committed_lkr) || 0;
-  const remaining = parseFloat(budget.remaining_lkr) || 0;
+  const isStub = Boolean('stub' in budget && budget.stub);
+  const total = isStub ? 120000 : (parseFloat((budget as BudgetSummary).total_budget_lkr) || 120000);
+  const reserved = isStub ? 0 : (parseFloat((budget as BudgetSummary).reserved_lkr) || 0);
+  const committed = isStub ? 0 : (parseFloat((budget as BudgetSummary).committed_lkr) || 0);
+  const remaining = isStub ? 120000 : (parseFloat((budget as BudgetSummary).remaining_lkr) || 0);
+  const reservations = isStub ? [] : ((budget as BudgetSummary).reservations || []);
 
   const reservedPct = Math.min(100, Math.round((reserved / total) * 100));
   const committedPct = Math.min(100, Math.round((committed / total) * 100));
@@ -79,6 +83,15 @@ export default function BudgetGauge({
       </div>
 
       <div className="p-6">
+        {isStub && (
+          <div className="mb-6 rounded-lg border border-amber-200 bg-amber-50/80 p-3 text-xs text-amber-900 flex items-center gap-2">
+            <span className="h-2 w-2 rounded-full bg-amber-500 shrink-0" />
+            <span>
+              <strong>Budget Guard Stub (T4.3):</strong> {(budget as { stub: true; message: string }).message}
+            </span>
+          </div>
+        )}
+
         {/* Metric Cards */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
           <div className="rounded-lg bg-slate-50 border border-slate-200/80 p-4">
@@ -151,11 +164,11 @@ export default function BudgetGauge({
           <h3 className="text-sm font-bold text-slate-900 mb-3 flex items-center gap-2">
             Active Reservations
             <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600 font-normal">
-              {budget.reservations?.length || 0}
+              {reservations.length}
             </span>
           </h3>
 
-          {(!budget.reservations || budget.reservations.length === 0) ? (
+          {reservations.length === 0 ? (
             <p className="text-xs text-slate-500 italic">No active budget reservations.</p>
           ) : (
             <div className="overflow-x-auto rounded-lg border border-slate-200">
@@ -170,7 +183,7 @@ export default function BudgetGauge({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 bg-white">
-                  {budget.reservations.map((res) => {
+                  {reservations.map((res) => {
                     const agentName = agentMap.get(res.agent_id) || 'Finance Agent';
                     return (
                       <tr key={res.id} className="hover:bg-slate-50">
