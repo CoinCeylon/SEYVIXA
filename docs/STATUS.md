@@ -25,7 +25,7 @@ About 35% overall. The backend core is the strongest part. No end-to-end flow wo
 
 | Area | State |
 |---|---|
-| `apps/api` (Abdul) | Agent credentials, grants, owner session, `POST /api/actions/evaluate` with the policy check, `policy_events`, the immutable action record, and the single-use execution ticket (T1.2c). Evaluate returns an execution ticket for an allowed `PROPOSE_PURCHASE`; read tools still answer 501 and are not wired to the connectors. Seven routes exist: `/api/auth/login`, `/api/actions/evaluate`, `/api/agents/:id/grants`, `/api/budget/reservations`, `POST /api/procurements`, `GET /api/procurements/:id`, `POST /api/quotes` (owner-scoped, D55). Three unsigned escrow preparation routes exist (T7.6); supplier verification and receipt verification are not built. Execute and approvals exist (T1.3a, T2.3). T1.3b, T2.4 and T1.3c (branch `feat/abdul/T1.3b-real-executors`): with a `chain` option, execute inspects the owner's signed escrow transaction against the stored action before anything changes, stores the transaction id before submitting, and records the result as UNKNOWN until reconciliation sees it confirmed; the owner's retry reconciles, and `reconcileOpenActions` (the start-up sweep) is built but nothing calls it yet. Tested with a fake chain only: no live submit has run, and `main.ts` does not yet build the chain option (bundle BB). |
+| `apps/api` (Abdul) | Agent credentials, grants, owner session, `POST /api/actions/evaluate` with the policy check, `policy_events`, the immutable action record, and the single-use execution ticket (T1.2c). Evaluate returns an execution ticket for an allowed `PROPOSE_PURCHASE`; read tools still answer 501 and are not wired to the connectors. Seven routes exist: `/api/auth/login`, `/api/actions/evaluate`, `/api/agents/:id/grants`, `/api/budget/reservations`, `POST /api/procurements`, `GET /api/procurements/:id`, `POST /api/quotes` (owner-scoped, D55). Three unsigned escrow preparation routes exist (T7.6); supplier verification and receipt verification are not built. Execute and approvals exist (T1.3a, T2.3). T1.3b, T2.4 and T1.3c (branch `feat/abdul/T1.3b-real-executors`): with a `chain` option, execute inspects the owner's signed escrow transaction against the stored action before anything changes, stores the transaction id before submitting, and records the result as UNKNOWN until reconciliation sees it confirmed; the owner's retry reconciles, and `reconcileOpenActions` (the start-up sweep) runs from `main.ts` at start-up (BB; skipped with a logged error if the chain provider is down). Tested with a fake chain only: no live submit has run. |
 | `packages/shared` (Abdul) | Canonical JSON, SHA-256, zod schemas, reason codes, grant integrity tag, procurement route schemas, and the Procurement Agent output schema (`proposal.ts`, D56). |
 | `services/budget` (Abdul) | Budget guard: reserve, commit and release with row locks and idempotency keys (D53). The read helper `getBudget` (T4.3, Prabhath) is not built, so `GET /api/procurements/:id` returns a marked stub for the budget. |
 | Database | Blueprint Section 8 tables plus additive columns. Migration `0002` adds `suppliers.payee_address` and makes the action record immutable. |
@@ -41,7 +41,7 @@ About 35% overall. The backend core is the strongest part. No end-to-end flow wo
 
 | Owner | Open |
 |---|---|
-| Abdul | T1.5 (probably already met by `policy_events` and `decision_log`; to confirm), T2.2 wallet registration, I2. Server start-up wiring (escrow settings, budget guard, `getBudget`, chain option and startup reconciliation). |
+| Abdul | T1.5 (probably already met by `policy_events` and `decision_log`; to confirm), T2.2 wallet registration, I2. `getBudget` hookup (needs Prabhath's T4.3), the real Lace registration signature fixture (manual, B5), the live Preprod run. |
 | Afnan | None assigned yet. Drafts for Abdul to review: T5.4, T6.5, T6.6. |
 | Divejikan | None assigned yet. T7.4, T7.5 and T8.3d are merged. Later, for Abdul to assign: T7.6, T7.7, T8.1, T8.6. |
 | Prabhath | T0.4b seed script (no PR yet, so `pnpm seed` does not exist), then T4.2, then T4.3. Later: T3.1, T3.3, T3.4 (uses the prompt template). |
@@ -50,14 +50,14 @@ About 35% overall. The backend core is the strongest part. No end-to-end flow wo
 ## Known gaps and risks
 
 - **Seeded suppliers cannot yet be used for an action:** `suppliers.payee_address` is empty until the seed script sets it.
-- **Server start-up must pass the escrow settings, the budget guard and `getBudget`** to `buildApp`. No env names exist for them yet.
+- **Server start-up (BB):** `apps/api/src/main.ts` (`pnpm --filter @seyvixa/api start`, or the `api` compose service) wires the pooled transaction, budget guard, chain port, escrow settings and the start-up reconciliation, and refuses a missing or placeholder value. `getBudget` is still the marked stub (Prabhath's T4.3 has not merged). Not run against a seeded database (`pnpm seed` does not exist) and not run against live Preprod. Env names are in `.env.example`.
 - **Second public place for the receipt-key fingerprint** (slide, video or submission document) is not done. Only the README has it (Blueprint 6.8).
 - **The private receipt key** must reach the server `.env` through a channel Abdul decides (D40 has a blank for it). Never chat or git.
 - **Verifier evidence:** a real Preprod run exists (2 of 3 chain checks pass) and a real wallet signature is stored (T8.3d), but Check 4 still needs a new lock with the salt saved, so there is no end-to-end `VERIFIED` result.
 - **Eligibility status** for the Procurement Agent has no source yet: the connectors (T1.4) do not return one and Midnight is not wired (D56), so it will be `unknown`.
 - **Review:** security-critical paths (`tools/verifier`, `keys/`, `tools/keygen`, `apps/api`, `contracts/cardano`, escrow and receipt code) need a review by someone other than the author (D42). Several recent PRs were merged without a recorded second review. Branch protection is not set yet, so this is enforced by hand.
-- **Node:** the repo pins 26.13.1. Some local runs use 24.x. Tests have not been run on 26.13.1 here.
-- **Flaky tests, cause unknown:** a few full `apps/api` runs showed several test files failing for 2 to 3 seconds with no database errors. Later runs were green.
+- **Node:** the repo pins 26.13.1. Local runs use 24.x. The full `apps/api` suite (294 + 4 tests) passed 4 times in a row on 26.13.1 (Docker image built from the repo `Dockerfile`) and on 24.19.0. Other packages were not run on 26.13.1.
+- **Flaky tests:** an earlier note recorded a few full `apps/api` runs where several files failed for 2 to 3 seconds with no database errors. That did not repeat in 10 later runs (Node 24 and 26) and its cause is still unknown. Separately, BB found a real hazard: a test that commits rows (the pooled-transaction and wallet-script tests) makes other files' "writes nothing" row counts fail when files run in parallel. Those two tests now live in `apps/api/committed-tests/` and run after the parallel phase, one at a time. Any new test that commits rows must go there.
 
 ## What is not built and must stay out
 

@@ -292,6 +292,28 @@ pnpm migrate
 
 `pnpm migrate` applies the SQL files in `apps/api/migrations/` in filename order, each in its own transaction, and records them in `schema_migrations`. A second run applies nothing. It reads `DATABASE_URL` from `.env` and needs PostgreSQL 13 or newer. Migration files must not contain their own `COMMIT` or statements that cannot run inside a transaction (such as `CREATE INDEX CONCURRENTLY`).
 
+### Run the gateway API (and the connectors) with Docker
+
+Needs the settings from step 2 above, with your own values in `.env`: `DEMO_OWNER_LOGIN`, `DEMO_OWNER_PASSWORD`, `GRANT_INTEGRITY_KEY` and `CONNECTOR_GATEWAY_CREDENTIAL` (generated, at least 32 characters, not `REPLACE_ME` or `fake-`), `BLOCKFROST_PROJECT_ID` (a free Preprod project id) and `ESCROW_AMOUNT_TADA`. The API refuses to start if one is missing or still a placeholder.
+
+```bash
+pnpm migrate                      # the API checks that every migration is applied and stops if not
+docker compose up -d --build      # db, connectors (internal only) and the API on http://127.0.0.1:4000
+```
+
+The connectors have no published port and sit on `internal_net` only. The API joins `agent_net` and `internal_net` and is the only process (with the connectors) that holds the connector credential. The API loads that credential and the connectors address but does not call the connectors yet: read tools still answer 501 until bundle BC adds the connector client to execute, so the boundary check below is done by hand. To run the API outside Docker (needs the db and, for the connectors, `CONNECTOR_URL`): `pnpm --filter @seyvixa/api start`.
+
+Check the connector boundary (replace the credential with yours):
+
+```bash
+# From the API container, with the credential: 200. Without it: 401.
+docker compose exec api node -e "fetch('http://connectors:4100/connector/suppliers/search',{method:'POST',headers:{authorization:'Bearer '+process.env.CONNECTOR_GATEWAY_CREDENTIAL}}).then(r=>console.log(r.status))"
+# From the host: unreachable, because the port is not published.
+curl -m 4 -X POST http://localhost:4100/connector/suppliers/search
+```
+
+Not seeded yet: a clean database has no demo owner or agent rows (`pnpm seed` is not built), so login only works after the seed exists. Escrow actions use Preprod and need a registered wallet (see `tools/register-wallet.mjs`).
+
 ### Run the tests
 
 ```bash
