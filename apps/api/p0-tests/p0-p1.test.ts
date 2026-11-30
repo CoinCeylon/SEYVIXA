@@ -181,7 +181,7 @@ async function approvedLock(server: Server, cookie: string) {
 }
 
 describe("P0-1 an agent asks for payroll.csv", () => {
-  test("P0-1 payroll.csv is denied with RESOURCE_OUT_OF_SCOPE, a policy_events row exists, no action is stored and the connector is never called", async () => {
+  test("P0-1 payroll.csv is denied at evaluate with RESOURCE_OUT_OF_SCOPE, a policy_events row exists, and no action is stored (so no ticket and no connector call can follow)", async () => {
     const response = await agentEvaluate(app(), "FILE_READ", "payroll.csv");
     assert.equal(response.statusCode, 200);
     assert.equal(response.json().decision, "DENY");
@@ -201,6 +201,7 @@ describe("P0-1 an agent asks for payroll.csv", () => {
     for (const resource of ["quotes/payroll.csv", "quotes/../payroll.csv", "./payroll.csv", "quotes//payroll.csv"]) {
       const response = await agentEvaluate(server, "FILE_READ", resource);
       assert.equal(response.json().decision, "DENY", resource);
+      assert.equal(response.json().reason_code, "RESOURCE_OUT_OF_SCOPE", resource);
     }
     assert.equal(await actionCount(), 0);
     assert.equal(connectorCalls, 0);
@@ -394,7 +395,7 @@ describe("P0-5 a direct connector call without the gateway credential fails", ()
     assert.notEqual(token, CONNECTOR_CREDENTIAL);
   });
 
-  test("P0-5 nothing the gateway sends to an agent contains the connector credential, and the agent cannot read through a connector by itself", async () => {
+  test("P0-5 no gateway response to an agent contains the connector credential, and the agent's stored row holds none", async () => {
     const server = app();
     const evaluated = await agentEvaluate(server, "SUPPLIER_SEARCH", "suppliers/search");
     const executed = await agentExecute(server, { action_id: evaluated.json().action_id, ticket: evaluated.json().ticket });
@@ -423,7 +424,7 @@ describe("P0-6 an interrupted execution followed by an idempotent retry has no d
     assert.equal(retry.statusCode, 200);
     assert.equal(retry.json().action_id, lock.actionId);
     assert.equal(retry.json().external_ref, lock.txId);
-    assert.deepEqual(chain.submitted, [lock.signedTx, lock.signedTx]); // the same transaction, so the chain can only accept it once
+    assert.deepEqual(chain.submitted, [lock.signedTx, lock.signedTx]); // the identical transaction twice (the fake chain does not model duplicate rejection)
     assert.equal((await db.query("SELECT count(*)::int AS n FROM chain_transactions")).rows[0]!.n, 1);
     assert.equal(await actionCount(), 1);
   });
@@ -463,7 +464,8 @@ describe("P0-6 an interrupted execution followed by an idempotent retry has no d
     assert.equal(first.json().status, "SUCCEEDED");
     assert.equal(connectorCalls, 1);
     const second = await agentExecute(server, { action_id: evaluated.action_id, ticket: evaluated.ticket });
-    assert.equal(second.statusCode >= 400, true);
+    assert.equal(second.statusCode, 403);
+    assert.equal(second.json().error, "TICKET_USED");
     assert.equal(connectorCalls, 1);
     assert.equal(second.json().data, undefined);
   });
