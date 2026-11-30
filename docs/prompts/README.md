@@ -30,6 +30,9 @@ To save setup cost, later work for Abdul and Divejikan is grouped into bundle ca
 | [DV1](divejikan/DV1-escrow-api-live-proof.md) | T7.6, T7.7, live Preprod proof | Divejikan (draft) | PR #77 merged |
 | [DV2](divejikan/DV2-receipts-end-to-end.md) | T8.1, T8.6, real VERIFIED receipt, P0-7 | Divejikan (draft) | DV1, BA |
 | [DV3](divejikan/DV3-screens-wiring.md) | T9.2b, T9.3 | Divejikan (draft) | Shahnas layouts, DV1, DV2 |
+| [DV4](divejikan/DV4-live-preprod-proof.md) | Live Preprod proof: lock, release, refund, VERIFIED receipt, P0-6 on a real chain | Divejikan (draft) | BB, seed, wallet registered by Abdul |
+| [DV5](divejikan/DV5-live-screens.md) | Live data on Screens 1 to 3, replacing mock fixtures | Divejikan (draft) | DV3, BB, seed |
+| [DV6](divejikan/DV6-review-and-mentoring.md) | D42 second review of #99, #79, #97, and mentoring reviews | Divejikan (draft) | none |
 
 Security-critical paths (`tools/verifier`, `keys/`, `tools/keygen`, `apps/api`, `contracts/cardano`, escrow and receipt code) need a review by someone other than the author before merge (decision D42).
 
