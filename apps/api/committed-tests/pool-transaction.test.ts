@@ -4,10 +4,10 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import pg from "pg";
-import { createAgent } from "./agent-auth.ts";
-import { buildApp } from "./app.ts";
-import { createGrant } from "./grants.ts";
-import { poolTransaction } from "./pool-transaction.ts";
+import { createAgent } from "../src/agent-auth.ts";
+import { buildApp } from "../src/app.ts";
+import { createGrant } from "../src/grants.ts";
+import { poolTransaction } from "../src/pool-transaction.ts";
 
 const databaseUrl = process.env.DATABASE_URL;
 assert.ok(databaseUrl, "DATABASE_URL is not set. Copy .env.example to .env and start the database.");

@@ -12,5 +12,5 @@
     "erasableSyntaxOnly": true,
     "skipLibCheck": true
   },
-  "include": ["src", "test-support", "../../tools/verifier/src/schemas.d.ts"]
+  "include": ["src", "test-support", "committed-tests", "../../tools/verifier/src/schemas.d.ts"]
 }
