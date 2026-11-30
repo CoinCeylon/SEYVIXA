@@ -5,6 +5,7 @@
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
+    "start": "node --env-file-if-exists=../../.env src/main.ts",
     "test": "node --env-file-if-exists=../../.env --test \"src/**/*.test.ts\"",
     "typecheck": "tsc --noEmit -p ."
   },
