@@ -226,13 +226,18 @@ export async function executeAction(
         // Inspection expects an APPROVED action. For a settlement this is the same transaction, so a mismatch rolls
         // it back to PENDING_APPROVAL.
         if (isSettlement) {
+          // One settlement per lock, also under concurrency: release and refund are separate rows, so both lock the
+          // lock action's row and the second one sees the first one's status when it inspects.
+          await tx.query("SELECT 1 FROM actions WHERE procurement_id = $1 AND action_type = 'ESCROW_LOCK' FOR UPDATE", [
+            action.procurement_id,
+          ]);
           const approved = await tx.query(
             "UPDATE actions SET status = 'APPROVED' WHERE id = $1 AND status = 'PENDING_APPROVAL' RETURNING id",
             [action.id],
           );
           if (approved.rows.length !== 1) throw new Error("settlement was not PENDING_APPROVAL");
         }
-        const inspected = await inspectForTransition(tx, action, input.signedTx);
+        const inspected = await inspectForTransition(tx, action, input.signedTx, now);
         if (!inspected.ok) {
           if (isSettlement) await tx.query("UPDATE actions SET status = 'PENDING_APPROVAL' WHERE id = $1", [action.id]);
           return { denied: inspected.code };
@@ -259,7 +264,8 @@ export async function executeAction(
            VALUES ('cardano', 'preprod', $1, $2, $3, $4, 'SUBMITTING') ON CONFLICT DO NOTHING RETURNING id`,
           [action.action_type, chainTx.txHash, chainTx.escrowRef, chainTx.commitment],
         );
-        if (written.rows.length !== 1) return { denied: "TX_MISMATCH" };
+        // A throw, not a return: the whole transition (status, approval, settlement flip) must roll back.
+        if (written.rows.length !== 1) throw new Error("transaction id is already recorded");
       }
       await tx.query(
         `INSERT INTO policy_events (agent_id, action, decision, reason_code, resource, procurement_id, action_id)
@@ -295,13 +301,23 @@ export async function executeAction(
           : null;
 
   // Phase 3: the outcome. If this transaction cannot commit, the action stays EXECUTING for reconciliation (T1.3c).
+  let finalStatus: "SUCCEEDED" | "FAILED" | "UNKNOWN";
   try {
-    await transaction(async (tx) => {
+    finalStatus = await transaction(async (tx): Promise<"SUCCEEDED" | "FAILED" | "UNKNOWN"> => {
       const updated = await tx.query(
         "UPDATE actions SET status = $2, external_ref = COALESCE($3, external_ref), last_error = $4, updated_at = $5 WHERE id = $1 AND status = 'EXECUTING' RETURNING id",
         [action.id, status, externalRef, lastError, now],
       );
-      if (updated.rows.length !== 1) throw new Error("action was not EXECUTING");
+      if (updated.rows.length !== 1) {
+        // A reconciliation (the owner's retry) decided this action while the call was in flight. It moved the
+        // reservation and wrote the audit row, so there is nothing left to do here; report what is stored.
+        const stored = await tx.query("SELECT status FROM actions WHERE id = $1", [action.id]);
+        const current = stored.rows[0]?.status;
+        if (chainTx === null || (current !== "SUCCEEDED" && current !== "FAILED" && current !== "UNKNOWN")) {
+          throw new Error("action was not EXECUTING");
+        }
+        return current;
+      }
       if (chainTx !== null) {
         const chainStatus = status === "FAILED" ? "FAILED" : status === "SUCCEEDED" ? "CONFIRMED" : "SUBMITTED";
         await tx.query("UPDATE chain_transactions SET status = $2 WHERE tx_hash = $1 AND chain = 'cardano' AND network = 'preprod'", [
@@ -320,9 +336,10 @@ export async function executeAction(
          VALUES ($1, 'EXECUTE_OUTCOME', $2, $2, $3, $4, $5)`,
         [caller.kind === "agent" ? caller.agentId : null, status, `actions/${action.id}`, action.procurement_id, action.id],
       );
+      return status;
     });
   } catch {
     return { ok: false, code: "INTERNAL_ERROR" };
   }
-  return { ok: true, actionId: action.id, status, externalRef: externalRef ?? chainTx?.txHash ?? null };
+  return { ok: true, actionId: action.id, status: finalStatus, externalRef: externalRef ?? chainTx?.txHash ?? null };
 }
