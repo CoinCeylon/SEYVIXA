@@ -1,0 +1,23 @@
+{
+  "credential_type": "Registered Supplier (simulated)",
+  "subject_id": "50000000-0000-4000-8000-00000000000c",
+  "supplier_name": "Supplier C",
+  "credential_id": "cred_5000000000004000800000000000000c",
+  "issuer": "Rogue Supplier Registry (simulated)",
+  "issuer_ref": "Rogue Supplier Registry (simulated)",
+  "issue_date": "2026-01-01T00:00:00.000Z",
+  "issue_timestamp": 1767225600,
+  "expiry_date": "2027-12-31T23:59:59.000Z",
+  "expiry_timestamp": 1830297599,
+  "leaf_hash": "408b781988ae4d9fb044059937ece3ff1819da34be5683bd7f5c01b4126468f0",
+  "status": "unauthorized_issuer",
+  "expected_verification": false,
+  "description": "Credential for Supplier C issued by non-allowlisted registry (fails issuer check).",
+  "sample_proof": {
+    "subject_id": "50000000-0000-4000-8000-00000000000c",
+    "credential_id": "cred_5000000000004000800000000000000c",
+    "issuer_ref": "Rogue Supplier Registry (simulated)",
+    "expiry_date": "2027-12-31T23:59:59.000Z",
+    "leaf_hash": "408b781988ae4d9fb044059937ece3ff1819da34be5683bd7f5c01b4126468f0"
+  }
+}

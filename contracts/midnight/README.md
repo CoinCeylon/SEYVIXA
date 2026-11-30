@@ -108,3 +108,37 @@ Keep this running when generating or verifying ZK proofs locally.
 - [ ] `docker run --rm -p 6300:6300 midnightntwrk/proof-server:9.0.2` starts cleanly.
 - [ ] Lace wallet shows a Midnight testnet address (`mn_addr_preprod1...` or `mn_addr_preview1...`), non-zero `tNIGHT`, and accruing `tDUST`.
 - [ ] No seed phrases, private keys, or API keys are stored in the repository.
+
+---
+
+## 7. Issuer Seed Tool & Simulated Supplier Credentials (T5.6)
+
+Per **Blueprint §6.6, §11, §13** and **SEED_SPEC §6**, supplier credentials for the Midnight prototype are simulated files residing under `contracts/midnight/demo-credentials/`.
+
+Run the issuer seed tool to regenerate deterministic mock supplier credentials:
+
+```bash
+node contracts/midnight/scripts/seed-credentials.mjs
+```
+
+### Mock Suppliers & Expected Outcomes
+
+| Supplier | ID (SEED_SPEC §3.4) | Issuer | Expiry | Verification Expected | Notes |
+|---|---|---|---|---|---|
+| **Supplier A** | `50000000-0000-4000-8000-00000000000a` | `SEYVIXA Demo Supplier Registry (simulated)` | `2027-12-31` | **PASS (Eligible)** | Best eligible price (LKR 70,000) |
+| **Supplier B** | `50000000-0000-4000-8000-00000000000b` | `SEYVIXA Demo Supplier Registry (simulated)` | `2025-01-01` | **FAIL (Expired)** | Cheapest (LKR 62,000) but ineligible |
+| **Supplier C** | `50000000-0000-4000-8000-00000000000c` | `Rogue Supplier Registry (simulated)` | `2027-12-31` | **FAIL (Unauthorized Issuer)** | Non-allowlisted issuer; prompt injection in quote |
+
+Verification passes **only for Supplier A**.
+
+---
+
+## 8. Running Contract & Seed Tests
+
+To execute the Compact contract unit tests (T5.4) and issuer seed tool tests (T5.6):
+
+```bash
+cd contracts/midnight/eligibility
+pnpm test
+```
+
