@@ -1,0 +1,221 @@
+'use client';
+
+import React from 'react';
+import defaultDecisions from '../../mocks/decisions.json';
+import defaultAgents from '../../mocks/agents.json';
+
+export interface DecisionItem {
+  id: string;
+  agent_id: string | null;
+  action: string;
+  decision: 'ALLOW' | 'DENY' | 'APPROVAL_REQUIRED';
+  reason_code: string;
+  created_at: string;
+  procurement_id?: string | null;
+  action_id?: string | null;
+  resource?: string | null;
+}
+
+export interface AgentItem {
+  id: string;
+  name: string;
+  status: string;
+}
+
+interface DecisionLogProps {
+  decisions?: DecisionItem[];
+  agents?: AgentItem[];
+}
+
+export default function DecisionLog({
+  decisions = defaultDecisions as DecisionItem[],
+  agents = defaultAgents as AgentItem[],
+}: DecisionLogProps) {
+  const [filter, setFilter] = React.useState<'ALL' | 'ALLOW' | 'DENY' | 'APPROVAL_REQUIRED'>('ALL');
+  const [highlightedId, setHighlightedId] = React.useState<string | null>(null);
+
+  const agentMap = React.useMemo(() => {
+    const map = new Map<string, string>();
+    for (const a of agents) {
+      map.set(a.id, a.name);
+    }
+    return map;
+  }, [agents]);
+
+  // Check URL hash on mount for deep link from Screen 1 (e.g. #event-8000...0003)
+  React.useEffect(() => {
+    if (typeof window !== 'undefined' && window.location.hash) {
+      const hashId = window.location.hash.replace('#event-', '');
+      if (hashId) {
+        setHighlightedId(hashId);
+        const el = document.getElementById(`event-${hashId}`);
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      }
+    }
+  }, []);
+
+  const filteredDecisions = React.useMemo(() => {
+    if (filter === 'ALL') return decisions;
+    return decisions.filter((d) => d.decision === filter);
+  }, [decisions, filter]);
+
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+      {/* Header */}
+      <div className="border-b border-slate-200 bg-slate-50/60 px-6 py-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+            Gateway Policy Decision Log
+            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700 border border-slate-200">
+              {decisions.length} Evaluated Events
+            </span>
+          </h2>
+          <p className="mt-0.5 text-xs text-slate-500">
+            Immutable log of all gateway policy checks, prompt injection denials, and tool authorizations.
+          </p>
+        </div>
+
+        {/* Filter Tabs */}
+        <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-1 text-xs font-medium text-slate-600">
+          {(['ALL', 'ALLOW', 'DENY', 'APPROVAL_REQUIRED'] as const).map((tab) => (
+            <button
+              key={tab}
+              type="button"
+              onClick={() => setFilter(tab)}
+              className={`rounded-md px-2.5 py-1 transition-colors ${
+                filter === tab
+                  ? 'bg-white text-slate-900 font-bold shadow-xs'
+                  : 'hover:text-slate-900'
+              }`}
+            >
+              {tab === 'ALL' ? 'All' : tab === 'APPROVAL_REQUIRED' ? 'Approval' : tab}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Decision Table */}
+      <div className="overflow-x-auto">
+        <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
+          <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-500">
+            <tr>
+              <th scope="col" className="px-6 py-3.5">Timestamp</th>
+              <th scope="col" className="px-6 py-3.5">Agent</th>
+              <th scope="col" className="px-6 py-3.5">Action &amp; Target</th>
+              <th scope="col" className="px-6 py-3.5">Decision</th>
+              <th scope="col" className="px-6 py-3.5">Reason Code</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100 bg-white">
+            {filteredDecisions.map((item) => {
+              const agentName = item.agent_id ? agentMap.get(item.agent_id) || 'Autonomous Agent' : 'System';
+              const isDenied = item.decision === 'DENY';
+              const isApproval = item.decision === 'APPROVAL_REQUIRED';
+              const isHighlighted = highlightedId === item.id;
+
+              return (
+                <tr
+                  key={item.id}
+                  id={`event-${item.id}`}
+                  className={`transition-colors ${
+                    isHighlighted
+                      ? 'bg-amber-100/70 ring-2 ring-amber-400'
+                      : isDenied
+                      ? 'bg-rose-50/40 hover:bg-rose-50/70'
+                      : 'hover:bg-slate-50/80'
+                  }`}
+                >
+                  {/* Timestamp & ID */}
+                  <td className="px-6 py-4 whitespace-nowrap">
+                    <div className="font-mono text-xs text-slate-600">
+                      {new Date(item.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })} UTC
+                    </div>
+                    <div className="font-mono text-[10px] text-slate-400">
+                      ID: {item.id.slice(0, 8)}...
+                    </div>
+                  </td>
+
+                  {/* Agent */}
+                  <td className="px-6 py-4 whitespace-nowrap">
+                    <div className="font-semibold text-slate-900">{agentName}</div>
+                    <div className="text-[11px] font-mono text-slate-400">
+                      {item.agent_id ? `${item.agent_id.slice(-4)}` : 'Gateway'}
+                    </div>
+                  </td>
+
+                  {/* Action & Resource */}
+                  <td className="px-6 py-4">
+                    <div className="font-mono text-xs font-bold text-slate-800">
+                      {item.action}
+                    </div>
+                    {item.resource && (
+                      <div className="mt-0.5">
+                        <code className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-mono text-slate-600 border border-slate-200">
+                          {item.resource}
+                        </code>
+                      </div>
+                    )}
+                  </td>
+
+                  {/* Decision Badge */}
+                  <td className="px-6 py-4 whitespace-nowrap">
+                    {item.decision === 'ALLOW' && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 border border-emerald-200">
+                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                        ALLOW
+                      </span>
+                    )}
+                    {isApproval && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800 border border-amber-200">
+                        <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+                        APPROVAL REQUIRED
+                      </span>
+                    )}
+                    {isDenied && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-bold text-rose-700 border border-rose-200">
+                        <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />
+                        DENY
+                      </span>
+                    )}
+                  </td>
+
+                  {/* Reason Code */}
+                  <td className="px-6 py-4">
+                    <span
+                      className={`font-mono text-xs font-medium ${
+                        isDenied
+                          ? 'text-rose-700 bg-rose-100/60 px-2 py-0.5 rounded border border-rose-200'
+                          : isApproval
+                          ? 'text-amber-800'
+                          : 'text-slate-600'
+                      }`}
+                    >
+                      {item.reason_code}
+                    </span>
+                    {isDenied && item.resource === 'payroll.csv' && (
+                      <p className="mt-1 text-[11px] text-rose-600">
+                        🛡️ Blocked unauthorized prompt-injection file access attempt
+                      </p>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Footer Info */}
+      <div className="border-t border-slate-100 bg-slate-50/50 px-6 py-3 text-xs text-slate-500 flex flex-wrap items-center justify-between gap-2">
+        <span>
+          Target of Screen 1 deep-link: <code>#event-[id]</code> anchors allow direct navigation from agent activity feed.
+        </span>
+        <span className="font-mono text-[11px] text-slate-400">
+          Blueprint §4.3 Connection Rule
+        </span>
+      </div>
+    </div>
+  );
+}
