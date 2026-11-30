@@ -417,7 +417,7 @@ describe("release and refund", () => {
     const utxo = scriptUtxoOf(lock.signedTx, trace.escrow_utxo_ref as string);
     const release = await settlementAction(server, cookie, "ESCROW_RELEASE", lock.actionId);
     const refund = await settlementAction(server, cookie, "ESCROW_REFUND", lock.actionId);
-    const signedRelease = await signedSettlementTx("ESCROW_RELEASE", db, lock.wallet, lock.address, release.actionId, utxo, T0.getTime());
+    const signedRelease = await signedSettlementTx("ESCROW_RELEASE", db, lock.wallet, lock.address, release.actionId, utxo, AFTER_DEADLINE_MS);
     const signedRefund = await signedSettlementTx("ESCROW_REFUND", db, lock.wallet, lock.address, refund.actionId, utxo, AFTER_DEADLINE_MS);
     chain.status = { status: "not_found" };
     clock = new Date(AFTER_DEADLINE_MS);
@@ -465,7 +465,8 @@ describe("review fixes (PR #79)", () => {
     assert.deepEqual(chain.submitted, []);
   });
 
-  test("a transaction with no expiry, or one that expires too late, is TX_MISMATCH", async () => {
+  // DV4, Blueprint 6.2 and 6.7: stale wallet transactions must not consume an approval or enter UNKNOWN.
+  test("a transaction with missing, elapsed, or excessive expiry is TX_MISMATCH", async () => {
     const server = app();
     const cookie = await ownerCookie(server);
     const lock = await approvedLock(server, cookie);
@@ -473,12 +474,26 @@ describe("review fixes (PR #79)", () => {
     const lateTtl = await mutateAndSign(lock.signedTx, lock.wallet, (body) =>
       body.setTtl(unixTimeToEnclosingSlot(T0.getTime() + 5 * 60 * 60 * 1000, SLOT_CONFIG_NETWORK.preprod) as never),
     );
-    for (const signedTx of [noTtl, lateTtl]) {
+    const expiredTtl = await mutateAndSign(lock.signedTx, lock.wallet, (body) =>
+      body.setTtl(unixTimeToEnclosingSlot(T0.getTime() - 1000, SLOT_CONFIG_NETWORK.preprod) as never),
+    );
+    const currentTtl = await mutateAndSign(lock.signedTx, lock.wallet, (body) =>
+      body.setTtl(unixTimeToEnclosingSlot(T0.getTime(), SLOT_CONFIG_NETWORK.preprod) as never),
+    );
+    for (const signedTx of [noTtl, lateTtl, expiredTtl, currentTtl]) {
       const response = await execute(server, cookie, { action_id: lock.actionId, ticket: lock.ticket, signed_tx: signedTx });
       assert.equal(response.json().error, "TX_MISMATCH");
     }
     assert.deepEqual(chain.submitted, []);
     assert.equal((await row(lock.actionId)).status, "APPROVED");
+    assert.equal((await row(lock.actionId)).external_ref, null);
+    assert.equal(await approvalUsed(), null);
+    assert.equal((await chainRows()).length, 0);
+
+    // Refused attempts leave the original approval and ticket usable with a valid transaction.
+    const valid = await execute(server, cookie, { action_id: lock.actionId, ticket: lock.ticket, signed_tx: lock.signedTx });
+    assert.equal(valid.json().status, "UNKNOWN");
+    assert.deepEqual(chain.submitted, [lock.signedTx]);
   });
 
   test("a reconciliation that decides the action while the original call is in flight is not an error for that call", async () => {
