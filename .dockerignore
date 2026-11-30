@@ -1,0 +1,14 @@
+.git
+.env
+.env.*
+!.env.example
+**/node_modules
+**/.next
+keys
+*.skey
+*.key
+*.pem
+seed*.txt
+mnemonic*
+docs
+pgdata
