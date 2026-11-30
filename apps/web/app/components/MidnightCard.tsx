@@ -16,10 +16,12 @@ export interface MidnightData {
 
 interface MidnightCardProps {
   data?: MidnightData;
+  isMockData?: boolean;
 }
 
 export default function MidnightCard({
   data = defaultSettlement.midnight as MidnightData,
+  isMockData = true,
 }: MidnightCardProps) {
   const [copiedNonce, setCopiedNonce] = React.useState(false);
 
@@ -36,9 +38,14 @@ export default function MidnightCard({
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-4">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="flex h-3 w-3 rounded-full bg-indigo-500" />
             <h2 className="text-xl font-bold text-foreground">Midnight Zero-Knowledge Verification</h2>
+            {isMockData && (
+              <span className="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-amber-100 text-amber-900 border border-amber-300">
+                MOCK FIXTURE (SIMULATED ISSUER)
+              </span>
+            )}
           </div>
           <p className="text-sm text-muted-foreground mt-1">
             Privacy-preserving supplier eligibility verification via Compact zero-knowledge proof.
@@ -103,6 +110,7 @@ export default function MidnightCard({
                 <div className="flex items-center justify-between">
                   <span className="text-muted-foreground text-[11px]">Single-Use Challenge Nonce:</span>
                   <button
+                    type="button"
                     onClick={handleCopyNonce}
                     className="text-[10px] text-muted-foreground hover:text-foreground font-mono"
                   >

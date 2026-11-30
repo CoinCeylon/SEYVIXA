@@ -135,19 +135,23 @@ export default function SettlementPage() {
           </div>
         ) : (
           <>
-            {/* Screen 3 Component 1: Midnight Zero-Knowledge Verification (T9.7, T9.7b, T9.9, T9.10) */}
+            {/* Screen 3 Component 1: Midnight Zero-Knowledge Verification (T9.7, T9.7b, T9.9, T9.3) */}
             <section aria-label="Midnight Verification">
-              <MidnightCard data={settlementData?.midnight} />
+              <MidnightCard data={settlementData?.midnight} isMockData={true} />
             </section>
 
-            {/* Screen 3 Component 2: Cardano Preprod Escrow Settlement (T9.7, T9.9, T9.10) */}
+            {/* Screen 3 Component 2: Cardano Preprod Escrow Settlement (T9.7, T9.9, T9.3) */}
             <section aria-label="Cardano Escrow Settlement">
-              <CardanoEscrowCard cardano={settlementData?.cardano} />
+              <CardanoEscrowCard
+                cardano={settlementData?.cardano}
+                procurementId={activeProcurementId}
+                isMockData={true}
+              />
             </section>
 
-            {/* Screen 3 Component 3: Cryptographic Verifiable Receipt & Tamper Test (T9.7, T9.9, T9.10) */}
+            {/* Screen 3 Component 3: Cryptographic Verifiable Receipt & Tamper Test (T9.7, T9.9, T9.3) */}
             <section aria-label="Verifiable Receipt">
-              <ReceiptCard receipt={settlementData?.receipt} />
+              <ReceiptCard receipt={settlementData?.receipt} isMockData={true} />
             </section>
           </>
         )}

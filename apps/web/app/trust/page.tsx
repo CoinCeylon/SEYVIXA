@@ -172,9 +172,13 @@ export default function TrustPage() {
               <DecisionLog decisions={decisionsList} agents={defaultAgents} />
             </section>
 
-            {/* Screen 2 Component 4: Purchase Approval Panel (T9.6, T9.9) */}
+            {/* Screen 2 Component 4: Purchase Approval Panel (T9.6, T9.9, T9.2b) */}
             <section aria-label="Purchase Approval">
-              <ApprovalPanel />
+              <ApprovalPanel
+                quoteId={procurementDetail?.quotes[0]?.id}
+                isMockSource={dataSource !== 'api'}
+                isLoading={isLoading}
+              />
             </section>
           </>
         )}
