@@ -7,7 +7,7 @@ import { actionHash, actionPayloadSchema, canonicalize } from "@seyvixa/shared";
 import { createAgent } from "./agent-auth.ts";
 import { buildApp, type AppOptions } from "./app.ts";
 import { APPROVAL_TTL_MS, REFUND_DEADLINE_OFFSET_MS } from "./actions.ts";
-import { createGrant } from "./grants.ts";
+import { createGrant, revokeGrant } from "./grants.ts";
 import { POLICY_VERSION } from "./policy.ts";
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -256,6 +256,25 @@ describe("PROPOSE_PURCHASE by an agent", () => {
     const response = await evaluate(app(), proposeBody({ procurement_id: otherProcurement, quote_id: otherQuote, total_lkr: "70000.00" }), asAgent());
     assert.equal(response.statusCode, 400);
     assert.equal((await actions()).length, 0);
+  });
+
+  test("a revoked grant of the procurement's owner next to a live grant of another owner is not a grant from that owner", async () => {
+    const dead = await createGrant(
+      db,
+      { ownerId: otherOwnerId, agentId, scopes: SCOPES, spendLimit: "120000.00", expiresAt: new Date("2026-12-31T23:59:59.000Z"), issuer: "seyvixa-seed" },
+      KEY,
+    );
+    await revokeGrant(db, { grantId: dead.id, ownerId: otherOwnerId }, KEY, NOW);
+    const otherProcurement = await insertId("INSERT INTO procurements (owner_id, description, budget, status) VALUES ($1, 'Other', 1000.00, 'OPEN') RETURNING id", [otherOwnerId]);
+    const otherQuote = await insertId(
+      "INSERT INTO supplier_quotes (procurement_id, supplier_id, amount, quote_data) VALUES ($1, $2, 70000.00, $3) RETURNING id",
+      [otherProcurement, supplierId, JSON.stringify({ item: "x", quantity: 1 })],
+    );
+    const response = await evaluate(app(), proposeBody({ procurement_id: otherProcurement, quote_id: otherQuote, total_lkr: "70000.00" }), asAgent());
+    assert.equal(response.statusCode, 400);
+    assert.equal((await actions()).length, 0);
+    // Its own procurement still works.
+    assert.equal((await evaluate(app(), proposeBody(), asAgent())).statusCode, 200);
   });
 
   test("a DENY creates no action row (D15), including over the spend limit", async () => {
