@@ -3,8 +3,8 @@
 // and provides a fake chain port. Test networks only. The wallet key is generated fresh and never stored.
 import { MeshTxBuilder, MeshWallet, cst, serializePlutusScript, type UTxO } from "@meshsdk/core";
 import { buildLockTx, buildRefundTx, buildReleaseTx, loadEscrowValidatorCbor, type TxStatus } from "@seyvixa/chain";
-import type { Queryable } from "./agent-auth.ts";
-import { inspectionReader, type ChainPort } from "./chain-actions.ts";
+import type { Queryable } from "../src/agent-auth.ts";
+import { inspectionReader, type ChainPort } from "../src/chain-actions.ts";
 
 export const ESCROW_SCRIPT_ADDRESS = serializePlutusScript({ code: loadEscrowValidatorCbor(), version: "V3" }, undefined, 0).address;
 
@@ -83,15 +83,8 @@ export async function signedSettlementTx(
     createTxBuilder: () => offlineBuilder([...utxosFor(address), scriptUtxo]),
     nowMs: () => nowMs,
   };
-  // The T7.4 builders refuse a PENDING_APPROVAL action, but D17 keeps release and refund PENDING_APPROVAL until the
-  // owner signs. Open conflict, reported in the T1.3b PR. The test shows the builder an APPROVED copy of the state.
-  await db.query("UPDATE actions SET status = 'APPROVED' WHERE id = $1", [actionId]);
-  try {
-    const built = kind === "ESCROW_RELEASE" ? await buildReleaseTx(actionId, deps) : await buildRefundTx(actionId, deps);
-    return await wallet.signTx(built.unsignedTxCborHex, false);
-  } finally {
-    await db.query("UPDATE actions SET status = 'PENDING_APPROVAL' WHERE id = $1", [actionId]);
-  }
+  const built = kind === "ESCROW_RELEASE" ? await buildReleaseTx(actionId, deps) : await buildRefundTx(actionId, deps);
+  return wallet.signTx(built.unsignedTxCborHex, false);
 }
 
 export const txIdOf = (signedTx: string): string => String(cst.Transaction.fromCbor(cst.HexBlob(signedTx)).getId()).toLowerCase();
@@ -119,7 +112,9 @@ export class FakeChain implements ChainPort {
     if (this.submitError !== null) throw this.submitError;
     return txIdOf(signedTx);
   }
-  async getTxStatus(): Promise<TxStatus> {
+  queried: string[] = [];
+  async getTxStatus(txId: string): Promise<TxStatus> {
+    this.queried.push(txId);
     return this.status;
   }
 }
