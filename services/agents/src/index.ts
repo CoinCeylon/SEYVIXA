@@ -1,0 +1,8 @@
+// services/agents/src/index.ts — SEYVIXA Autonomous Agents Package Entry Point
+
+export * from "./types.ts";
+export * from "./client.ts";
+export * from "./finance-agent.ts";
+export * from "./procurement-agent.ts";
+export * from "./injection-scenario.ts";
+export * from "./bypass-attack.ts";
