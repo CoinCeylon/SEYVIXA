@@ -36,3 +36,8 @@ docs/*
 !docs/AI_CONTEXT.md
 !docs/blueprint-v4.4.md
 !docs/guide.md
+!docs/receipt-spec-v0.md
+!docs/STATUS.md
+!docs/USER_FLOW.md
+!docs/prompts/
+!docs/prompts/**

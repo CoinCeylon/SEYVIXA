@@ -27,3 +27,39 @@ export {
   type StoredLockActionRecord,
   type StoredOwnerRecord,
 } from "./lock-tx.ts";
+export {
+  DEFAULT_PLUTUS_JSON_PATH,
+  ESCROW_VALIDATOR_TITLE,
+  SettlementTxError,
+  buildRefundTx,
+  buildReleaseTx,
+  computeRefundValidityWindow,
+  loadEscrowValidatorCbor,
+  selectCollateralUtxo,
+  type BuildSettlementTxDeps,
+  type BuiltSettlementTx,
+  type SettlementTxBuilderLike,
+  type SettlementTxDataReader,
+  type SettlementTxErrorCode,
+  type StoredLockChainRecord,
+  type StoredSettlementActionRecord,
+} from "./settlement-tx.ts";
+export {
+  DEFAULT_MAX_COLLATERAL_LOVELACE,
+  DEFAULT_MAX_FEE_LOVELACE,
+  inspectSignedTx,
+  submitTx,
+  type InspectSignedTxDeps,
+  type InspectSignedTxResult,
+  type InspectTxDataReader,
+  type StoredInspectActionRecord,
+  type SubmitTxDeps,
+  type SubmitTxResult,
+  type TxSubmitterLike,
+} from "./inspect-submit-tx.ts";
+export {
+  reconcileChainTx,
+  type ReconcileChainTxDeps,
+  type ReconcileChainTxInput,
+  type ReconcileTxOutcome,
+} from "./reconcile-tx.ts";

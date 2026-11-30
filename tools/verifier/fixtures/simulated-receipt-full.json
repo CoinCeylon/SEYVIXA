@@ -1,0 +1,64 @@
+{
+  "schema_version": "receipt.v0",
+  "view": "full",
+  "receipt_id": "00000000-0000-4000-8000-000000000707",
+  "created_at": "2026-11-26T12:15:00.000Z",
+  "kid": "096576622915d76a",
+  "procurement_id": "00000000-0000-4000-8000-000000000010",
+  "approved_action": {
+    "procurement_id": "00000000-0000-4000-8000-000000000010",
+    "owner_id": "00000000-0000-4000-8000-000000000001",
+    "supplier_id": "00000000-0000-4000-8000-000000000002",
+    "payee_address": "addr_test1vz2fxv2umyhttkxyxp8x0dlpdt3k6cwng5pxj3jhsydzerspjrlsz",
+    "items": [
+      {
+        "description": "Simulated cotton bed linen sets",
+        "quantity": 10
+      }
+    ],
+    "total_lkr": "45000.00",
+    "settlement_asset": "tADA",
+    "escrow_amount_tada": "5.000000",
+    "escrow_script_address": "addr_test1zrphkx6acpnf78fuvxn0mkew3l0fd058hzquvz7w36x4gten0d3vllmyqwsx5wktcd8cc3sq835lu7drv2xwl2wywfgsxj90mg",
+    "refund_deadline": "2026-12-03T12:00:00.000Z",
+    "expiry": "2026-11-26T12:30:00.000Z",
+    "nonce": "demo-nonce-p0-7"
+  },
+  "action_hash": "33382b6ae8d7eb428824186e1e27d2aafb4a3c3329c93609cc3cd2865b58ecef",
+  "approval": {
+    "nonce": "demo-nonce-p0-7",
+    "expires_at": "2026-11-26T12:30:00.000Z",
+    "owner_key_hash": "2c49384489e5f729b11b496b0cd59fb6eb0a84a208c3deec1a6126bd",
+    "signature": "845869a30127045820e6c4bdc0123be43d79e995df71c6d4ef42512f435bf33ef6d6ac6dbeae81823167616464726573735839002c49384489e5f729b11b496b0cd59fb6eb0a84a208c3deec1a6126bd147a8ca20a17b104d50c067d4e06e9998fcee082db0c40f105c7c9e6a166686173686564f458b37b22616374696f6e5f68617368223a2233333338326236616538643765623432383832343138366531653237643261616662346133633333323963393336303963633363643238363562353865636566222c22646f6d61696e223a22736579766978612d617070726f76616c2d7631222c22657870697265735f6174223a22323032362d31312d32365431323a33303a30302e3030305a222c226e6f6e6365223a2264656d6f2d6e6f6e63652d70302d37227d5840cb197f6c7a943efc1b37d02ae1b0d8fd8335392d35695f7f7fe2a23a33a5f12acbb958e7baa6ca313ba8f4880fd5397a6062eedfda2edb2e0290733b8b5e8809",
+    "key": "a4010103272006215820e6c4bdc0123be43d79e995df71c6d4ef42512f435bf33ef6d6ac6dbeae818231"
+  },
+  "commitment_salt": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "chain": {
+    "network": "preprod",
+    "script_address": "addr_test1zrphkx6acpnf78fuvxn0mkew3l0fd058hzquvz7w36x4gten0d3vllmyqwsx5wktcd8cc3sq835lu7drv2xwl2wywfgsxj90mg",
+    "escrow_utxo_ref": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc#0",
+    "lock_tx_id": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "locked_lovelace": 5000000,
+    "outcome": "released",
+    "release_tx_id": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+  },
+  "midnight": {
+    "supplier_id": "00000000-0000-4000-8000-000000000002",
+    "challenge_id": "00000000-0000-4000-8000-000000000020",
+    "verification_reference": "simulated-midnight-demo-ref-p0-7",
+    "result": "VALID",
+    "fallback_label": "Midnight toolchain demo (example contract). Supplier eligibility is simulated."
+  },
+  "policy_summary": {
+    "decisions": [
+      {
+        "agent": "procurement-agent",
+        "action_type": "PROPOSE_PURCHASE",
+        "decision": "APPROVAL_REQUIRED",
+        "resource": "quotes/supplier-a",
+        "reason_code": "APPROVAL_REQUIRED"
+      }
+    ]
+  },
+  "signature": "59e5238c66803a0e292bb8bc7489cbfe772904c6527c72c3b171a5543e64a1c09645690c6026293a7605672c8b5b912153c4a7f255aada73cb9dfb666bfab001"
+}
