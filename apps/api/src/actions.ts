@@ -183,11 +183,10 @@ async function prepareFromQuote(
   const ownerId = row.owner_id as string;
   if (input.caller.kind === "owner" && input.caller.ownerId !== ownerId) throw new InvalidActionRequest();
   if (input.caller.kind === "agent") {
-    const grant = await db.query("SELECT 1 FROM agent_grants WHERE agent_id = $1 AND owner_id = $2", [
-      input.caller.agentId,
-      ownerId,
-    ]);
-    if (grant.rows.length === 0) throw new InvalidActionRequest();
+    // The grant that the policy check enforced (the live one with the latest expiry) must be this owner's. A revoked
+    // or expired grant of the owner next to a live grant of someone else is not a grant from this owner.
+    const grant = await loadValidGrant(db, input.caller.agentId, input.integrityKey, now);
+    if (!grant.ok || grant.grant.owner_id !== ownerId) throw new InvalidActionRequest();
   }
   const amount = row.amount as string;
   // The spend limit was checked against parameters.total_lkr. The stored quote total must be that same amount,
