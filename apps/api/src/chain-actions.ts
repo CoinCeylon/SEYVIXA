@@ -92,10 +92,12 @@ export async function inspectForTransition(
   const inspected = await inspectSignedTx(signedTx, action.id, { db: reader });
   if (!inspected.ok) return { ok: false, code: "TX_MISMATCH" };
 
-  // The transaction must expire soon (a TTL is required), so "not found after the window" really means it is dead.
+  // DV4, Blueprint 6.2 and 6.7: refuse elapsed wallet transactions before consuming the approval.
+  // The transaction must also expire soon, so "not found after the window" really means it is dead.
   const ttl = decodeSignedTx(signedTx)?.body().ttl();
   if (ttl === undefined) return { ok: false, code: "TX_MISMATCH" };
-  if (slotToBeginUnixTime(Number(ttl), SLOT_CONFIG_NETWORK.preprod) > now.getTime() + MAX_TX_TTL_MS) {
+  const expiresAt = slotToBeginUnixTime(Number(ttl), SLOT_CONFIG_NETWORK.preprod);
+  if (!Number.isFinite(expiresAt) || expiresAt <= now.getTime() || expiresAt > now.getTime() + MAX_TX_TTL_MS) {
     return { ok: false, code: "TX_MISMATCH" };
   }
 
