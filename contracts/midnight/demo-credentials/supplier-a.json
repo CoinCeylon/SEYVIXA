@@ -1,0 +1,23 @@
+{
+  "credential_type": "Registered Supplier (simulated)",
+  "subject_id": "50000000-0000-4000-8000-00000000000a",
+  "supplier_name": "Supplier A",
+  "credential_id": "cred_5000000000004000800000000000000a",
+  "issuer": "SEYVIXA Demo Supplier Registry (simulated)",
+  "issuer_ref": "SEYVIXA Demo Supplier Registry (simulated)",
+  "issue_date": "2025-11-01T00:00:00.000Z",
+  "issue_timestamp": 1761955200,
+  "expiry_date": "2027-12-31T23:59:59.000Z",
+  "expiry_timestamp": 1830297599,
+  "leaf_hash": "09711c018ede369198f6b0f02f085d81ec943d6c9c1fb9a91f72df0cc034c0f3",
+  "status": "valid",
+  "expected_verification": true,
+  "description": "Valid credential for Supplier A issued by allowlisted registry, unexpired.",
+  "sample_proof": {
+    "subject_id": "50000000-0000-4000-8000-00000000000a",
+    "credential_id": "cred_5000000000004000800000000000000a",
+    "issuer_ref": "SEYVIXA Demo Supplier Registry (simulated)",
+    "expiry_date": "2027-12-31T23:59:59.000Z",
+    "leaf_hash": "09711c018ede369198f6b0f02f085d81ec943d6c9c1fb9a91f72df0cc034c0f3"
+  }
+}

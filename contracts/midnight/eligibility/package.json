@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "compile": "compact compile supplier_eligibility.compact managed",
-    "test": "node --test test/supplier_eligibility.test.mjs"
+    "seed:credentials": "node ../scripts/seed-credentials.mjs",
+    "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
     "@midnight-ntwrk/compact-js": "3.0.0",
