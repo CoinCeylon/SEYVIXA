@@ -5,7 +5,9 @@ import {
   createApiClient,
   createProcurementWithFallback,
   fetchProcurementWithFallback,
+  fetchSettlementWithFallback,
   getMockProcurementDetail,
+  getMockSettlement,
 } from "./api.ts";
 import { procurementDetailResponseSchema } from "@seyvixa/shared";
 
@@ -110,5 +112,43 @@ describe("T9.9 / T9.10 — Gateway API Client & Resilient Fallback Provider", ()
     assert.ok(res.data.description.includes("emergency supplies"));
     assert.equal(res.data.budget, "85000.00");
     assert.equal(res.data.status, "open");
+  });
+
+  it("getMockSettlement generates valid settlement data with Level 1 Cardano and Level 2 Midnight", () => {
+    const s = getMockSettlement("40000000-0000-4000-8000-000000000001");
+    assert.equal(s.procurement_id, "40000000-0000-4000-8000-000000000001");
+    assert.equal(s.midnight.level, 2);
+    assert.equal(s.midnight.is_verified, true);
+    assert.equal(s.cardano.level, 1);
+    assert.equal(s.cardano.status, "RELEASED");
+    assert.equal(s.receipt.verified, true);
+  });
+
+  it("fetchSettlementWithFallback succeeds with source: 'api' when API endpoint succeeds", async () => {
+    const mockDetail = getMockProcurementDetail("40000000-0000-4000-8000-000000000001");
+    const mockClient = createApiClient({
+      fetch: async () =>
+        new Response(JSON.stringify(mockDetail), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+    });
+
+    const res = await fetchSettlementWithFallback("40000000-0000-4000-8000-000000000001", mockClient);
+    assert.equal(res.source, "api");
+    assert.equal(res.data.procurement_id, "40000000-0000-4000-8000-000000000001");
+  });
+
+  it("fetchSettlementWithFallback falls back to mock with source: 'mock' when API fails", async () => {
+    const failingClient = createApiClient({
+      fetch: async () => {
+        throw new Error("503 Gateway Unavailable");
+      },
+    });
+
+    const res = await fetchSettlementWithFallback("40000000-0000-4000-8000-000000000001", failingClient);
+    assert.equal(res.source, "mock");
+    assert.ok(res.error?.includes("503"));
+    assert.equal(res.data.procurement_id, "40000000-0000-4000-8000-000000000001");
   });
 });
