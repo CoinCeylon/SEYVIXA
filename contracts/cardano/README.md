@@ -103,3 +103,21 @@ Run the automated Preprod testnet escrow script:
    - Build, sign, and submit the **Release Transaction** (Plutus V3 spending input, `Release` redeemer, buyer signature, pays 5 tADA to supplier).
    - Wait for block confirmation.
    - Automatically record transaction hashes and CardanoScan explorer links in `docs/evidence/T6.4-cardano-testnet.md`.
+
+---
+
+## 7. Escrow B Testnet Refund (T6.5)
+
+To independently verify the **Refund path** of the Plutus V3 escrow validator on Cardano Preprod:
+
+```bash
+node contracts/cardano/scripts/execute-refund.mjs
+```
+
+The script:
+1. Locks a separate test escrow (Escrow B) with a short refund deadline and salted action commitment.
+2. Waits until the refund deadline has elapsed.
+3. Builds, signs, and submits the **Refund Transaction** with a validity range strictly after the deadline (`invalidBefore`), buyer signature, and Plutus V3 spending input with `Refund` redeemer (`mConStr1([])`).
+4. Reclaims the 5 tADA back to the buyer address.
+5. Records the on-chain transaction IDs and Cardanoscan links in [`docs/evidence/T6.5-cardano-refund.md`](../../docs/evidence/T6.5-cardano-refund.md).
+
