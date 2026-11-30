@@ -47,6 +47,12 @@ import {
   verifyStoredReceipt,
   type ReceiptVerifyRouteDeps,
 } from "./receipts.ts";
+import {
+  issueChallenge,
+  issueChallengeRequestSchema,
+  verifyProof,
+  verifyProofRequestSchema,
+} from "./supplier-verify.ts";
 import { DEFAULT_EXECUTORS, executeAction, type ExecuteTransaction, type Executors } from "./execute.ts";
 import { createTicket } from "./tickets.ts";
 import { API_GRANT_ISSUER, checkScopesForNewGrant, createGrant } from "./grants.ts";
@@ -716,6 +722,54 @@ export function buildApp(options: AppOptions): FastifyInstance {
       checks: result.report.checks,
       independent_verifier_note: "Server convenience check only; run tools/verifier CLI with your out-of-band fingerprint for independent verification.",
     });
+  });
+
+  // T5.5, Blueprint 6.6, 7 and 13: Midnight supplier eligibility verification.
+  // Two modes:
+  //  1. Without proof: issue a single-use challenge bound to (procurement_id, supplier_id).
+  //  2. With proof: verify zero-knowledge proof against challenge, subject binding, and expiry.
+  app.post("/api/suppliers/:id/verify", async (request, reply) => {
+    const ownerId = await sessionOwner(request);
+    if (ownerId === null) return reply.code(401).send({ error: "UNAUTHENTICATED" });
+
+    const params = paramsSchema.safeParse(request.params);
+    if (!params.success) return reply.code(400).send({ error: "INVALID_REQUEST" });
+    const supplierId = params.data.id.toLowerCase();
+
+    // Check if verify proof mode or issue challenge mode
+    const rawBody = (request.body as Record<string, unknown>) ?? {};
+    if (rawBody.proof !== undefined || rawBody.challenge_id !== undefined) {
+      // Verify proof mode
+      const parse = verifyProofRequestSchema.safeParse(request.body);
+      if (!parse.success) return reply.code(400).send({ error: "INVALID_REQUEST" });
+      const result = await verifyProof(db, {
+        ownerId,
+        supplierId,
+        procurementId: parse.data.procurement_id.toLowerCase(),
+        challengeId: parse.data.challenge_id.toLowerCase(),
+        proof: parse.data.proof,
+        verificationDate: parse.data.verification_date,
+        now: options.now?.(),
+      });
+      if (result.kind === "BAD_REQUEST") {
+        return reply.code(result.status).send({ error: result.reason });
+      }
+      return reply.code(200).send(result.data);
+    } else {
+      // Issue challenge mode
+      const parse = issueChallengeRequestSchema.safeParse(request.body);
+      if (!parse.success) return reply.code(400).send({ error: "INVALID_REQUEST" });
+      const result = await issueChallenge(db, {
+        ownerId,
+        procurementId: parse.data.procurement_id.toLowerCase(),
+        supplierId,
+        now: options.now?.(),
+      });
+      if (result.kind === "BAD_REQUEST") {
+        return reply.code(result.status).send({ error: result.reason });
+      }
+      return reply.code(200).send(result.data);
+    }
   });
 
   return app;
