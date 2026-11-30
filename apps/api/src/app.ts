@@ -57,7 +57,7 @@ import {
 } from "./supplier-verify.ts";
 import { DEFAULT_EXECUTORS, executeAction, type ExecuteTransaction, type Executors } from "./execute.ts";
 import { createTicket } from "./tickets.ts";
-import { API_GRANT_ISSUER, checkScopesForNewGrant, createGrant } from "./grants.ts";
+import { API_GRANT_ISSUER, checkScopesForNewGrant, createGrant, loadValidGrant } from "./grants.ts";
 import {
   BUDGET_RESERVE_TOOL,
   DENY_MESSAGES,
@@ -412,8 +412,10 @@ export function buildApp(options: AppOptions): FastifyInstance {
     // owner who granted this agent. Anything else is a plain 400 and writes nothing.
     if (options.budget === undefined) return reply.code(500).send({ error: "INTERNAL_ERROR" });
     if (procurementOwner === undefined) return reply.code(400).send({ error: "INVALID_REQUEST" });
-    const grant = await db.query("SELECT 1 FROM agent_grants WHERE agent_id = $1 AND owner_id = $2", [agentId, procurementOwner]);
-    if (grant.rows.length === 0) return reply.code(400).send({ error: "INVALID_REQUEST" });
+    // The grant that the policy check enforced (the live one with the latest expiry) must be this owner's. A revoked
+    // or expired grant of the owner next to a live grant of someone else is not a grant from this owner.
+    const grant = await loadValidGrant(db, agentId, integrityKey, now());
+    if (!grant.ok || grant.grant.owner_id !== procurementOwner) return reply.code(400).send({ error: "INVALID_REQUEST" });
 
     // Audit first (the policy decision), then the state change. If the budget then refuses, a second row says so.
     await recordPolicyEvent(db, { agentId, tool: BUDGET_RESERVE_TOOL, resource, result, procurementId: procurementId });
