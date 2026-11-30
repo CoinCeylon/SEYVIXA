@@ -288,6 +288,9 @@ docker compose up -d db
 
 # 4. Apply the database migrations
 pnpm migrate
+
+# 5. Seed the demo data (decision D20)
+pnpm seed
 ```
 
 `pnpm migrate` applies the SQL files in `apps/api/migrations/` in filename order, each in its own transaction, and records them in `schema_migrations`. A second run applies nothing. It reads `DATABASE_URL` from `.env` and needs PostgreSQL 13 or newer. Migration files must not contain their own `COMMIT` or statements that cannot run inside a transaction (such as `CREATE INDEX CONCURRENTLY`).
