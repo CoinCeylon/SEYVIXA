@@ -1,9 +1,15 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import defaultSettlement from '../../mocks/settlement.json';
 import defaultAction from '../../mocks/action.json';
 import { formatLkr } from '../../lib/format';
+import {
+  PUBLISHED_RECEIPT_KEY_FINGERPRINT,
+  computeBrowserActionHashHex,
+  getReceiptVerification,
+  type VerifyReceiptApiResponse,
+} from '../../lib/dv3-flows';
 
 export interface ReceiptItem {
   receipt_id: string;
@@ -12,56 +18,107 @@ export interface ReceiptItem {
   key_fingerprint: string;
 }
 
-interface ReceiptCardProps {
+export interface ReceiptCardProps {
   receipt?: ReceiptItem;
+  isMockData?: boolean;
 }
 
 export default function ReceiptCard({
   receipt = defaultSettlement.receipt as ReceiptItem,
+  isMockData = true,
 }: ReceiptCardProps) {
-  const [viewMode, setViewMode] = React.useState<'full' | 'verification'>('full');
-  const [isTampered, setIsTampered] = React.useState(false);
-  const [copiedFingerprint, setCopiedFingerprint] = React.useState(false);
+  const receiptIdInputId = useId();
+
+  const [viewMode, setViewMode] = useState<'full' | 'verification'>('full');
+  const [receiptIdInput, setReceiptIdInput] = useState<string>(receipt.receipt_id);
+  const [isVerifyingApi, setIsVerifyingApi] = useState<boolean>(false);
+  const [apiVerifyReport, setApiVerifyReport] = useState<VerifyReceiptApiResponse | null>(null);
+  const [apiVerifyError, setApiVerifyError] = useState<{ code: string; message: string } | null>(null);
+  const [isTamperedDemo, setIsTamperedDemo] = useState<boolean>(false);
+  const [copiedFingerprint, setCopiedFingerprint] = useState<boolean>(false);
+  const [mockActionSha256, setMockActionSha256] = useState<string>('');
+
+  useEffect(() => {
+    let cancelled = false;
+    void computeBrowserActionHashHex(defaultAction as unknown as Record<string, unknown>).then((hex) => {
+      if (!cancelled) setMockActionSha256(hex);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const activeFingerprint = isMockData ? PUBLISHED_RECEIPT_KEY_FINGERPRINT : receipt.key_fingerprint;
 
   const handleCopyFingerprint = () => {
-    if (navigator.clipboard) {
-      navigator.clipboard.writeText(receipt.key_fingerprint);
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      void navigator.clipboard.writeText(activeFingerprint);
       setCopiedFingerprint(true);
       setTimeout(() => setCopiedFingerprint(false), 2000);
     }
   };
 
-  const handleToggleTamper = () => {
-    setIsTampered((prev) => !prev);
+  const handleVerifyViaGateway = async () => {
+    setIsVerifyingApi(true);
+    setApiVerifyError(null);
+    setIsTamperedDemo(false);
+    try {
+      const report = await getReceiptVerification(receiptIdInput.trim());
+      setApiVerifyReport(report);
+    } catch (err: unknown) {
+      const code =
+        err !== null && typeof err === 'object' && 'code' in err
+          ? String((err as { code: unknown }).code)
+          : 'VERIFY_FAILED';
+      const msg = err instanceof Error ? err.message : String(err);
+      setApiVerifyError({ code, message: msg });
+    } finally {
+      setIsVerifyingApi(false);
+    }
   };
+
+  const handleToggleTamper = () => {
+    setIsTamperedDemo((prev) => !prev);
+  };
+
+  const displayedVerdict = isTamperedDemo
+    ? 'REJECTED'
+    : apiVerifyReport
+    ? apiVerifyReport.verdict
+    : receipt.verified
+    ? 'VERIFIED'
+    : 'REJECTED';
 
   return (
     <div className="rounded-xl border border-border bg-card p-6 shadow-sm space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-4">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="flex h-3 w-3 rounded-full bg-emerald-500" />
             <h2 className="text-xl font-bold text-foreground">Cryptographic Verifiable Receipt</h2>
+            {!apiVerifyReport && isMockData && (
+              <span className="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-amber-100 text-amber-900 border border-amber-300">
+                MOCK RECEIPT PREVIEW
+              </span>
+            )}
           </div>
           <p className="text-sm text-muted-foreground mt-1">
-            Independent, tamper-evident proof bundle signed by SEYVIXA TrustOS root key.
+            Signed receipt (v0 prototype format) verified against the pinned Ed25519 key and Cardano Preprod state.
           </p>
         </div>
         <div>
-          {isTampered ? (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-red-500/10 text-red-500 border border-red-500/30 animate-pulse">
-              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-              </svg>
-              TAMPER DETECTED / INVALID
+          {displayedVerdict === 'REJECTED' ? (
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-red-500/10 text-red-600 border border-red-500/30">
+              VERDICT: REJECTED {isTamperedDemo ? '(TAMPER SIMULATION)' : ''}
+            </span>
+          ) : displayedVerdict === 'UNVERIFIABLE' ? (
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-700 border border-amber-500/30">
+              VERDICT: UNVERIFIABLE
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
-              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-              </svg>
-              RECEIPT VERIFIED
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-600 border border-emerald-500/30">
+              VERDICT: VERIFIED {apiVerifyReport ? '(LIVE API)' : '(MOCK PREVIEW)'}
             </span>
           )}
         </div>
@@ -71,9 +128,10 @@ export default function ReceiptCard({
       <div className="bg-muted/30 p-3.5 rounded-lg border border-border space-y-1.5 text-xs">
         <div className="flex items-center justify-between">
           <span className="text-muted-foreground font-semibold text-[11px] uppercase tracking-wider">
-            Public Key Fingerprint (Root of Trust)
+            Published SEYVIXA Receipt Key Fingerprint (SHA-256)
           </span>
           <button
+            type="button"
             onClick={handleCopyFingerprint}
             className="text-[10px] text-muted-foreground hover:text-foreground font-mono"
           >
@@ -81,11 +139,72 @@ export default function ReceiptCard({
           </button>
         </div>
         <div className="font-mono text-[11px] text-foreground break-all select-all">
-          {receipt.key_fingerprint}
+          {activeFingerprint}
         </div>
         <p className="text-[10px] text-muted-foreground">
-          Matches published public key in repository <code className="text-foreground">keys/receipt-signer.pub.pem</code>.
+          Pinned in <code className="text-foreground">keys/receipt-signing-public.json</code> (kid{' '}
+          <code className="text-foreground">{activeFingerprint.slice(0, 16)}</code>). Receipts carry{' '}
+          <code className="text-foreground">kid</code> only and never embed a public key.
         </p>
+      </div>
+
+      {/* Live Gateway Convenience Verify Control (`GET /api/receipts/:id/verify`, T8.6 / T9.3) */}
+      <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3 text-xs">
+        <div className="flex flex-col sm:flex-row sm:items-end gap-3">
+          <div className="flex-1">
+            <label htmlFor={receiptIdInputId} className="block font-semibold text-slate-800 mb-1">
+              Verify Stored Receipt via Gateway (<code className="font-mono">GET /api/receipts/:id/verify</code>)
+            </label>
+            <input
+              id={receiptIdInputId}
+              name="receipt_id"
+              type="text"
+              value={receiptIdInput}
+              onChange={(e) => setReceiptIdInput(e.target.value)}
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              className="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={handleVerifyViaGateway}
+            disabled={isVerifyingApi || !receiptIdInput.trim()}
+            className="px-4 py-2 rounded-lg bg-slate-900 text-white font-semibold hover:bg-slate-800 disabled:opacity-50 shrink-0"
+          >
+            {isVerifyingApi ? 'Verifying Receipt...' : 'Verify Receipt via API'}
+          </button>
+        </div>
+        <p className="text-[11px] text-slate-600">
+          Convenience check using the server&apos;s configured fingerprint. Independent verification remains the standalone CLI:{' '}
+          <code className="font-mono">pnpm --filter @seyvixa/verifier verify -- &lt;receipt.json&gt; --trusted-fingerprint {PUBLISHED_RECEIPT_KEY_FINGERPRINT}</code>
+        </p>
+
+        {apiVerifyError && (
+          <div role="alert" className="p-3 rounded-lg border border-red-300 bg-red-50 text-red-900 space-y-0.5">
+            <div className="font-bold">
+              Verify Route Error — Code: <code className="font-mono">{apiVerifyError.code}</code>
+            </div>
+            <p className="text-red-800">{apiVerifyError.message}</p>
+          </div>
+        )}
+
+        {apiVerifyReport && (
+          <div role="status" className="p-3 rounded-lg border border-slate-300 bg-white space-y-2">
+            <div className="font-bold text-slate-900">
+              Live API Verdict: <code className="font-mono">{apiVerifyReport.verdict}</code> (view: {apiVerifyReport.view})
+            </div>
+            <p className="text-[11px] text-slate-600">{apiVerifyReport.midnight_note}</p>
+            <ul className="space-y-1 text-[11px]">
+              {apiVerifyReport.checks.map((c) => (
+                <li key={c.check} className="font-mono text-slate-800">
+                  [{c.status}] Check {c.check} ({c.name}): {c.message}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </div>
 
       {/* Receipt View Toggle & Metadata */}
@@ -93,10 +212,11 @@ export default function ReceiptCard({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border pb-3">
           <div className="flex items-center gap-2">
             <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-              Receipt View:
+              Receipt View Preview:
             </span>
             <div className="inline-flex p-0.5 rounded-lg bg-muted border border-border text-xs">
               <button
+                type="button"
                 onClick={() => setViewMode('full')}
                 className={`px-3 py-1 rounded-md font-medium transition-colors ${
                   viewMode === 'full'
@@ -107,6 +227,7 @@ export default function ReceiptCard({
                 Full View (Owner)
               </button>
               <button
+                type="button"
                 onClick={() => setViewMode('verification')}
                 className={`px-3 py-1 rounded-md font-medium transition-colors ${
                   viewMode === 'verification'
@@ -118,9 +239,7 @@ export default function ReceiptCard({
               </button>
             </div>
           </div>
-          <span className="text-xs font-mono text-muted-foreground">
-            Receipt ID: {receipt.receipt_id}
-          </span>
+          <span className="text-xs font-mono text-muted-foreground">Receipt ID: {receiptIdInput}</span>
         </div>
 
         {/* View Details Box */}
@@ -128,8 +247,10 @@ export default function ReceiptCard({
           {viewMode === 'full' ? (
             <div className="space-y-3">
               <div className="flex items-center justify-between border-b border-border pb-2">
-                <span className="font-semibold text-foreground">Confidential Commercial Data Included:</span>
-                <span className="px-2 py-0.5 rounded bg-blue-500/10 text-blue-500 font-mono text-[10px]">
+                <span className="font-semibold text-foreground">
+                  Full View Preview {isMockData ? '(Mock Fixture)' : ''}:
+                </span>
+                <span className="px-2 py-0.5 rounded bg-blue-500/10 text-blue-600 font-mono text-[10px]">
                   view: full
                 </span>
               </div>
@@ -139,7 +260,7 @@ export default function ReceiptCard({
                   <span className="font-mono text-foreground">{defaultAction.supplier_id}</span>
                 </div>
                 <div>
-                  <span className="text-muted-foreground block text-[11px]">Simulated LKR Total:</span>
+                  <span className="text-muted-foreground block text-[11px]">Simulated LKR Total (Not Real Money):</span>
                   <span className="font-mono font-semibold text-foreground">
                     {formatLkr(defaultAction.total_lkr)}
                   </span>
@@ -159,60 +280,66 @@ export default function ReceiptCard({
           ) : (
             <div className="space-y-3">
               <div className="flex items-center justify-between border-b border-border pb-2">
-                <span className="font-semibold text-foreground">Privacy-Preserving Auditor View:</span>
-                <span className="px-2 py-0.5 rounded bg-purple-500/10 text-purple-500 font-mono text-[10px]">
+                <span className="font-semibold text-foreground">Privacy-Minimised Verification View:</span>
+                <span className="px-2 py-0.5 rounded bg-purple-500/10 text-purple-600 font-mono text-[10px]">
                   view: verification
                 </span>
               </div>
-              <div className="p-2.5 rounded bg-amber-500/10 text-amber-500 border border-amber-500/20 text-[11px]">
-                Business confidentiality preserved: line items, pricing, and resource names are stripped.
+              <div className="p-2.5 rounded bg-amber-500/10 text-amber-800 border border-amber-500/20 text-[11px]">
+                Business confidentiality preserved: <code className="font-mono">approved_action</code>, line items, simulated LKR totals, and resource names are omitted.
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <span className="text-muted-foreground block text-[11px]">Action Hash (Blake2b):</span>
-                  <span className="font-mono text-[11px] text-foreground truncate block">
-                    33382b6ae8d7eb428824186e1e27d2aafb4a3c3329c93609cc3cd2865b58ecef
+                  <span className="text-muted-foreground block text-[11px]">
+                    Action Hash (SHA-256{isMockData ? ', Mock Fixture' : ''}):
+                  </span>
+                  <span className="font-mono text-[11px] text-foreground break-all block">
+                    {mockActionSha256 || 'Computing SHA-256...'}
                   </span>
                 </div>
                 <div>
-                  <span className="text-muted-foreground block text-[11px]">Policy Decision Summary:</span>
-                  <span className="font-mono text-foreground">3 ALLOW, 1 DENY, 1 APPROVAL_REQ</span>
+                  <span className="text-muted-foreground block text-[11px]">Policy Summary (Counts Only):</span>
+                  <span className="font-mono text-foreground">2 ALLOW, 1 DENY, 1 APPROVAL_REQUIRED</span>
                 </div>
               </div>
             </div>
           )}
 
-          {/* Cryptographic Verification Checklist */}
+          {/* Honest 6-Check Summary (Blueprint §6.8) */}
           <div className="pt-2 border-t border-border space-y-2">
             <span className="font-semibold text-foreground block text-xs">
-              Automated Cryptographic Verification Checks:
+              Blueprint §6.8 Six-Check Structure:
             </span>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
               <div className="flex items-center gap-2 p-2 rounded bg-muted/40 border border-border">
-                <span className={`h-2 w-2 rounded-full ${isTampered ? 'bg-red-500' : 'bg-emerald-500'}`} />
-                <span className="text-muted-foreground">Check 1: Fingerprint matches root of trust</span>
-              </div>
-              <div className="flex items-center gap-2 p-2 rounded bg-muted/40 border border-border">
-                <span className={`h-2 w-2 rounded-full ${isTampered ? 'bg-red-500' : 'bg-emerald-500'}`} />
+                <span className={`h-2 w-2 rounded-full ${isTamperedDemo ? 'bg-red-500' : 'bg-emerald-500'}`} />
                 <span className="text-muted-foreground">
-                  {isTampered ? 'Check 2: Invalid Ed25519 signature' : 'Check 2: Valid Ed25519 receipt signature'}
+                  {isTamperedDemo
+                    ? 'Check 1: Ed25519 signature mismatch (REJECTED)'
+                    : 'Check 1: Pinned key fingerprint, schema & signature'}
                 </span>
               </div>
               <div className="flex items-center gap-2 p-2 rounded bg-muted/40 border border-border">
-                <span className={`h-2 w-2 rounded-full ${isTampered ? 'bg-red-500' : 'bg-emerald-500'}`} />
-                <span className="text-muted-foreground">Check 3: Owner CIP-30 approval binding</span>
+                <span className={`h-2 w-2 rounded-full ${isTamperedDemo ? 'bg-slate-400' : 'bg-emerald-500'}`} />
+                <span className="text-muted-foreground">Check 2: CIP-30 COSE_Sign1 owner approval &amp; buyer binding</span>
               </div>
               <div className="flex items-center gap-2 p-2 rounded bg-muted/40 border border-border">
-                <span className={`h-2 w-2 rounded-full ${isTampered ? 'bg-red-500' : 'bg-emerald-500'}`} />
-                <span className="text-muted-foreground">Check 4: On-chain salted datum commitment</span>
+                <span className={`h-2 w-2 rounded-full ${isTamperedDemo ? 'bg-slate-400' : 'bg-emerald-500'}`} />
+                <span className="text-muted-foreground">Check 3: Confirmed Preprod lock UTxO &amp; inline datum</span>
               </div>
               <div className="flex items-center gap-2 p-2 rounded bg-muted/40 border border-border">
-                <span className={`h-2 w-2 rounded-full ${isTampered ? 'bg-red-500' : 'bg-emerald-500'}`} />
-                <span className="text-muted-foreground">Check 5: Cardano Preprod settlement verified</span>
+                <span className={`h-2 w-2 rounded-full ${isTamperedDemo ? 'bg-slate-400' : 'bg-emerald-500'}`} />
+                <span className="text-muted-foreground">Check 4: Salted SHA-256 action commitment match</span>
               </div>
               <div className="flex items-center gap-2 p-2 rounded bg-muted/40 border border-border">
-                <span className={`h-2 w-2 rounded-full ${isTampered ? 'bg-red-500' : 'bg-emerald-500'}`} />
-                <span className="text-muted-foreground">Check 6: Midnight eligibility proof verified</span>
+                <span className={`h-2 w-2 rounded-full ${isTamperedDemo ? 'bg-slate-400' : 'bg-emerald-500'}`} />
+                <span className="text-muted-foreground">Check 5: Confirmed release/refund spend &amp; signer</span>
+              </div>
+              <div className="flex items-center gap-2 p-2 rounded bg-muted/40 border border-border">
+                <span className={`h-2 w-2 rounded-full ${isTamperedDemo ? 'bg-slate-400' : 'bg-amber-500'}`} />
+                <span className="text-muted-foreground">
+                  Check 6: Midnight reference (attested by SEYVIXA signature; simulated issuer)
+                </span>
               </div>
             </div>
           </div>
@@ -227,26 +354,27 @@ export default function ReceiptCard({
               Interactive Tamper Demonstration (P0-7)
             </h4>
             <p className="text-[11px] text-muted-foreground mt-0.5">
-              Simulate modifying one byte in the receipt payload to test cryptographic tamper rejection.
+              Demonstrates altering one receipt field without the server private key — Check 1 rejects immediately with <code className="font-mono">REJECTED</code>.
             </p>
           </div>
           <button
+            type="button"
             onClick={handleToggleTamper}
             className={`px-4 py-2 rounded-lg text-xs font-semibold cursor-pointer transition-colors shadow-sm shrink-0 ${
-              isTampered
-                ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                : 'bg-red-600 hover:bg-red-700 text-white'
+              isTamperedDemo
+                ? 'bg-emerald-700 hover:bg-emerald-800 text-white'
+                : 'bg-red-700 hover:bg-red-800 text-white'
             }`}
           >
-            {isTampered ? 'Reset to Authentic Receipt' : 'Simulate Receipt Tampering'}
+            {isTamperedDemo ? 'Reset to Untampered Preview' : 'Simulate Receipt Tampering (P0-7)'}
           </button>
         </div>
 
-        {isTampered && (
-          <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-xs text-red-600 dark:text-red-400 space-y-1">
-            <span className="font-bold block">Tamper Simulation Active:</span>
+        {isTamperedDemo && (
+          <div role="alert" className="p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-xs text-red-700 space-y-1">
+            <span className="font-bold block">Client Tamper Simulation Active — Verdict: REJECTED</span>
             <p className="text-[11px]">
-              Payload modified from original action hash. The standalone verifier (<code className="font-mono text-foreground">tools/verifier</code>) detects signature mismatch and immediately aborts with status <span className="font-mono font-bold">TAMPERED_RECEIPT_REJECTED</span>.
+              Modifying <code className="font-mono">locked_lovelace</code> or <code className="font-mono">total_lkr</code> invalidates the Ed25519 signature over canonical JSON. Run <code className="font-mono">node tools/verifier/tamper/tamper-receipt.ts</code> to execute the real CLI tamper check.
             </p>
           </div>
         )}
