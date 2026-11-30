@@ -19,7 +19,14 @@ const pool = new pg.Pool({ connectionString: config.databaseUrl });
 // Every migration file must be recorded in schema_migrations (scripts/migrate.mjs). Applying them is a separate step.
 const migrationsDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "migrations");
 const files = (await readdir(migrationsDir)).filter((name) => name.endsWith(".sql")).sort();
-const applied = await pool.query("SELECT filename FROM schema_migrations").catch(() => ({ rows: [] }));
+let applied: { rows: Record<string, unknown>[] };
+try {
+  applied = await pool.query("SELECT filename FROM schema_migrations");
+} catch (error) {
+  // Either the database is unreachable or schema_migrations does not exist yet. Say which, without the connection string.
+  const code = (error as { code?: string }).code;
+  throw new Error(code === "42P01" ? "database migrations are not applied (no schema_migrations table); run: pnpm migrate" : `cannot reach the database (${code ?? "no error code"})`);
+}
 const appliedNames = new Set(applied.rows.map((row) => String(row.filename)));
 const missing = files.filter((name) => !appliedNames.has(name));
 if (missing.length > 0) {
@@ -49,7 +56,13 @@ const app = buildApp({
   logger: { level: process.env.LOG_LEVEL ?? "info" },
 });
 
-const swept = await reconcileOpenActions({ transaction, chain }, new Date());
-app.log.info({ event: "startup_reconcile", checked: swept.checked, decided: swept.decided }, "start-up reconciliation done");
+// If the chain provider is down at start-up the sweep is skipped, not fatal: the API still refuses to execute anything
+// it cannot inspect, and an owner's retry reconciles the same actions. A crash loop would only hide that.
+try {
+  const swept = await reconcileOpenActions({ transaction, chain }, new Date());
+  app.log.info({ event: "startup_reconcile", checked: swept.checked, decided: swept.decided }, "start-up reconciliation done");
+} catch {
+  app.log.error({ event: "startup_reconcile_failed" }, "start-up reconciliation failed; open escrow actions are reconciled on retry");
+}
 
 await app.listen({ host: config.host, port: config.port });

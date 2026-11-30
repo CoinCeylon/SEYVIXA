@@ -267,7 +267,7 @@ pnpm migrate                      # the API checks that every migration is appli
 docker compose up -d --build      # db, connectors (internal only) and the API on http://127.0.0.1:4000
 ```
 
-The connectors have no published port and sit on `internal_net` only. The API joins `agent_net` and `internal_net` and is the only holder of the connector credential. To run the API outside Docker (needs the db and, for the connectors, `CONNECTOR_URL`): `pnpm --filter @seyvixa/api start`.
+The connectors have no published port and sit on `internal_net` only. The API joins `agent_net` and `internal_net` and is the only process (with the connectors) that holds the connector credential. The API loads that credential and the connectors address but does not call the connectors yet: read tools still answer 501 until bundle BC adds the connector client to execute, so the boundary check below is done by hand. To run the API outside Docker (needs the db and, for the connectors, `CONNECTOR_URL`): `pnpm --filter @seyvixa/api start`.
 
 Check the connector boundary (replace the credential with yours):
 

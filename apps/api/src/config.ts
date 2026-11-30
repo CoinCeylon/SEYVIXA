@@ -23,7 +23,7 @@ export type ApiConfig = {
 };
 
 const MIN_SECRET_LENGTH = 32;
-const isPlaceholder = (value: string): boolean => value.startsWith("REPLACE_ME") || value.startsWith("fake-");
+const isPlaceholder = (value: string): boolean => /^(replace_me|fake-)/i.test(value);
 
 function required(env: Env, name: string): string {
   const value = env[name];

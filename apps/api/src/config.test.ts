@@ -33,7 +33,7 @@ describe("loadApiConfig", () => {
       }
     }
     for (const name of secrets) {
-      for (const bad of ["REPLACE_ME_with_a_generated_token", "fake-" + "x".repeat(40), "short"]) {
+      for (const bad of ["REPLACE_ME_with_a_generated_token", "replace_me_" + "x".repeat(40), "fake-" + "x".repeat(40), "short"]) {
         assert.throws(() => loadApiConfig({ ...good, [name]: bad }), (error: Error) => error.message.includes(name) && !error.message.includes(bad), `${name} ${bad}`);
       }
     }
@@ -42,8 +42,7 @@ describe("loadApiConfig", () => {
   });
 
   test("the escrow amount must be a 6-decimal test-ADA amount, the network must be preprod, the port must be valid", () => {
-    for (const bad of ["5", "5.00", "0.000000", "-1.000000", "5.000000 "]) {
-      if (bad === "5.000000 ") continue; // surrounding spaces are trimmed
+    for (const bad of ["5", "5.00", "0.000000", "-1.000000"]) {
       assert.throws(() => loadApiConfig({ ...good, ESCROW_AMOUNT_TADA: bad }), /ESCROW_AMOUNT_TADA/, bad);
     }
     assert.throws(() => loadApiConfig({ ...good, CARDANO_NETWORK: "mainnet" }), /preprod/);
