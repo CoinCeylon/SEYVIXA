@@ -234,8 +234,8 @@ export function buildApp(options: AppOptions): FastifyInstance {
   // never from the body. An Authorization header means an agent; without one the owner session is used, and
   // the owner may only ask for escrow actions. Every decision writes a policy_events row before the response.
   // A decision is data, not an HTTP status: DENY and the others answer 200, and a client must treat anything
-  // but ALLOW as "not allowed". ALLOW and APPROVAL_REQUIRED answer 501 until the action record and ticket exist
-  // (T1.2b, T1.2c): nothing is allowed yet. Nothing from the request body is logged.
+  // but ALLOW as "not allowed". An ALLOW stores the action record and returns the ticket (T1.2b, T1.2c; read tools
+  // since BC). Nothing from the request body is logged.
   app.post("/api/actions/evaluate", async (request, reply) => {
     let caller: { kind: "agent"; agentId: string } | { kind: "owner"; ownerId: string };
     let inactiveAgentId: string | null = null;
@@ -309,7 +309,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
     // action is a 400 and writes no event and no action, like the other 400s; it never says why.
     let prepared: PreparedAction;
     try {
-      prepared = await prepareAction(db, { caller, tool, resource, decision: result.decision, parameters }, options.escrow, now());
+      prepared = await prepareAction(db, { caller, tool, resource, integrityKey, decision: result.decision, parameters }, options.escrow, now());
     } catch (error) {
       if (error instanceof InvalidActionRequest) return reply.code(400).send({ error: "INVALID_REQUEST" });
       request.log.error({ event: "action_prepare_failed" }, "could not prepare the action");

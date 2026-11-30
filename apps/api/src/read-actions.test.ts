@@ -192,6 +192,23 @@ describe("evaluate a read action (C1)", () => {
     assert.equal(await actionCount(), 0);
   });
 
+  test("a revoked grant of the procurement's owner next to a live grant of another owner is not a grant from that owner", async () => {
+    const otherOwner = await insertId("INSERT INTO users (name, role) VALUES ('Other', 'owner') RETURNING id", []);
+    const otherProcurement = await insertId("INSERT INTO procurements (owner_id, description, budget, status) VALUES ($1, 'x', 1000.00, 'OPEN') RETURNING id", [otherOwner]);
+    const dead = await createGrant(
+      db,
+      { ownerId: otherOwner, agentId, scopes: SCOPES, spendLimit: "1000.00", expiresAt: new Date("2026-12-31T23:59:59.000Z"), issuer: "seyvixa-seed" },
+      KEY,
+    );
+    await revokeGrant(db, { grantId: dead.id, ownerId: otherOwner }, KEY, T0);
+    // The live grant is the first owner's, so the policy check passes, but the procurement belongs to the other owner.
+    const response = await evaluate(app(), "QUOTE_READ", `quotes/${SUPPLIER_A}`, { procurement_id: otherProcurement });
+    assert.equal(response.statusCode, 400);
+    assert.equal(await actionCount(), 0);
+    // Its own procurement still works.
+    assert.equal((await evaluate(app(), "QUOTE_READ", `quotes/${SUPPLIER_A}`)).statusCode, 200);
+  });
+
   test("an owner session cannot ask for a read", async () => {
     const server = app();
     const login = await server.inject({ method: "POST", url: "/api/auth/login", payload: OWNER_LOGIN });
@@ -313,6 +330,26 @@ describe("execute a read action (C2)", () => {
     const { actionId, ticket } = await allowed(server, "QUOTE_READ", `quotes/${SUPPLIER_A}`);
     assert.equal((await execute(server, { action_id: actionId, ticket })).json().status, "FAILED");
     assert.equal((await actionRow(actionId)).last_error, "CONNECTOR_ERROR");
+  });
+
+  test("a quote that does not exist ends FAILED with the fixed code and no data", async () => {
+    const server = app();
+    const { actionId, ticket } = await allowed(server, "QUOTE_READ", "quotes/50000000-0000-4000-8000-0000000000ff");
+    const response = await execute(server, { action_id: actionId, ticket });
+    assert.equal(response.json().status, "FAILED");
+    assert.equal(response.json().data, undefined);
+    assert.equal((await actionRow(actionId)).last_error, "CONNECTOR_ERROR");
+  });
+
+  test("the owner session cannot use an agent's read ticket, even for its own procurement", async () => {
+    const server = app();
+    const { actionId, ticket } = await allowed(server, "SUPPLIER_SEARCH", "suppliers/search");
+    const login = await server.inject({ method: "POST", url: "/api/auth/login", payload: OWNER_LOGIN });
+    const cookie = (login.headers["set-cookie"] as string).split(";")[0]!;
+    const response = await execute(server, { action_id: actionId, ticket }, { cookie });
+    assert.equal(response.statusCode, 403);
+    assert.equal(connectorCalls, 0);
+    assert.equal((await actionRow(actionId)).status, "APPROVED");
   });
 
   test("without a connector client a read is not executable and nothing changes", async () => {

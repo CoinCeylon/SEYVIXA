@@ -15,6 +15,8 @@ import { createBudgetGuard } from "@seyvixa/budget";
 import { sha256Hex, type ActionType, type ReasonCode } from "@seyvixa/shared";
 import type { Queryable } from "./agent-auth.ts";
 import { isChainAction, inspectForTransition, reconcileAction, type ChainPort, type PreparedChainTx } from "./chain-actions.ts";
+import { READ_ACTION_TYPES } from "./actions.ts";
+import { loadValidGrant } from "./grants.ts";
 import { POLICY_VERSION, checkPolicy, toCents, type PolicyCaller } from "./policy.ts";
 import { validateTicket } from "./tickets.ts";
 
@@ -162,7 +164,9 @@ export async function executeAction(
         );
         const resource = evaluated.rows[0]?.resource;
         if (typeof resource !== "string") return { denied: "OWNER_MISMATCH" };
-        // A read action stores its resource. It must still be the one that was evaluated.
+        // A read action stores its resource. It must have one, and it must still be the one that was evaluated.
+        const isRead = (READ_ACTION_TYPES as readonly string[]).includes(action.action_type);
+        if (isRead && typeof payload.resource !== "string") return { denied: "PAYLOAD_HASH_MISMATCH" };
         if (payload.resource !== undefined && payload.resource !== resource) return { denied: "PAYLOAD_HASH_MISMATCH" };
         const grant = await tx.query("SELECT 1 FROM agent_grants WHERE agent_id = $1 AND owner_id = $2 FOR UPDATE", [
           caller.agentId,
@@ -181,6 +185,10 @@ export async function executeAction(
           now,
         );
         if (policy.decision !== "ALLOW") return { denied: policy.decision === "DENY" ? policy.reasonCode : "INTERNAL_ERROR" };
+        // The grant the policy check enforced (the live one with the latest expiry) must belong to the action's owner.
+        // The query above only proves that some grant of this owner exists, even a revoked one.
+        const enforced = await loadValidGrant(tx, caller.agentId, integrityKey, now);
+        if (!enforced.ok || enforced.grant.owner_id !== action.owner_id) return { denied: "OWNER_MISMATCH" };
       }
 
       // Item 5: where the purchase needs approval (ESCROW_LOCK), the approval must exist for this exact action,

@@ -13,6 +13,7 @@ import {
   type ActionType,
 } from "@seyvixa/shared";
 import type { Queryable } from "./agent-auth.ts";
+import { loadValidGrant } from "./grants.ts";
 import { POLICY_VERSION, toCents, type PolicyCaller } from "./policy.ts";
 
 // How long an approval request stays valid (the payload field `expiry`) and how far ahead the refund
@@ -60,6 +61,8 @@ type PrepareInput = {
   tool: ActionType;
   // The evaluated resource name. Only read actions store it (BC).
   resource: string;
+  // The grant key. A read action checks the owner's grant with it (BC).
+  integrityKey: string;
   decision: "ALLOW" | "APPROVAL_REQUIRED";
   parameters: Record<string, unknown>;
 };
@@ -83,7 +86,7 @@ export async function prepareAction(
   if (input.tool === "ESCROW_RELEASE" || input.tool === "ESCROW_REFUND") {
     return prepareFromLock(db, input);
   }
-  if ((READ_ACTION_TYPES as readonly string[]).includes(input.tool)) return prepareRead(db, input);
+  if ((READ_ACTION_TYPES as readonly string[]).includes(input.tool)) return prepareRead(db, input, now);
   return prepareFromQuote(db, input, escrow, now);
 }
 
@@ -94,17 +97,16 @@ export async function prepareAction(
 const SUPPLIER_SEARCH_RESOURCE = "suppliers/search";
 const QUOTE_RESOURCE_PREFIX = "quotes/";
 
-async function prepareRead(db: Queryable, input: PrepareInput): Promise<PreparedAction> {
+async function prepareRead(db: Queryable, input: PrepareInput, now: Date): Promise<PreparedAction> {
   if (input.caller.kind !== "agent") throw new InvalidActionRequest();
   const procurementId = asId(input.parameters.procurement_id);
   const procurement = await db.query("SELECT owner_id FROM procurements WHERE id = $1", [procurementId]);
   const ownerId = procurement.rows[0]?.owner_id as string | undefined;
   if (ownerId === undefined) throw new InvalidActionRequest();
-  const grant = await db.query("SELECT 1 FROM agent_grants WHERE agent_id = $1 AND owner_id = $2", [
-    input.caller.agentId,
-    ownerId,
-  ]);
-  if (grant.rows.length === 0) throw new InvalidActionRequest();
+  // The grant that the policy check enforced (the live one with the latest expiry) must be this owner's. A revoked or
+  // expired grant of the owner, next to a live grant of someone else, is not a grant from this owner.
+  const grant = await loadValidGrant(db, input.caller.agentId, input.integrityKey, now);
+  if (!grant.ok || grant.grant.owner_id !== ownerId) throw new InvalidActionRequest();
 
   if (input.tool === "SUPPLIER_SEARCH" && input.resource !== SUPPLIER_SEARCH_RESOURCE) throw new InvalidActionRequest();
   if (input.tool === "QUOTE_READ") {
