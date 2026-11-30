@@ -6,7 +6,7 @@ import { readdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import pg from "pg";
-import { createBudgetGuard } from "@seyvixa/budget";
+import { createBudgetGuard, createGetBudget } from "@seyvixa/budget";
 import { BlockfrostProvider, getTxStatus, submitTx } from "@seyvixa/chain";
 import { buildApp } from "./app.ts";
 import { reconcileOpenActions, type ChainPort } from "./chain-actions.ts";
@@ -54,8 +54,8 @@ const app = buildApp({
   chain,
   // BC: the gateway is the only holder of the connector credential. Read actions call the connectors through it.
   connectors: createConnectorClient({ baseUrl: config.connectorUrl, credential: config.connectorCredential }),
-  // getBudget stays unconnected: the budget summary (T4.3) has not merged, so GET /api/procurements/:id returns its
-  // marked stub (never made-up numbers).
+  // T4.3: Real read-only budget summary for GET /api/procurements/:id
+  getBudget: createGetBudget(pool),
   logger: { level: process.env.LOG_LEVEL ?? "info" },
 });
 
