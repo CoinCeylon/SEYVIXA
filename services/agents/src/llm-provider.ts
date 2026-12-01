@@ -2,7 +2,7 @@
 // Zero third-party SDK dependencies: uses Node 26 native fetch + AbortController.
 // API key is sent strictly via the x-goog-api-key header (never in URL query params or logs).
 
-export const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
+export const DEFAULT_GEMINI_MODEL = "gemini-flash-lite-latest";
 export const DEFAULT_GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta";
 export const DEFAULT_LLM_TIMEOUT_MS = 15_000;
 

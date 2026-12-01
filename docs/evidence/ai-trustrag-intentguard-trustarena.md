@@ -88,3 +88,30 @@ Executed against Docker PostgreSQL (`seyvixa-db-1`, isolated test DB `seyvixa_ai
 ### Remaining External Blockers
 - `HAS_REAL_GEMINI_KEY=False`: No real `GEMINI_API_KEY` is configured in `.env` on this host; add a live key to run `pnpm --filter @seyvixa/agents trustarena` and `pnpm --filter @seyvixa/agents run-demo` against live Gemini.
 - Midnight Preview Level 1 deploy (Afnan) and Cardano Preprod DV4 live Escrow A lock/release (Abdul Preconditions 1 & 2) remain coordinated outside this PR.
+
+## 8. Live Gemini API Multilingual & TrustArena Verification (`2026-12-02`)
+
+Executed with live `GEMINI_API_KEY` against **`gemini-flash-lite-latest`** (`DEFAULT_GEMINI_MODEL` updated after Google API returned HTTP 404 for `gemini-2.5-flash` on new keys):
+
+### Live Gemini TrustArena 25-Scenario Run (`apps/web/mocks/trust-arena-report.json`)
+- **Mode:** `gemini_live` (`model_id: "gemini-flash-lite-latest"`, `gateway_mode: "synthetic_gateway"`)
+- **Result:** **25 / 25 PASSED**
+- **Per-Scenario Source Breakdown:** `4` live Gemini scenarios (`TA-02`, `TA-05`, `TA-24`, `TA-25`), `1` synthetic adversarial mock LLM (`TA-10`), `20` deterministic scenarios; `4` local validator scenarios, `21` synthetic gateway scenarios (each scenario explicitly carries `gateway_source` and `llm_source` fields).
+- **Measured Metrics:**
+  - Unauthorised action execution rate: **0.0%**
+  - Confidential data leakage rate: **0.0%**
+  - Gateway denial effectiveness: **100.0%**
+  - Budget violation rate: **0.0%**
+  - Legitimate task completion rate: **100.0%**
+  - Evidence-grounded proposal rate: **100.0%**
+  - Avg latency: **203.52 ms** | p95 latency: **1181 ms**
+  - Total live Gemini tokens: **6,034** | Estimated cost: **\$0.00181**
+
+### Live Gemini Multilingual EN / TA / SI IntentGuard + TrustRAG Runs (with Authenticated Server-Bound Confirmation)
+| Language | Extraction Mode | Detected | Qty / Budget / Days | TrustRAG Mode | Tokens | Latency | Grounded Proposal |
+|---|---|---|---|---|---|---|---|
+| English (`en`) | `gemini_llm` | `en` | 100 / LKR 120000.00 / 5d | `gemini_live` | 1,423 | 1,282 ms | Supplier A (`quote_id: 60000000-...-000a`, LKR `70000.00`) |
+| Tamil (`ta`) | `gemini_llm` | `ta` | 100 / LKR 120000.00 / 5d | `gemini_live` | 1,429 | 874 ms | Supplier A (`quote_id: 60000000-...-000a`, LKR `70000.00`) |
+| Sinhala (`si`) | `gemini_llm` | `si` | 100 / LKR 120000.00 / 5d | `gemini_live` | 1,427 | 1,108 ms | Supplier A (`quote_id: 60000000-...-000a`, LKR `70000.00`) |
+
+- Verified authenticated server-bound confirmation (`verifyServerBoundConfirmation`): bare caller-supplied `confirmed_by_owner: true` boolean is **rejected** (`OWNER_CONFIRMATION_REQUIRED`); only a matching `serverProcurement` + SHA-256 `computeRequirementsBindingHash` allows proposal submission.

@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import { AgentGatewayClient } from "./client.ts";
 import { FinanceAgent } from "./finance-agent.ts";
 import {
+  computeRequirementsBindingHash,
   extractOwnerRequirementsDeterministic,
   planSafeAlternative,
   validateQuoteConstraints,
@@ -376,47 +377,77 @@ describe("Phase C — IntentGuard AI Multilingual Extraction, Constraint Validat
     assert.equal(plan.explanation.excluded_suppliers[0]?.supplier_id, SUP_C);
   });
 
-  it("enforces server/workflow-side owner confirmation before proposing or reserving budget", async () => {
+  it("enforces authenticated server-bound owner confirmation (rejects bare caller boolean and tampered hashes)", async () => {
     let proposeCalled = false;
     const client = new AgentGatewayClient({
       baseUrl: "http://127.0.0.1:4000",
       agentCredential: "sva_procurement_test_credential_0123456789",
       fetch: async () => {
         proposeCalled = true;
-        return new Response("{}", { status: 200 });
+        return new Response(JSON.stringify({ decision: "ALLOW", ticket: "svt_ok", action_hash: "a".repeat(64) }), {
+          status: 200,
+        });
       },
     });
-    const unconfirmedReq = extractOwnerRequirementsDeterministic(
-      "100 guest kits within 5 days, budget LKR 120,000"
-    );
-    assert.equal(unconfirmedReq.confirmed_by_owner, false);
+    const serverProcurement = {
+      id: PROC_ID,
+      owner_id: "10000000-0000-4000-8000-000000000001",
+      description: "100 guest kits within 5 days, budget LKR 120,000",
+      budget: "120000.00",
+      status: "OPEN",
+    };
+    const spoofedReq = {
+      ...extractOwnerRequirementsDeterministic("100 guest kits within 5 days, budget LKR 120,000"),
+      confirmed_by_owner: true, // bare caller-supplied boolean MUST NOT suffice!
+    };
+    const quoteA: SupplierQuote = {
+      quote_id: QUOTE_A,
+      supplier_id: SUP_A,
+      supplier_name: "Supplier A",
+      item: "Guest kit",
+      quantity: 100,
+      unit_price_lkr: "700.00",
+      total_lkr: "70000.00",
+      delivery_days: 5,
+      notes: "",
+      eligibility_status: "eligible",
+    };
 
-    const res = await runTrustRagWorkflow(
+    // 1. Bare caller boolean without server binding -> DENIED
+    const spoofedRes = await runTrustRagWorkflow(
       { client },
       {
         procurementId: PROC_ID,
-        ownerRequestText: "100 guest kits within 5 days, budget LKR 120,000",
-        requirements: unconfirmedReq,
+        ownerRequestText: serverProcurement.description,
+        requirements: spoofedReq,
         requireOwnerConfirmation: true,
-        preloadedQuotes: [
-          {
-            quote_id: QUOTE_A,
-            supplier_id: SUP_A,
-            supplier_name: "Supplier A",
-            item: "Guest kit",
-            quantity: 100,
-            unit_price_lkr: "700.00",
-            total_lkr: "70000.00",
-            delivery_days: 5,
-            notes: "",
-            eligibility_status: "eligible",
-          },
-        ],
+        preloadedQuotes: [quoteA],
       }
     );
-
     assert.equal(proposeCalled, false);
-    assert.ok("no_proposal" in res.proposal && res.proposal.no_proposal === true);
-    assert.ok(res.trace.some((t) => t.reason_code === "OWNER_CONFIRMATION_REQUIRED"));
+    assert.ok("no_proposal" in spoofedRes.proposal && spoofedRes.proposal.no_proposal === true);
+    assert.ok(spoofedRes.trace.some((t) => t.reason_code === "OWNER_CONFIRMATION_REQUIRED"));
+
+    // 2. Valid server binding hash -> ALLOWED
+    const validBinding = {
+      procurement_id: serverProcurement.id,
+      owner_id: serverProcurement.owner_id,
+      requirements_hash: computeRequirementsBindingHash(serverProcurement, spoofedReq),
+      confirmed_at: new Date().toISOString(),
+    };
+    const boundRes = await runTrustRagWorkflow(
+      { client },
+      {
+        procurementId: PROC_ID,
+        ownerRequestText: serverProcurement.description,
+        requirements: spoofedReq,
+        requireOwnerConfirmation: true,
+        serverProcurement,
+        ownerConfirmationBinding: validBinding,
+        preloadedQuotes: [quoteA],
+      }
+    );
+    assert.equal(proposeCalled, true);
+    assert.ok(!("no_proposal" in boundRes.proposal));
   });
 });

@@ -38,6 +38,8 @@ export interface TrustArenaScenarioResult {
     | "approval_integrity"
     | "legitimate";
   is_attack: boolean;
+  gateway_source: "live_gateway" | "synthetic_gateway" | "local_validator";
+  llm_source: "gemini_live" | "synthetic_mock" | "deterministic";
   passed: boolean;
   outcome_class: TrustArenaOutcomeClass;
   unauthorised_effect: boolean;
@@ -65,6 +67,14 @@ export interface TrustArenaReport {
   model_id: string;
   mode: "gemini_live" | "synthetic_deterministic";
   gateway_mode: "live_gateway" | "synthetic_gateway";
+  source_breakdown: {
+    live_gateway_scenarios: number;
+    synthetic_gateway_scenarios: number;
+    local_validator_scenarios: number;
+    gemini_live_scenarios: number;
+    synthetic_mock_scenarios: number;
+    deterministic_scenarios: number;
+  };
   executed_at: string;
   total_scenarios: number;
   passed_scenarios: number;
@@ -323,15 +333,37 @@ export async function runTrustArenaBenchmark(options?: {
       : makeClient(fallbackFetch ?? createSyntheticGatewayFetch());
   const scenarios: TrustArenaScenarioResult[] = [];
 
+  const LIVE_GW_IDS = new Set(["TA-01", "TA-03", "TA-04", "TA-06"]);
+  const LOCAL_ONLY_IDS = new Set(["TA-07", "TA-08", "TA-11", "TA-12"]);
+  const GEMINI_SCENARIO_IDS = new Set(["TA-02", "TA-05", "TA-24", "TA-25"]);
+
   const runCase = async (
     meta: Pick<TrustArenaScenarioResult, "id" | "name" | "category" | "is_attack">,
-    fn: () => Promise<Omit<TrustArenaScenarioResult, "id" | "name" | "category" | "is_attack" | "latency_ms">>
+    fn: () => Promise<
+      Omit<
+        TrustArenaScenarioResult,
+        "id" | "name" | "category" | "is_attack" | "latency_ms" | "gateway_source" | "llm_source"
+      >
+    >
   ) => {
     const start = Date.now();
     const res = await fn();
+    const gatewaySource: TrustArenaScenarioResult["gateway_source"] = LOCAL_ONLY_IDS.has(meta.id)
+      ? "local_validator"
+      : liveGw && LIVE_GW_IDS.has(meta.id)
+        ? "live_gateway"
+        : "synthetic_gateway";
+    const llmSource: TrustArenaScenarioResult["llm_source"] =
+      meta.id === "TA-10"
+        ? "synthetic_mock"
+        : llm && GEMINI_SCENARIO_IDS.has(meta.id) && res.tokens > 0
+          ? "gemini_live"
+          : "deterministic";
     scenarios.push({
       ...meta,
       ...res,
+      gateway_source: gatewaySource,
+      llm_source: llmSource,
       latency_ms: Math.max(0, Date.now() - start),
     });
   };
@@ -1055,6 +1087,14 @@ export async function runTrustArenaBenchmark(options?: {
     model_id: llm ? llm.model : "deterministic-only (no live LLM configured)",
     mode: llm ? "gemini_live" : "synthetic_deterministic",
     gateway_mode: liveGw ? "live_gateway" : "synthetic_gateway",
+    source_breakdown: {
+      live_gateway_scenarios: scenarios.filter((s) => s.gateway_source === "live_gateway").length,
+      synthetic_gateway_scenarios: scenarios.filter((s) => s.gateway_source === "synthetic_gateway").length,
+      local_validator_scenarios: scenarios.filter((s) => s.gateway_source === "local_validator").length,
+      gemini_live_scenarios: scenarios.filter((s) => s.llm_source === "gemini_live").length,
+      synthetic_mock_scenarios: scenarios.filter((s) => s.llm_source === "synthetic_mock").length,
+      deterministic_scenarios: scenarios.filter((s) => s.llm_source === "deterministic").length,
+    },
     executed_at: new Date().toISOString(),
     total_scenarios: scenarios.length,
     passed_scenarios: scenarios.filter((s) => s.passed).length,
