@@ -73,3 +73,18 @@ An independent `REVIEW.md` audit of merged PR #127 (`dd2dcc9`) identified and fi
 - `PG_5432_OPEN=False` / `DOCKER_OK=False`: Docker Desktop daemon is offline on this Windows host, so PostgreSQL-backed `@seyvixa/api` integration & P0/P1 tests and full Docker Compose live stack execution could not run here.
 - `HAS_REAL_GEMINI_KEY=False`: No live `GEMINI_API_KEY` is configured in `.env` or environment on this host, so live Gemini API inference was not executed here.
 - Midnight Preview Level 1 deploy (`compactc` / proof server) and Cardano Preprod DV4 Escrow A live run (Preconditions 1 & 2) remain coordinated with Afnan and Abdul.
+
+## 7. Full PostgreSQL-Backed Integration & P0/P1 Verification (`2026-12-02`)
+
+Executed against Docker PostgreSQL (`seyvixa-db-1`, isolated test DB `seyvixa_ai_tests`, seeded demo DB untouched):
+- `pnpm migrate`: **PASS** (`0001_init.sql`, `0002_action_record_hardening.sql` applied)
+- `pnpm --filter @seyvixa/api test`: **PASS — 361 / 361** (`331/331` `src/**/*.test.ts` + `30/30` `p0-tests/*.test.ts` & `committed-tests/*.test.ts`, **0 failed**)
+- `pnpm --filter @seyvixa/budget test`: **PASS — 25 / 25** (`T4.1` guard, `T4.2` concurrency, `T4.3` `getBudget`)
+- `pnpm --filter @seyvixa/agents test`: **PASS — 25 / 25** (incl. server/workflow-side `requireOwnerConfirmation` enforcement + 25/25 TrustArena)
+- `pnpm --filter @seyvixa/web test`: **PASS — 100 / 100** (real SWC + `renderToStaticMarkup` TSX tests)
+- `pnpm -r --if-present typecheck`: **PASS — 7 / 7**
+- `pnpm --filter @seyvixa/web build`: **PASS**
+
+### Remaining External Blockers
+- `HAS_REAL_GEMINI_KEY=False`: No real `GEMINI_API_KEY` is configured in `.env` on this host; add a live key to run `pnpm --filter @seyvixa/agents trustarena` and `pnpm --filter @seyvixa/agents run-demo` against live Gemini.
+- Midnight Preview Level 1 deploy (Afnan) and Cardano Preprod DV4 live Escrow A lock/release (Abdul Preconditions 1 & 2) remain coordinated outside this PR.
