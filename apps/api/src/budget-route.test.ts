@@ -187,7 +187,25 @@ describe("refusals", () => {
     assert.equal((await reservations()).length, 0, "no denied call reserved anything");
     const rows = await events();
     assert.equal(rows.length, cases.length);
-    assert.ok(rows.every((e) => e.action === "BUDGET_RESERVE" && e.decision === "DENY" && e.procurement_id === procurementId));
+    assert.ok(rows.every((e) => e.action === "BUDGET_RESERVE" && e.decision === "DENY"));
+    // T1.5: a row is linked to the procurement only through a live grant of its owner. With no live grant there is no
+    // owner to check, so those two rows stay unlinked.
+    const unlinked = new Set(["GRANT_MISSING", "GRANT_EXPIRED"]);
+    rows.forEach((e) => assert.equal(e.procurement_id, unlinked.has(e.reason_code as string) ? null : procurementId, e.reason_code as string));
+  });
+
+  test("T1.5: a denied call about another owner's procurement is recorded unlinked and never reaches that owner's log", async () => {
+    const other = await insertId("INSERT INTO users (name, role) VALUES ('Other', 'owner') RETURNING id");
+    const theirs = await insertId("INSERT INTO procurements (owner_id, description, budget, status) VALUES ($1, 'x', 1000.00, 'OPEN') RETURNING id", [other]);
+    const noScope = await createAgent(db, { name: "No budget scope" });
+    await grantTo(noScope.id, ["supplier:search", "resource:quotes/*"]);
+    const response = await reserve(app(), body({ procurement_id: theirs }), { authorization: `Bearer ${noScope.token}` });
+    assert.equal(response.json().reason_code, "TOOL_OUT_OF_SCOPE");
+    const rows = await events();
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0]!.procurement_id, null);
+    const scope = await import("./owner-scope.ts");
+    assert.deepEqual(await scope.listDecisionLog(db, other, theirs), []);
   });
 
   test("a denied call about an unknown procurement is recorded with no procurement id (the event may not point at a missing row)", async () => {

@@ -373,8 +373,9 @@ export function buildApp(options: AppOptions): FastifyInstance {
     const resource = `budget/${procurementId}`;
     const procurement = await db.query("SELECT owner_id FROM procurements WHERE id = $1", [procurementId]);
     const procurementOwner = procurement.rows[0]?.owner_id as string | undefined;
-    // The event row may only point at a procurement that exists.
-    const eventProcurementId = procurementOwner === undefined ? null : procurementId;
+    // T1.5: the event row may only point at a procurement of the owner who granted this agent (D65), so the
+    // procurement id in the body cannot put a row into another owner's decision log.
+    const eventProcurementId = await procurementForEvent(db, agentId, { procurement_id: procurementId }, integrityKey, now());
 
     const result: PolicyResult = inactive
       ? { decision: "DENY", reasonCode: "AGENT_INACTIVE" }
