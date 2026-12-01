@@ -302,3 +302,78 @@ describe("logging", () => {
     assert.ok(!output.includes(token));
   });
 });
+
+// T1.5, Blueprint 6.2 and 7, D27, D65: a DENY is linked to the procurement when it is the grant owner's, so Screen 2 shows it.
+describe("every decision leaves one row, and a DENY reaches the owner's decision log (T1.5)", () => {
+  const decisionLog = async (server: Server, procurementId: string) => {
+    const cookie = await ownerCookie(server);
+    const response = await server.inject({ method: "GET", url: `/api/procurements/${procurementId}`, headers: { cookie } });
+    assert.equal(response.statusCode, 200);
+    return response.json().decision_log as { action: string; decision: string; reason_code: string }[];
+  };
+  const linked = async () =>
+    (await db.query("SELECT procurement_id FROM policy_events ORDER BY created_at, id")).rows.map((r) => r.procurement_id as string | null);
+
+  test("a payroll.csv DENY that names the owner's procurement is linked and shows in decision_log", async () => {
+    const procurementId = await newProcurement();
+    const server = app();
+    const response = await evaluate(server, { tool: "FILE_READ", resource: "payroll.csv", parameters: { procurement_id: procurementId } }, asAgent());
+    assert.equal(response.json().decision, "DENY");
+    assert.deepEqual(await linked(), [procurementId]);
+    const log = await decisionLog(server, procurementId);
+    assert.deepEqual(log.map((e) => [e.action, e.decision, e.reason_code]), [["FILE_READ", "DENY", "RESOURCE_OUT_OF_SCOPE"]]);
+  });
+
+  test("an upper-case procurement id is linked in lower case", async () => {
+    const procurementId = await newProcurement();
+    await evaluate(app(), { tool: "FILE_READ", resource: "payroll.csv", parameters: { procurement_id: procurementId.toUpperCase() } }, asAgent());
+    assert.deepEqual(await linked(), [procurementId]);
+  });
+
+  test("another owner's procurement is never linked, and never reaches that owner's log", async () => {
+    const other = (await db.query("INSERT INTO users (name, role) VALUES ('Other', 'owner') RETURNING id")).rows[0]!.id as string;
+    const theirs = (await db.query("INSERT INTO procurements (owner_id, description, budget, status) VALUES ($1, 'x', 1000.00, 'OPEN') RETURNING id", [other])).rows[0]!.id as string;
+    const server = app({ ownerId: other });
+    const response = await evaluate(server, { tool: "FILE_READ", resource: "payroll.csv", parameters: { procurement_id: theirs } }, asAgent());
+    assert.equal(response.json().reason_code, "RESOURCE_OUT_OF_SCOPE");
+    assert.deepEqual(await linked(), [null]);
+    assert.equal((await events()).length, 1, "the DENY is still recorded");
+    assert.deepEqual(await decisionLog(server, theirs), []);
+  });
+
+  test("a missing, malformed or unknown procurement id writes one unlinked row", async () => {
+    for (const parameters of [{}, { procurement_id: "not-an-id" }, { procurement_id: 42 }, { procurement_id: "99999999-9999-4999-8999-999999999999" }]) {
+      await evaluate(app(), { tool: "FILE_READ", resource: "payroll.csv", parameters }, asAgent());
+    }
+    assert.deepEqual(await linked(), [null, null, null, null]);
+  });
+
+  test("a grant that fails its integrity check cannot link a DENY to the procurement, but the DENY is recorded", async () => {
+    const procurementId = await newProcurement();
+    await db.query("UPDATE agent_grants SET spend_limit = 1 WHERE agent_id = $1", [agentId]);
+    const response = await evaluate(app(), { tool: "FILE_READ", resource: "quotes/a", parameters: { procurement_id: procurementId } }, asAgent());
+    assert.equal(response.json().reason_code, "GRANT_INTEGRITY_FAILED");
+    assert.deepEqual(await linked(), [null]);
+  });
+
+  test("one row per decision on every path that answers a decision, and none on a 400 or a 401", async () => {
+    const procurementId = await newProcurement();
+    const server = app();
+    const cookie = await ownerCookie(server);
+    // DENY (scope), DENY (payroll), DENY (spend limit): three decisions, three rows.
+    await evaluate(server, { tool: "SUPPLIER_SEARCH", resource: "payroll.csv", parameters: { procurement_id: procurementId } }, asAgent());
+    await evaluate(server, { tool: "ESCROW_LOCK", resource: "escrow", parameters: { procurement_id: procurementId } }, asAgent());
+    await evaluate(server, { tool: "PROPOSE_PURCHASE", resource: "quotes/a", parameters: { procurement_id: procurementId, total_lkr: "999999.00" } }, asAgent());
+    assert.equal((await events()).length, 3);
+    // 400 (bad body), 400 (owner asks for a read tool), 401 (bad credential, no credential): no row.
+    await evaluate(server, { nonsense: true }, asAgent());
+    await evaluate(server, { tool: "FILE_READ", resource: "quotes/a", parameters: {} }, { cookie });
+    await evaluate(server, { tool: "FILE_READ", resource: "quotes/a", parameters: {} }, asAgent("sva_not-a-real-token"));
+    await evaluate(server, { tool: "FILE_READ", resource: "quotes/a", parameters: {} });
+    assert.equal((await events()).length, 3);
+    // The three linked DENYs all show in this owner's log.
+    const log = await decisionLog(server, procurementId);
+    assert.equal(log.length, 3);
+    assert.ok(log.every((e) => e.decision === "DENY"));
+  });
+});
