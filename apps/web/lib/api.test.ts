@@ -124,7 +124,7 @@ describe("T9.9 / T9.10 — Gateway API Client & Resilient Fallback Provider", ()
     assert.equal(s.receipt.verified, true);
   });
 
-  it("fetchSettlementWithFallback succeeds with source: 'api' when API endpoint succeeds", async () => {
+  it("DV5: a successful procurement read cannot label settlement fixtures as API data", async () => {
     const mockDetail = getMockProcurementDetail("40000000-0000-4000-8000-000000000001");
     const mockClient = createApiClient({
       fetch: async () =>
@@ -136,7 +136,7 @@ describe("T9.9 / T9.10 — Gateway API Client & Resilient Fallback Provider", ()
 
     const res = await fetchSettlementWithFallback("40000000-0000-4000-8000-000000000001", mockClient);
     assert.equal(res.source, "api");
-    assert.equal(res.data.procurement_id, "40000000-0000-4000-8000-000000000001");
+    assert.equal(res.data.procurement.id, "40000000-0000-4000-8000-000000000001");
   });
 
   it("fetchSettlementWithFallback falls back to mock with source: 'mock' when API fails", async () => {

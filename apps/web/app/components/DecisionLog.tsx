@@ -8,7 +8,7 @@ export interface DecisionItem {
   id: string;
   agent_id: string | null;
   action: string;
-  decision: 'ALLOW' | 'DENY' | 'APPROVAL_REQUIRED';
+  decision: import('@seyvixa/shared').PolicyEvent['decision'];
   reason_code: string;
   created_at: string;
   procurement_id?: string | null;

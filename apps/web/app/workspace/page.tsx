@@ -2,10 +2,11 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import RequestForm from '../components/RequestForm';
-import QuoteTable, { type SupplierQuoteItem } from '../components/QuoteTable';
-import AgentFeed, { type PolicyEventItem } from '../components/AgentFeed';
+import { WorkspaceData } from '../components/QuoteTable';
 import {
   fetchProcurementWithFallback,
+  procurementAgents,
+  procurementSourceLabel,
   type ProcurementDetailResponse,
   type Procurement,
 } from '../../lib/api';
@@ -13,7 +14,7 @@ import {
 const DEFAULT_PROCUREMENT_ID = '40000000-0000-4000-8000-000000000001';
 
 export default function WorkspacePage() {
-  const [activeProcurementId, setActiveProcurementId] = useState<string>(DEFAULT_PROCUREMENT_ID);
+  const [activeProcurementId, setActiveProcurementId] = useState<string>('');
   const [procurementDetail, setProcurementDetail] = useState<ProcurementDetailResponse | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -38,10 +39,16 @@ export default function WorkspacePage() {
   }, []);
 
   useEffect(() => {
-    loadProcurement(activeProcurementId);
+    const selected = new URLSearchParams(window.location.search).get('procurement_id') || window.sessionStorage.getItem('seyvixa-procurement-id') || DEFAULT_PROCUREMENT_ID;
+    setActiveProcurementId(selected);
+  }, []);
+
+  useEffect(() => {
+    if (activeProcurementId) loadProcurement(activeProcurementId);
   }, [activeProcurementId, loadProcurement]);
 
   const handleProcurementCreated = (newProc: Procurement, isLive: boolean) => {
+    window.sessionStorage.setItem('seyvixa-procurement-id', newProc.id);
     setActiveProcurementId(newProc.id);
     if (!isLive && procurementDetail) {
       // In offline mock mode, update local view immediately
@@ -55,8 +62,6 @@ export default function WorkspacePage() {
     }
   };
 
-  const quotesList = (procurementDetail?.quotes ?? []) as SupplierQuoteItem[];
-  const eventsList = (procurementDetail?.decision_log ?? []) as PolicyEventItem[];
 
   return (
     <div className="min-h-screen bg-slate-50 py-8">
@@ -153,15 +158,7 @@ export default function WorkspacePage() {
           </div>
         ) : (
           <>
-            {/* Screen 1 Component 2: Supplier Quote Comparison (T9.5b, T9.9, T9.10) */}
-            <section aria-label="Supplier Quotes">
-              <QuoteTable quotes={quotesList} />
-            </section>
-
-            {/* Screen 1 Component 3: Agent Activity Feed (T9.5c, T9.9, T9.10) */}
-            <section aria-label="Agent Activity Feed">
-              <AgentFeed events={eventsList} />
-            </section>
+            {procurementDetail && <WorkspaceData detail={procurementDetail} source={dataSource === 'api' ? 'api' : 'mock'} />}
           </>
         )}
       </div>

@@ -3,6 +3,7 @@
 import React, { useEffect, useId, useState } from 'react';
 import defaultSettlement from '../../mocks/settlement.json';
 import FallbackBadge from './FallbackBadge';
+import type { ProcurementDetailResponse } from '@seyvixa/shared';
 import {
   PENDING_ESCROW_SESSION_KEY,
   REQUIRED_PERSISTENT_LABELS,
@@ -28,6 +29,23 @@ export interface CardanoEscrowCardProps {
   cardano?: CardanoEscrowItem;
   procurementId?: string;
   isMockData?: boolean;
+  controlsOnly?: boolean;
+}
+
+// DV5 B, Blueprint 4.3/13: stored state is evidence from the gateway, not independent verification.
+export function StoredSettlementSummary({ detail }: { detail: ProcurementDetailResponse }) {
+  return <section aria-label="Stored Cardano Settlement" className="rounded-xl border bg-white p-6 space-y-4">
+    <h2>Stored escrow actions and settlements</h2>
+    <p>Cardano testnet — test ADA has no monetary value. Buyer-controlled prototype escrow.</p>
+    <p>Stored gateway data. Chain records have not been independently verified by this screen.</p>
+    {detail.actions.length ? <ul>{detail.actions.map(action => <li key={action.id}>{action.action_type}: {action.status} — {action.id}</li>)}</ul> : <p>No stored actions available.</p>}
+    {detail.settlements.length ? <ul>{detail.settlements.map(tx => <li key={tx.id}>
+      {tx.kind}: {tx.status} — {tx.network === 'preprod' && tx.chain === 'cardano' && /^[0-9a-f]{64}$/.test(tx.tx_hash) ? <a href={`https://preprod.cardanoscan.io/transaction/${tx.tx_hash}`} target="_blank" rel="noreferrer">View recorded transaction {tx.tx_hash}</a> : <span>Explorer link not available</span>}
+      {tx.escrow_utxo_ref && <span> — Escrow output: {tx.escrow_utxo_ref}</span>}
+    </li>)}</ul> : <p>No stored chain settlements available.</p>}
+    <p>Locked amount and script address are not available in this summary.</p>
+    <CardanoEscrowCard procurementId={detail.procurement.id} controlsOnly />
+  </section>;
 }
 
 // Recorded Preprod evidence from Task T6.5 for Escrow B (post-deadline refund demonstration)
@@ -46,6 +64,7 @@ export default function CardanoEscrowCard({
   cardano = defaultSettlement.cardano as CardanoEscrowItem,
   procurementId = defaultSettlement.procurement_id,
   isMockData = true,
+  controlsOnly = false,
 }: CardanoEscrowCardProps) {
   const lockActionInputId = useId();
   const ticketInputId = useId();
@@ -164,59 +183,7 @@ export default function CardanoEscrowCard({
       ? liveExecution.result.external_ref
       : cardano.release_tx_id;
 
-  return (
-    <div className="rounded-xl border border-border bg-card p-6 shadow-sm space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-4">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="flex h-3 w-3 rounded-full bg-blue-500" />
-            <h2 className="text-xl font-bold text-foreground">Cardano Preprod Escrow Settlement</h2>
-          </div>
-          <p className="text-sm text-muted-foreground mt-1">
-            Buyer-controlled prototype Aiken validator enforcing release and post-deadline refund on Cardano Preprod.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          {liveExecution ? (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-600 border border-emerald-500/30">
-              LIVE GATEWAY EXECUTION ({liveExecution.result.status})
-            </span>
-          ) : isMockData ? (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-900 border border-amber-300">
-              MOCK SETTLEMENT FIXTURE (T6.4 / T6.5 RECORDED TXS)
-            </span>
-          ) : (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-600 border border-emerald-500/30">
-              CARDANO PREPROD TESTNET
-            </span>
-          )}
-        </div>
-      </div>
-
-      {/* Fallback Badge per Blueprint §13 */}
-      <div>
-        <FallbackBadge chain="cardano" level={cardano.level} className="w-full" />
-      </div>
-
-      {/* Persistent Warnings (Blueprint §13 — Test ADA has no monetary value; no conversion) */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-        <div className="p-3 rounded-lg border border-purple-500/20 bg-purple-500/5 text-purple-700 text-xs flex items-center gap-2">
-          <svg aria-hidden="true" className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-          </svg>
-          <span className="font-medium">{REQUIRED_PERSISTENT_LABELS.testnetAda}</span>
-        </div>
-        <div className="p-3 rounded-lg border border-blue-500/20 bg-blue-500/5 text-blue-700 text-xs flex items-center gap-2">
-          <svg aria-hidden="true" className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-          </svg>
-          <span className="font-medium">{REQUIRED_PERSISTENT_LABELS.simulatedBudget}</span>
-        </div>
-      </div>
-
-      {/* Interactive Gateway Prepare -> Wallet Sign -> Execute Panel (T9.3) */}
-      <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-4 text-xs">
+  const controls = (<div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-4 text-xs">
         <div>
           <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900">
             Live Escrow Prepare → Wallet Sign → Gateway Execute (Blueprint §7)
@@ -364,7 +331,61 @@ export default function CardanoEscrowCard({
             )}
           </div>
         )}
+      </div>);
+  if (controlsOnly) return controls;
+
+  return (
+    <div className="rounded-xl border border-border bg-card p-6 shadow-sm space-y-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-4">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="flex h-3 w-3 rounded-full bg-blue-500" />
+            <h2 className="text-xl font-bold text-foreground">Cardano Preprod Escrow Settlement</h2>
+          </div>
+          <p className="text-sm text-muted-foreground mt-1">
+            Buyer-controlled prototype Aiken validator enforcing release and post-deadline refund on Cardano Preprod.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          {liveExecution ? (
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-600 border border-emerald-500/30">
+              LIVE GATEWAY EXECUTION ({liveExecution.result.status})
+            </span>
+          ) : isMockData ? (
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-900 border border-amber-300">
+              MOCK SETTLEMENT FIXTURE (T6.4 / T6.5 RECORDED TXS)
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-600 border border-emerald-500/30">
+              CARDANO PREPROD TESTNET
+            </span>
+          )}
+        </div>
       </div>
+
+      {/* Fallback Badge per Blueprint §13 */}
+      <div>
+        <FallbackBadge chain="cardano" level={cardano.level} className="w-full" />
+      </div>
+
+      {/* Persistent Warnings (Blueprint §13 — Test ADA has no monetary value; no conversion) */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div className="p-3 rounded-lg border border-purple-500/20 bg-purple-500/5 text-purple-700 text-xs flex items-center gap-2">
+          <svg aria-hidden="true" className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          <span className="font-medium">{REQUIRED_PERSISTENT_LABELS.testnetAda}</span>
+        </div>
+        <div className="p-3 rounded-lg border border-blue-500/20 bg-blue-500/5 text-blue-700 text-xs flex items-center gap-2">
+          <svg aria-hidden="true" className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          <span className="font-medium">{REQUIRED_PERSISTENT_LABELS.simulatedBudget}</span>
+        </div>
+      </div>
+
+      {controls}
 
       {/* Script Details */}
       <div className="bg-muted/30 p-3.5 rounded-lg border border-border text-xs font-mono">

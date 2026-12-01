@@ -2,6 +2,10 @@ import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  // DV5, Blueprint 7: keep owner-session cookies on the web origin; gateway remains the only API.
+  async rewrites() {
+    return [{ source: '/api/:path*', destination: `${process.env.GATEWAY_URL || 'http://127.0.0.1:4000'}/api/:path*` }];
+  },
   webpack: (config, { isServer, webpack }) => {
     if (!isServer) {
       config.resolve.fallback = {

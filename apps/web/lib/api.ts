@@ -37,6 +37,19 @@ export type {
   Procurement,
 };
 
+// DV5 C/D, Blueprint 4.3 and 13: identities come from the same owner-scoped response as the rows.
+export function procurementAgents(detail: ProcurementDetailResponse | null) {
+  return Array.from(new Map((detail?.permissions ?? []).map((permission) => [permission.agent_id, {
+    id: permission.agent_id,
+    name: permission.agent_name,
+    status: permission.agent_status,
+  }])).values());
+}
+
+export function procurementSourceLabel(source: "api" | "mock" | null): string {
+  return source === "api" ? "Stored gateway data" : source === "mock" ? "Mock fixture" : "Data not available";
+}
+
 /**
  * Generates a compliant mock ProcurementDetailResponse using local mock fixtures.
  */
@@ -73,6 +86,9 @@ export function getMockProcurementDetail(procurementId?: string): ProcurementDet
 
   const detail: ProcurementDetailResponse = {
     procurement: currentProcurement,
+    actions: [],
+    settlements: [],
+    receipt_id: null,
     quotes: currentQuotes,
     permissions,
     decision_log: currentDecisions,
@@ -188,10 +204,10 @@ export function getMockSettlement(procurementId?: string): SettlementData {
 export async function fetchSettlementWithFallback(
   id: string,
   client: ApiClient = defaultApiClient
-): Promise<{ data: SettlementData; source: "api" | "mock"; error?: string }> {
+): Promise<{ data: ProcurementDetailResponse; source: "api"; error?: never } | { data: SettlementData; source: "mock"; error?: string }> {
   try {
-    await client.getProcurement(id);
-    return { data: getMockSettlement(id), source: "api" };
+    const data = await client.getProcurement(id);
+    return { data, source: "api" };
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
     const mock = getMockSettlement(id);

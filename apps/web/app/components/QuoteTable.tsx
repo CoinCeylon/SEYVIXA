@@ -4,6 +4,18 @@ import React from 'react';
 import Link from 'next/link';
 import defaultQuotes from '../../mocks/quotes.json';
 import { formatLkr } from '../../lib/format';
+import AgentFeed from './AgentFeed';
+import { procurementAgents, procurementSourceLabel, type ProcurementDetailResponse } from '../../lib/api';
+
+// DV5 D, Blueprint 4.3/13: one rendered view for live and explicitly labelled fallback data.
+export function WorkspaceData({ detail, source }: { detail: ProcurementDetailResponse; source: 'api' | 'mock' }) {
+  return <div className="space-y-6">
+    <p>{procurementSourceLabel(source)}</p>
+    <section aria-label="Stored procurement"><h2>Procurement request</h2><p>{detail.procurement.description}</p><p>Status: {detail.procurement.status}</p></section>
+    <section aria-label="Supplier Quotes"><QuoteTable quotes={detail.quotes as SupplierQuoteItem[]} /></section>
+    <section aria-label="Agent Activity Feed"><AgentFeed events={detail.decision_log} agents={procurementAgents(detail)} /></section>
+  </div>;
+}
 
 export interface QuoteData {
   supplier_id?: string;

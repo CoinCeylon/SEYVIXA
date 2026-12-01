@@ -5,6 +5,8 @@ import {
   createApiClient,
   fetchProcurementWithFallback,
   getMockProcurementDetail,
+  procurementAgents,
+  procurementSourceLabel,
 } from "../../lib/api.ts";
 import { formatLkr } from "../../lib/format.ts";
 import type { GrantItem } from "../components/PermissionsTable.tsx";
@@ -12,6 +14,15 @@ import type { DecisionItem } from "../components/DecisionLog.tsx";
 import type { BudgetSummary } from "../components/BudgetGauge.tsx";
 
 describe("T9.9 / T9.10 — Screen 2 Trust & Approval Centre Integration & States", () => {
+  it("DV5: uses procurement permissions for names and distinguishes live, mock and absent data", () => {
+    const detail = getMockProcurementDetail();
+    detail.permissions[0]!.agent_name = "Stored permission name";
+    assert.equal(procurementAgents(detail)[0]!.name, "Stored permission name");
+    assert.equal(procurementSourceLabel("api"), "Stored gateway data");
+    assert.equal(procurementSourceLabel("mock"), "Mock fixture");
+    assert.equal(procurementSourceLabel(null), "Data not available");
+    assert.deepEqual(procurementAgents(null), []);
+  });
   it("loads procurement details and maps permissions, budget, and decision log", async () => {
     const mockDetail = getMockProcurementDetail("40000000-0000-4000-8000-000000000001");
     const mockClient = createApiClient({

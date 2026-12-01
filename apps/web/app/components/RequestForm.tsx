@@ -20,6 +20,29 @@ export interface RequestFormProps {
   apiClient?: ApiClient;
 }
 
+// DV5, Blueprint 7: use the existing owner-session endpoint; never persist passwords in browser storage.
+export function OwnerSession() {
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+  return <details className="mx-auto max-w-5xl px-4 py-3"><summary>Owner sign-in</summary>
+    <form className="flex flex-wrap gap-3 p-3" onSubmit={async event => {
+      event.preventDefault(); setBusy(true); setMessage('');
+      const fields = new FormData(event.currentTarget);
+      try {
+        const response = await fetch('/api/auth/login', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ login: fields.get('login'), password: fields.get('password') }) });
+        if (response.ok) window.location.reload();
+        else setMessage('Owner sign-in failed. Check your login details.');
+      } catch { setMessage('Gateway unavailable. Please retry.'); }
+      finally { setBusy(false); }
+    }}>
+      <label>Owner login <input name="login" autoComplete="username" autoCorrect="off" autoCapitalize="none" spellCheck={false} required /></label>
+      <label>Password <input name="password" type="password" autoComplete="current-password" required /></label>
+      <button type="submit" disabled={busy}>Sign in</button>
+      <p role="status">{message}</p>
+    </form>
+  </details>;
+}
+
 export default function RequestForm({ onProcurementCreated, apiClient }: RequestFormProps = {}) {
   // Pre-fill from procurement mock
   const [items, setItems] = useState<string>('Guest kits for hotel (soap, shampoo, towel, slippers)');
@@ -313,7 +336,7 @@ export default function RequestForm({ onProcurementCreated, apiClient }: Request
 
           <p className="mt-4 text-xs text-emerald-800">
             {creationSource === 'api'
-              ? 'Procurement registered on gateway API server. Supplier quotes and agent evaluation active.'
+              ? 'Procurement stored on the gateway. Stored quotes and activity will appear when available.'
               : 'Procurement request is active in resilient mock memory. Ready for quote comparison and agent activity feed.'}
           </p>
         </div>

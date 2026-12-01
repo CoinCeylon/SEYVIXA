@@ -89,6 +89,16 @@ export default function ReceiptCard({
     ? 'VERIFIED'
     : 'REJECTED';
 
+  if (!isMockData) return <div className="rounded-xl border bg-white p-6 space-y-3">
+    <h2>Stored verification receipt</h2>
+    <p>Receipt ID: {receipt.receipt_id}</p>
+    <p>Trusted fingerprint: {PUBLISHED_RECEIPT_KEY_FINGERPRINT}</p>
+    <button type="button" disabled={isVerifyingApi} onClick={handleVerifyViaGateway}>Verify stored receipt</button>
+    <p role="status">{apiVerifyReport ? apiVerifyReport.verdict : 'Not checked'}</p>
+    {apiVerifyError && <p role="alert">{apiVerifyError.code}: {apiVerifyError.message}</p>}
+    {apiVerifyReport && <><p>{apiVerifyReport.midnight_note}</p><ul>{apiVerifyReport.checks.map(c => <li key={c.check}>Check {c.check}: {c.status} — {c.message}</li>)}</ul></>}
+  </div>;
+
   return (
     <div className="rounded-xl border border-border bg-card p-6 shadow-sm space-y-6">
       {/* Header */}
