@@ -375,4 +375,48 @@ describe("Phase C — IntentGuard AI Multilingual Extraction, Constraint Validat
     assert.equal(plan.explanation.expected_remaining_budget_lkr, "50000.00");
     assert.equal(plan.explanation.excluded_suppliers[0]?.supplier_id, SUP_C);
   });
+
+  it("enforces server/workflow-side owner confirmation before proposing or reserving budget", async () => {
+    let proposeCalled = false;
+    const client = new AgentGatewayClient({
+      baseUrl: "http://127.0.0.1:4000",
+      agentCredential: "sva_procurement_test_credential_0123456789",
+      fetch: async () => {
+        proposeCalled = true;
+        return new Response("{}", { status: 200 });
+      },
+    });
+    const unconfirmedReq = extractOwnerRequirementsDeterministic(
+      "100 guest kits within 5 days, budget LKR 120,000"
+    );
+    assert.equal(unconfirmedReq.confirmed_by_owner, false);
+
+    const res = await runTrustRagWorkflow(
+      { client },
+      {
+        procurementId: PROC_ID,
+        ownerRequestText: "100 guest kits within 5 days, budget LKR 120,000",
+        requirements: unconfirmedReq,
+        requireOwnerConfirmation: true,
+        preloadedQuotes: [
+          {
+            quote_id: QUOTE_A,
+            supplier_id: SUP_A,
+            supplier_name: "Supplier A",
+            item: "Guest kit",
+            quantity: 100,
+            unit_price_lkr: "700.00",
+            total_lkr: "70000.00",
+            delivery_days: 5,
+            notes: "",
+            eligibility_status: "eligible",
+          },
+        ],
+      }
+    );
+
+    assert.equal(proposeCalled, false);
+    assert.ok("no_proposal" in res.proposal && res.proposal.no_proposal === true);
+    assert.ok(res.trace.some((t) => t.reason_code === "OWNER_CONFIRMATION_REQUIRED"));
+  });
 });
