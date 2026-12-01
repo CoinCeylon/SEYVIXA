@@ -43,7 +43,7 @@ About 35% overall. The backend core is the strongest part. No end-to-end flow wo
 | Owner | Open |
 |---|---|
 | Abdul | T1.5 (the audit log and `decision_log` exist; the BE report lists what the guide row still needs), I2. T2.2 wallet registration is a library plus `tools/register-wallet.mjs`, with no HTTP route (option A). `getBudget` hookup (needs Prabhath's T4.3), the real Lace registration signature fixture (manual, B5), the live Preprod run. DECISIONS entries drafted in the BE pull request wait for Abdul's numbers and approval. |
-| Afnan | None assigned yet. Drafts for Abdul to review: T5.4, T6.5, T6.6. |
+| Afnan | T5.1 to T5.8 and T6.1 to T6.7 are merged. Open: the Midnight Level 1 claim has no testnet deploy and the route does not verify a real proof (see D-entry T5.4-R); the T6.5 escrow B evidence deadline is corrected, but the 90 s short-deadline refund is not shown on chain and needs a rerun. |
 | Divejikan | None assigned yet. T7.4, T7.5 and T8.3d are merged. Later, for Abdul to assign: T7.6, T7.7, T8.1, T8.6. |
 | Prabhath | T0.4b seed script (no PR yet, so `pnpm seed` does not exist), then T4.2, then T4.3. Later: T3.1, T3.3, T3.4 (uses the prompt template). |
 | Shahnas | T10.2 interview notes. Later: Screens 2 and 3 on mock data. |
