@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { TrustData } from '../components/PermissionsTable';
+import TrustArenaSummary from '../components/TrustArenaSummary';
 import ApprovalPanel from '../components/ApprovalPanel';
 import {
   fetchProcurementWithFallback,
@@ -142,7 +143,12 @@ export default function TrustPage() {
           </div>
         ) : (
           <>
-            {procurementDetail && <TrustData detail={procurementDetail} source={dataSource === 'api' ? 'api' : 'mock'} />}
+            {procurementDetail && (
+              <>
+                <TrustData detail={procurementDetail} source={dataSource === 'api' ? 'api' : 'mock'} />
+                <TrustArenaSummary detail={procurementDetail} source={dataSource === 'api' ? 'api' : 'mock'} />
+              </>
+            )}
 
             {/* Screen 2 Component 4: Purchase Approval Panel (T9.6, T9.9, T9.2b) */}
             <section aria-label="Purchase Approval">

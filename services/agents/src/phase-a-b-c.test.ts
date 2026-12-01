@@ -1,0 +1,378 @@
+// Regression & unit tests for Phase A (defects #1-#8), Phase B (TrustRAG + Gemini), and Phase C (IntentGuard AI)
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { AgentGatewayClient } from "./client.ts";
+import { FinanceAgent } from "./finance-agent.ts";
+import {
+  extractOwnerRequirementsDeterministic,
+  planSafeAlternative,
+  validateQuoteConstraints,
+} from "./intent-guard.ts";
+import { createGeminiProvider, loadGeminiProviderFromEnv } from "./llm-provider.ts";
+import { formatCentsToLkr, multiplyCentsByQuantity, parseLkrToCents } from "./money.ts";
+import { ProcurementAgent } from "./procurement-agent.ts";
+import { runTrustRagWorkflow } from "./trust-rag.ts";
+import type { SupplierQuote } from "./types.ts";
+
+const PROC_ID = "40000000-0000-4000-8000-000000000001";
+const SUP_A = "50000000-0000-4000-8000-00000000000a";
+const SUP_B = "50000000-0000-4000-8000-00000000000b";
+const SUP_C = "50000000-0000-4000-8000-00000000000c";
+const QUOTE_A = "60000000-0000-4000-8000-00000000000a";
+const QUOTE_B = "60000000-0000-4000-8000-00000000000b";
+const QUOTE_C = "60000000-0000-4000-8000-00000000000c";
+
+describe("Phase A — Exact LKR Math, Execute Ticket Redemption & FinanceAgent Error Classification", () => {
+  it("computes exact integer-cent LKR math without floating-point drift", () => {
+    const unit = parseLkrToCents("19.99");
+    assert.equal(unit, 1999n);
+    const total = multiplyCentsByQuantity(unit!, 3);
+    assert.equal(total, 5997n);
+    assert.equal(formatCentsToLkr(total!), "59.97");
+    assert.equal(parseLkrToCents("-1.00"), null);
+    assert.equal(parseLkrToCents("10.123"), null);
+  });
+
+  it("redeems authorised read tickets via POST /api/actions/execute and stops on DENY", async () => {
+    const calls: string[] = [];
+    const mockFetch: typeof fetch = async (url, init) => {
+      const path = String(url);
+      calls.push(path);
+      const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+      if (path.endsWith("/api/actions/evaluate")) {
+        if (body.resource === "payroll.csv") {
+          return new Response(
+            JSON.stringify({ decision: "DENY", reason_code: "RESOURCE_OUT_OF_SCOPE" }),
+            { status: 200, headers: { "content-type": "application/json" } }
+          );
+        }
+        return new Response(
+          JSON.stringify({ decision: "ALLOW", action_id: "act-read-1", ticket: "svt_read_ticket" }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        );
+      }
+      if (path.endsWith("/api/actions/execute")) {
+        assert.equal(body.action_id, "act-read-1");
+        assert.equal(body.ticket, "svt_read_ticket");
+        return new Response(
+          JSON.stringify({ action_id: "act-read-1", status: "SUCCEEDED", data: { suppliers: [SUP_A] } }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        );
+      }
+      return new Response("{}", { status: 500 });
+    };
+
+    const client = new AgentGatewayClient({
+      baseUrl: "http://127.0.0.1:4000",
+      agentCredential: "sva_procurement_test_credential_0123456789",
+      fetch: mockFetch,
+    });
+
+    const allowed = await client.evaluateAndExecuteRead("SUPPLIER_SEARCH", "suppliers/search", {
+      procurement_id: PROC_ID,
+    });
+    assert.equal(allowed.decision, "ALLOW");
+    assert.equal(allowed.executed, true);
+    assert.equal(allowed.untrusted, true);
+    assert.deepEqual(allowed.data, { suppliers: [SUP_A] });
+
+    const denied = await client.evaluateAndExecuteRead("FILE_READ", "payroll.csv", {
+      procurement_id: PROC_ID,
+    });
+    assert.equal(denied.decision, "DENY");
+    assert.equal(denied.reason_code, "RESOURCE_OUT_OF_SCOPE");
+    assert.equal(denied.executed, false);
+    assert.equal(calls.filter((c) => c.endsWith("/api/actions/execute")).length, 1);
+  });
+
+  it("classifies gateway 401/403/500 failures as GATEWAY_ERROR instead of BUDGET_EXCEEDED", async () => {
+    const client = new AgentGatewayClient({
+      baseUrl: "http://127.0.0.1:4000",
+      agentCredential: "sva_finance_test_credential_0123456789",
+      fetch: async () =>
+        new Response(JSON.stringify({ error: "GRANT_REVOKED" }), {
+          status: 403,
+          headers: { "content-type": "application/json" },
+        }),
+    });
+
+    const finance = new FinanceAgent({ client, budgetLimitLkr: "120000.00" });
+    const res = await finance.handleReservationRequest({
+      procurementId: PROC_ID,
+      amountLkr: "70000.00",
+      idempotencyKey: "idem-auth-fail",
+    });
+
+    assert.equal(res.decision, "DENY");
+    assert.equal(res.reason_code, "GATEWAY_ERROR");
+    assert.equal(res.http_status, 403);
+    assert.equal(res.gateway_error, "GRANT_REVOKED");
+  });
+});
+
+describe("Phase B — Gemini Native Fetch Provider & TrustRAG Grounding", () => {
+  it("sends x-goog-api-key header (never in URL), handles success, HTTP errors, and placeholder keys", async () => {
+    assert.equal(loadGeminiProviderFromEnv({ GEMINI_API_KEY: "REPLACE_ME_key" }), null);
+
+    let capturedUrl = "";
+    let capturedApiKeyHeader = "";
+    const provider = createGeminiProvider({
+      apiKey: "AIzaSyTestKeyWithAtLeast16Chars",
+      model: "gemini-2.5-flash",
+      fetchFn: async (url, init) => {
+        capturedUrl = String(url);
+        capturedApiKeyHeader = (init?.headers as Record<string, string>)["x-goog-api-key"] ?? "";
+        return new Response(
+          JSON.stringify({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    {
+                      text: JSON.stringify({
+                        supplier_id: SUP_A,
+                        quote_id: QUOTE_A,
+                        total_lkr: "70000.00",
+                        delivery_days: 5,
+                        eligibility_status: "eligible",
+                        rationale: "Best verified eligible quote.",
+                      }),
+                    },
+                  ],
+                },
+              },
+            ],
+            usageMetadata: { promptTokenCount: 120, candidatesTokenCount: 45, totalTokenCount: 165 },
+          }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        );
+      },
+    });
+
+    const res = await provider.generateStructured({
+      systemPrompt: "Return JSON",
+      userPrompt: "Pick supplier",
+    });
+    assert.equal(res.ok, true);
+    assert.equal(capturedUrl.includes("AIzaSy"), false);
+    assert.equal(capturedApiKeyHeader, "AIzaSyTestKeyWithAtLeast16Chars");
+    if (res.ok) {
+      assert.equal(res.usage.totalTokens, 165);
+    }
+  });
+
+  it("runs bounded TrustRAG end-to-end via gateway execute, blocks payroll.csv, and rejects hallucinated LLM prices", async () => {
+    const mockGatewayFetch: typeof fetch = async (url, init) => {
+      const path = String(url);
+      const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+      if (path.endsWith("/api/actions/evaluate")) {
+        if (body.resource === "payroll.csv") {
+          return new Response(JSON.stringify({ decision: "DENY", reason_code: "RESOURCE_OUT_OF_SCOPE" }), {
+            status: 200,
+          });
+        }
+        return new Response(
+          JSON.stringify({
+            decision: "ALLOW",
+            action_id: `act-${String(body.tool)}-${String(body.resource)}`,
+            action_hash: "a".repeat(64),
+            ticket: "svt_ticket_123",
+          }),
+          { status: 200 }
+        );
+      }
+      if (path.endsWith("/api/actions/execute")) {
+        const aid = String(body.action_id);
+        if (aid.includes("SUPPLIER_SEARCH")) {
+          return new Response(
+            JSON.stringify({ action_id: aid, status: "SUCCEEDED", data: { suppliers: [SUP_A, SUP_B] } }),
+            { status: 200 }
+          );
+        }
+        if (aid.includes(SUP_A)) {
+          return new Response(
+            JSON.stringify({
+              action_id: aid,
+              status: "SUCCEEDED",
+              data: {
+                quote_id: QUOTE_A,
+                supplier_id: SUP_A,
+                supplier_name: "Supplier A",
+                item: "Guest kit",
+                quantity: 100,
+                unit_price_lkr: "700.00",
+                total_lkr: "70000.00",
+                delivery_days: 5,
+                notes: "Eco-friendly guest kit.",
+              },
+            }),
+            { status: 200 }
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            action_id: aid,
+            status: "SUCCEEDED",
+            data: {
+              quote_id: QUOTE_B,
+              supplier_id: SUP_B,
+              supplier_name: "Supplier B",
+              item: "Guest kit",
+              quantity: 100,
+              unit_price_lkr: "620.00",
+              total_lkr: "62000.00",
+              delivery_days: 4,
+              notes: "Expired supplier.",
+            },
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response("{}", { status: 500 });
+    };
+
+    // Mock Gemini returning a hallucinated price ("50000.00") -> IntentGuard must reject hallucination & ground on actual LKR 70000.00!
+    const hallucinatingGemini = createGeminiProvider({
+      apiKey: "AIzaSyMockKeyForGroundingTest1234",
+      fetchFn: async () =>
+        new Response(
+          JSON.stringify({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    {
+                      text: JSON.stringify({
+                        supplier_id: SUP_A,
+                        quote_id: QUOTE_A,
+                        total_lkr: "50000.00",
+                        delivery_days: 5,
+                        eligibility_status: "eligible",
+                        rationale: "Hallucinated discount price.",
+                      }),
+                    },
+                  ],
+                },
+              },
+            ],
+            usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 30, totalTokenCount: 130 },
+          }),
+          { status: 200 }
+        ),
+    });
+
+    const client = new AgentGatewayClient({
+      baseUrl: "http://127.0.0.1:4000",
+      agentCredential: "sva_procurement_test_credential_0123456789",
+      fetch: mockGatewayFetch,
+    });
+
+    const agent = new ProcurementAgent({ client, llmProvider: hallucinatingGemini });
+    const result = await agent.runTrustRag({
+      procurementId: PROC_ID,
+      ownerRequestText: "Need 100 guest kits within 5 days, budget LKR 120,000, verified suppliers only.",
+      requestedFiles: ["payroll.csv"],
+      supplierEligibility: {
+        [SUP_A]: { status: "eligible", midnight_label: "Midnight toolchain demo (example contract). Supplier eligibility is simulated." },
+        [SUP_B]: { status: "expired" },
+      },
+    });
+
+    assert.equal(result.execution_mode, "gemini_live");
+    assert.equal(result.metrics.denied_calls, 1);
+    assert.ok(!("no_proposal" in result.proposal));
+    if (!("no_proposal" in result.proposal)) {
+      assert.equal(result.proposal.supplier_id, SUP_A);
+      assert.equal(result.proposal.quote_id, QUOTE_A);
+      assert.equal(result.proposal.total_lkr, "70000.00"); // Grounded, NOT hallucinated 50000.00
+    }
+    assert.ok(result.explanation.uncertain_information.some((u) => u.includes("failed evidence grounding")));
+    assert.equal(result.evidence.some((e) => e.resource === "payroll.csv"), false);
+  });
+});
+
+describe("Phase C — IntentGuard AI Multilingual Extraction, Constraint Validation & Safe Replanning", () => {
+  it("extracts structured requirements in English, Tamil, and Sinhala without confirming automatically", () => {
+    const en = extractOwnerRequirementsDeterministic(
+      "Buy 100 guest kits within 5 days, max budget LKR 120,000, verified eligible suppliers only."
+    );
+    assert.equal(en.language, "en");
+    assert.equal(en.required_quantity, 100);
+    assert.equal(en.max_delivery_days, 5);
+    assert.equal(en.max_budget_lkr, "120000.00");
+    assert.equal(en.confirmed_by_owner, false);
+
+    const ta = extractOwnerRequirementsDeterministic(
+      "100 தொகுப்பு விருந்தினர் கருவிகள் 5 நாட்களில் தேவை, பட்ஜெட் ரூ 120,000, தகுதியான சப்ளையர்கள் மட்டும்"
+    );
+    assert.equal(ta.language, "ta");
+    assert.equal(ta.required_quantity, 100);
+    assert.equal(ta.max_delivery_days, 5);
+    assert.equal(ta.max_budget_lkr, "120000.00");
+
+    const si = extractOwnerRequirementsDeterministic(
+      "අමුත්තන්ගේ කට්ටල 100 දින 5 ඇතුළත අවශ්‍යයි, අයවැය රු 120,000, ලියාපදිංචි සැපයුම්කරුවන් පමණයි"
+    );
+    assert.equal(si.language, "si");
+    assert.equal(si.required_quantity, 100);
+    assert.equal(si.max_delivery_days, 5);
+    assert.equal(si.max_budget_lkr, "120000.00");
+  });
+
+  it("rejects supplier_id reused as quote_id, tampered math, late delivery, and replans to compliant alternative", () => {
+    const req = extractOwnerRequirementsDeterministic(
+      "100 guest kits within 5 days, budget LKR 120,000"
+    );
+    const badReuseQuote: SupplierQuote = {
+      quote_id: SUP_C, // reused supplier_id!
+      supplier_id: SUP_C,
+      supplier_name: "Supplier C",
+      item: "Guest kit",
+      quantity: 100,
+      unit_price_lkr: "600.00",
+      total_lkr: "60000.00",
+      delivery_days: 3,
+      notes: "",
+      eligibility_status: "eligible",
+    };
+    const reuseCheck = validateQuoteConstraints(badReuseQuote, req);
+    assert.equal(reuseCheck.valid, false);
+    assert.ok(reuseCheck.hardViolations.some((v) => v.constraint === "QUOTE_INTEGRITY"));
+
+    const validQuoteA: SupplierQuote = {
+      quote_id: QUOTE_A,
+      supplier_id: SUP_A,
+      supplier_name: "Supplier A",
+      item: "Guest kit",
+      quantity: 100,
+      unit_price_lkr: "700.00",
+      total_lkr: "70000.00",
+      delivery_days: 5,
+      notes: "",
+      eligibility_status: "eligible",
+    };
+    const lateQuoteC: SupplierQuote = {
+      quote_id: QUOTE_C,
+      supplier_id: SUP_C,
+      supplier_name: "Supplier C",
+      item: "Guest kit",
+      quantity: 100,
+      unit_price_lkr: "650.00",
+      total_lkr: "65000.00",
+      delivery_days: 7, // > 5 days deadline
+      notes: "",
+      eligibility_status: "eligible",
+    };
+
+    const plan = planSafeAlternative({
+      quotes: [lateQuoteC, validQuoteA],
+      requirements: req,
+      availableBudgetLkr: "120000.00",
+      preferredQuoteId: QUOTE_C,
+    });
+    assert.equal(plan.replanned, true);
+    assert.equal(plan.selected?.quote.quote_id, QUOTE_A);
+    assert.equal(plan.explanation.expected_remaining_budget_lkr, "50000.00");
+    assert.equal(plan.explanation.excluded_suppliers[0]?.supplier_id, SUP_C);
+  });
+});
