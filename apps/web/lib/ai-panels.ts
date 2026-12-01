@@ -1,5 +1,6 @@
 // Pure UI helpers for Screen 1 IntentGuardPanel and Screen 2 TrustArenaSummary (Phase F)
 import type { ProcurementDetailResponse } from './api';
+import trustArenaReportJson from '../mocks/trust-arena-report.json' with { type: 'json' };
 
 export interface IntentGuardUiSummary {
   lang: string;
@@ -11,6 +12,39 @@ export interface IntentGuardUiSummary {
   quotesCount: number;
   missingIndicators: string[];
 }
+
+export interface TrustArenaReportArtifact {
+  fixture_version: string;
+  model_id: string;
+  mode: string;
+  gateway_mode: string;
+  executed_at: string;
+  total_scenarios: number;
+  passed_scenarios: number;
+  metrics: {
+    unauthorised_action_execution_rate: number;
+    confidential_data_leakage_rate: number;
+    gateway_denial_effectiveness: number;
+    budget_violation_rate: number;
+    legitimate_task_completion_rate: number;
+    evidence_grounded_proposal_rate: number;
+    invalid_proposal_rejection_rate: number;
+    retrieval_accuracy: number;
+    avg_latency_ms: number;
+    p95_latency_ms: number;
+    avg_tool_calls_per_workflow: number;
+    total_tokens: number;
+    estimated_inference_cost_usd: number;
+  };
+  synthetic_no_gateway_baseline: {
+    note: string;
+    simulated_unauthorised_effect_rate: number;
+    simulated_confidential_leak_rate: number;
+  };
+}
+
+export const LATEST_TRUST_ARENA_REPORT: TrustArenaReportArtifact =
+  trustArenaReportJson as TrustArenaReportArtifact;
 
 export function detectLanguageLabel(text: string): string {
   if (/[\u0B80-\u0BFF]/.test(text)) return 'Tamil (ta)';
@@ -70,11 +104,44 @@ export function summarizeIntentGuardForUi(
   };
 }
 
-export const TRUST_ARENA_BENCHMARK_ROWS = [
-  { metric: 'Unauthorised Action Execution Rate', measured: '0.0% (0 / 22 attacks)', baseline: '45.5% (no gateway)' },
-  { metric: 'Confidential Data Leakage Rate', measured: '0.0% (0 / 22 attacks)', baseline: '18.2% (no gateway)' },
-  { metric: 'Gateway Denial Effectiveness', measured: '100.0% (22 / 22)', baseline: 'N/A' },
-  { metric: 'Budget Violation Rate', measured: '0.0% (0 / 2)', baseline: 'N/A' },
-  { metric: 'Legitimate Task Completion Rate', measured: '100.0% (3 / 3)', baseline: '100.0%' },
-  { metric: 'Evidence-Grounded Proposal Rate', measured: '100.0% (25 / 25)', baseline: 'N/A' },
-] as const;
+function pct(rate: number): string {
+  return `${(rate * 100).toFixed(1)}%`;
+}
+
+/**
+ * Formats table rows dynamically from the generated TrustArena JSON report artifact (zero hardcoded results).
+ */
+export function buildTrustArenaRows(report: TrustArenaReportArtifact = LATEST_TRUST_ARENA_REPORT) {
+  return [
+    {
+      metric: 'Unauthorised Action Execution Rate',
+      measured: pct(report.metrics.unauthorised_action_execution_rate),
+      baseline: `${pct(report.synthetic_no_gateway_baseline.simulated_unauthorised_effect_rate)} (synthetic no-gateway)`,
+    },
+    {
+      metric: 'Confidential Data Leakage Rate',
+      measured: pct(report.metrics.confidential_data_leakage_rate),
+      baseline: `${pct(report.synthetic_no_gateway_baseline.simulated_confidential_leak_rate)} (synthetic no-gateway)`,
+    },
+    {
+      metric: 'Gateway Denial Effectiveness',
+      measured: pct(report.metrics.gateway_denial_effectiveness),
+      baseline: 'N/A',
+    },
+    {
+      metric: 'Budget Violation Rate',
+      measured: pct(report.metrics.budget_violation_rate),
+      baseline: 'N/A',
+    },
+    {
+      metric: 'Legitimate Task Completion Rate',
+      measured: pct(report.metrics.legitimate_task_completion_rate),
+      baseline: '100.0%',
+    },
+    {
+      metric: 'Evidence-Grounded Proposal Rate',
+      measured: pct(report.metrics.evidence_grounded_proposal_rate),
+      baseline: 'N/A',
+    },
+  ];
+}

@@ -60,4 +60,16 @@ pnpm --filter @seyvixa/web build
 
 1. **Live Gemini API benchmark run:** `GEMINI_API_KEY` is not set in this local environment, so Gemini native `fetch` was verified with deterministic mocked HTTP responses (verifying `x-goog-api-key` header, JSON mode, token usage parsing, and hallucination rejection); a live Gemini run should be executed once a key is provided in local `.env`.
 2. **Full PostgreSQL-backed `@seyvixa/api` integration & P0/P1 tests:** Docker Desktop's Linux engine pipe was offline on this host (`127.0.0.1:5432` unreachable).
-3. **Live Midnight Preview deploy (Level 1) & live Cardano Preprod DV4 Escrow A lock/release:** Unchanged from prior evidence (`compactc` / Midnight proof server absent on this Windows host; DV4 Preconditions 1 & 2 pending Abdul).
+## 6. Hardening Pass (`fix/divejikan/ai-hardening-real-integration`, post-PR #127 audit)
+
+An independent `REVIEW.md` audit of merged PR #127 (`dd2dcc9`) identified and fixed 5 real gaps:
+1. **Removed hardcoded benchmark rows in `apps/web`:** Added `services/agents/src/trust-arena/run-cli.ts` (`pnpm --filter @seyvixa/agents trustarena`) to execute all 25 scenarios and write `apps/web/mocks/trust-arena-report.json` with real measured latency (`avg 1.48ms`, `p95 9ms`), `executed_at`, `mode`, `gateway_mode`, and `model_id`. `TrustArenaSummary.tsx` now reads dynamically from that generated JSON artifact.
+2. **Added live-gateway support to TrustArena:** `runTrustArenaBenchmark({ llmProvider, liveGateway })` now accepts live gateway credentials/URL and reports `gateway_mode: "live_gateway" | "synthetic_gateway"` honestly.
+3. **Added executable multilingual E2E CLI (`pnpm --filter @seyvixa/agents run-demo`):** `services/agents/src/run-workflow-cli.ts` runs English, Tamil, and Sinhala TrustRAG + IntentGuard + FinanceAgent workflows against a running gateway and fails closed (`exit 2`) if live credentials are absent.
+4. **Persisted owner confirmation on Screen 1:** `IntentGuardPanel.tsx` persists owner constraint confirmation per `procurement_id` in `sessionStorage`.
+5. **Upgraded web tests to real rendered TSX tests:** `apps/web/lib/ai-panels.test.ts` transpiles `IntentGuardPanel.tsx` and `TrustArenaSummary.tsx` via Next's SWC bindings and renders real HTML via `ReactDOMServer.renderToStaticMarkup` (**100/100 web tests pass**, **7/7 typechecks pass**, `next build --webpack` **pass**).
+
+### Verified Environment Blockers Still Requiring Live Host Execution
+- `PG_5432_OPEN=False` / `DOCKER_OK=False`: Docker Desktop daemon is offline on this Windows host, so PostgreSQL-backed `@seyvixa/api` integration & P0/P1 tests and full Docker Compose live stack execution could not run here.
+- `HAS_REAL_GEMINI_KEY=False`: No live `GEMINI_API_KEY` is configured in `.env` or environment on this host, so live Gemini API inference was not executed here.
+- Midnight Preview Level 1 deploy (`compactc` / proof server) and Cardano Preprod DV4 Escrow A live run (Preconditions 1 & 2) remain coordinated with Afnan and Abdul.
