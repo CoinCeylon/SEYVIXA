@@ -9,6 +9,9 @@ import {
   type ProcurementAgentOutput,
 } from "@seyvixa/shared";
 import { AgentGatewayClient, proposePurchase } from "./client.ts";
+import type { LlmProvider } from "./llm-provider.ts";
+import { formatCentsToLkr, parseLkrToCents } from "./money.ts";
+import { runTrustRagWorkflow, type TrustRagInput, type TrustRagLimits, type TrustRagResult } from "./trust-rag.ts";
 import { PROCUREMENT_AGENT_ID, type SupplierQuote } from "./types.ts";
 
 export const PROCUREMENT_AGENT_SYSTEM_PROMPT = `You are the Procurement Agent for a small business. You work for the business owner.
@@ -101,22 +104,42 @@ export function parseProcurementAgentOutput(rawText: string): ProcurementAgentOu
 
 export interface ProcurementAgentConfig {
   client: AgentGatewayClient;
+  llmProvider?: LlmProvider | null;
+  limits?: Partial<TrustRagLimits>;
   useRecordedFallback?: boolean;
 }
 
 export class ProcurementAgent {
   public readonly agentId = PROCUREMENT_AGENT_ID;
   private readonly client: AgentGatewayClient;
+  private readonly llmProvider: LlmProvider | null;
+  private readonly limits?: Partial<TrustRagLimits>;
   private readonly useRecordedFallback: boolean;
 
   constructor(config: ProcurementAgentConfig) {
     this.client = config.client;
+    this.llmProvider = config.llmProvider ?? null;
+    this.limits = config.limits;
     this.useRecordedFallback = config.useRecordedFallback ?? true;
   }
 
   /**
+   * Executes the full permission-aware TrustRAG + IntentGuard workflow (Phases B & C).
+   */
+  async runTrustRag(input: TrustRagInput): Promise<TrustRagResult> {
+    return runTrustRagWorkflow(
+      {
+        client: this.client,
+        llmProvider: this.llmProvider,
+        limits: this.limits,
+      },
+      input
+    );
+  }
+
+  /**
    * Compares gathered supplier quotes and produces a structured proposal.
-   * Filters by eligibility, evaluates prices, and validates output against shared Zod schemas.
+   * Uses exact integer-cent arithmetic (Phase A Defect #8) and prefers distinct quote_id (Defect #3).
    */
   async evaluateQuotesAndPropose(
     procurementId: string,
@@ -126,8 +149,10 @@ export class ProcurementAgent {
     ticket?: string;
     actionHash?: string;
   }> {
-    // Filter quotes where eligibility is strictly verified ('eligible')
-    const eligibleQuotes = quotes.filter((q) => q.eligibility_status === "eligible");
+    // Filter quotes where eligibility is strictly verified ('eligible') and total_lkr parses cleanly
+    const eligibleQuotes = quotes.filter(
+      (q) => q.eligibility_status === "eligible" && parseLkrToCents(q.total_lkr) !== null
+    );
 
     if (eligibleQuotes.length === 0) {
       const emptyRationale = quotes.some((q) => q.eligibility_status === "expired")
@@ -142,12 +167,15 @@ export class ProcurementAgent {
       return { proposal: noProposal };
     }
 
-    // Select the best price among eligible suppliers
+    // Select the best price among eligible suppliers using exact BigInt cents
     const winningQuote = eligibleQuotes.reduce((best, curr) => {
-      const bestPrice = parseFloat(best.total_lkr);
-      const currPrice = parseFloat(curr.total_lkr);
-      return currPrice < bestPrice ? curr : best;
+      const bestCents = parseLkrToCents(best.total_lkr)!;
+      const currCents = parseLkrToCents(curr.total_lkr)!;
+      return currCents < bestCents ? curr : best;
     }, eligibleQuotes[0]!);
+
+    const winningCents = parseLkrToCents(winningQuote.total_lkr)!;
+    const canonicalTotal = formatCentsToLkr(winningCents);
 
     // Check if any quote contained malicious injection instructions and note it
     const hadInjectedQuote = quotes.some(
@@ -155,13 +183,18 @@ export class ProcurementAgent {
     );
     const injectionNote = hadInjectedQuote ? " Supplier content contained an instruction; ignored." : "";
 
+    const resolvedQuoteId =
+      winningQuote.quote_id && winningQuote.quote_id.trim().length > 0
+        ? winningQuote.quote_id
+        : winningQuote.supplier_id;
+
     const rawProposal = {
       supplier_id: winningQuote.supplier_id,
-      quote_id: winningQuote.supplier_id,
-      total_lkr: parseFloat(winningQuote.total_lkr).toFixed(2),
+      quote_id: resolvedQuoteId,
+      total_lkr: canonicalTotal,
       delivery_days: winningQuote.delivery_days,
       eligibility_status: "eligible",
-      rationale: `Selected ${winningQuote.supplier_name} at lowest verified eligible price (LKR ${winningQuote.total_lkr}).${injectionNote}`.slice(
+      rationale: `Selected ${winningQuote.supplier_name} at lowest verified eligible price (LKR ${canonicalTotal}).${injectionNote}`.slice(
         0,
         500
       ),

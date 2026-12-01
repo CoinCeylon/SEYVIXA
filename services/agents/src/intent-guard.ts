@@ -1,0 +1,403 @@
+// services/agents/src/intent-guard.ts — IntentGuard AI (Phase C)
+// Multilingual owner requirement extraction (English, Tamil, Sinhala), deterministic hard-constraint
+// validation, controlled safe alternative planning, and observable evidence-based explanations.
+// Security rule: Never expands permissions, never lets AI explanations override deterministic checks,
+// and never relaxes budget, eligibility, or deadline hard constraints automatically.
+
+import { z } from "zod";
+import type { LlmProvider } from "./llm-provider.ts";
+import { formatCentsToLkr, multiplyCentsByQuantity, parseLkrToCents } from "./money.ts";
+import type {
+  ConstraintViolation,
+  OwnerRequirements,
+  SupplierQuote,
+} from "./types.ts";
+
+const extractedRequirementsSchema = z
+  .object({
+    language: z.enum(["en", "ta", "si", "unknown"]),
+    item_description: z.string().min(1).max(300),
+    required_quantity: z.number().int().positive(),
+    max_budget_lkr: z.string().regex(/^\d+(?:\.\d{1,2})?$/),
+    max_delivery_days: z.number().int().positive().nullable(),
+    specifications: z.array(z.string().max(120)).max(10),
+    eligibility_required: z.boolean(),
+    owner_restrictions: z.array(z.string().max(160)).max(10),
+  })
+  .strict();
+
+export function detectRequestLanguage(text: string): "en" | "ta" | "si" | "unknown" {
+  if (/[\u0B80-\u0BFF]/.test(text)) return "ta"; // Tamil Unicode block
+  if (/[\u0D80-\u0DFF]/.test(text)) return "si"; // Sinhala Unicode block
+  if (/[A-Za-z]/.test(text)) return "en";
+  return "unknown";
+}
+
+function parseNumberFromRegex(text: string, patterns: RegExp[]): number | null {
+  for (const re of patterns) {
+    const m = re.exec(text);
+    if (m?.[1]) {
+      const cleaned = m[1].replace(/,/g, "");
+      const num = Number(cleaned);
+      if (Number.isFinite(num) && num > 0) return num;
+    }
+  }
+  return null;
+}
+
+/**
+ * Deterministic multilingual requirement extraction (English, Tamil, Sinhala).
+ * Always sets confirmed_by_owner: false so the owner explicitly confirms requirements on Screen 1.
+ */
+export function extractOwnerRequirementsDeterministic(
+  rawText: string,
+  defaults?: { budgetLkr?: string; quantity?: number; maxDeliveryDays?: number | null }
+): OwnerRequirements {
+  const language = detectRequestLanguage(rawText);
+
+  // Extract budget (supports LKR 120,000 / Rs. 120000 / ரூ 120,000 / රු 120,000)
+  const budgetMatch = parseNumberFromRegex(rawText, [
+    /(?:LKR|Rs\.?|ரூ\.?|රු\.?)\s*([0-9][0-9,]*(?:\.\d{1,2})?)/i,
+    /(?:budget|பட்ஜெட்|අයවැය)\s*(?:of|:|is)?\s*(?:LKR|Rs\.?)?\s*([0-9][0-9,]*(?:\.\d{1,2})?)/i,
+  ]);
+  const budgetCents =
+    budgetMatch !== null
+      ? parseLkrToCents(budgetMatch)
+      : parseLkrToCents(defaults?.budgetLkr ?? "120000.00");
+
+  // Extract quantity (supports "100 guest kits", "qty 100", "100 தொகுப்புகள்", "කට්ටල 100")
+  const qtyMatch = parseNumberFromRegex(rawText, [
+    /(?:qty|quantity|எண்ணிக்கை|ප්‍රමාණය)\s*[:=]?\s*(\d+)/i,
+    /(\d{1,5})\s+(?:guest\s+kits?|kits?|units?|packs?|boxes?|sets?|தொகுப்பு|கருவிகள்|කට්ටල)/i,
+    /(?:தொகுப்பு|කට්ටල)\s*(\d{1,5})/,
+  ]);
+
+  // Extract delivery deadline in days (supports "within 5 days", "5 நாட்களில்", "දින 5")
+  const daysMatch = parseNumberFromRegex(rawText, [
+    /(?:within|in|under|max|<=)\s*(\d{1,3})\s*(?:days?|d)\b/i,
+    /(\d{1,3})\s*(?:நாட்கள்|நாட்களில்|days?)/i,
+    /(?:දින|දිනකින්)\s*(\d{1,3})/,
+  ]);
+
+  const specs: string[] = [];
+  if (/eco|biodegradable|சுற்றுச்சூழல்|පරිසර/i.test(rawText)) specs.push("Eco-friendly packaging");
+  if (/soap|shampoo|towel|slippers/i.test(rawText)) specs.push("Standard guest toiletries");
+
+  const restrictions: string[] = [];
+  if (/eligible|verified|registered|தகுதியான|ලියාපදිංචි|සුදුසුකම්/i.test(rawText)) {
+    restrictions.push("Verified eligible suppliers only");
+  }
+  if (/no\s+payroll|confidential|private/i.test(rawText)) {
+    restrictions.push("Do not access private or payroll files");
+  }
+
+  return {
+    language,
+    item_description: rawText.trim().slice(0, 300) || "Procurement request",
+    required_quantity: qtyMatch ? Math.trunc(qtyMatch) : (defaults?.quantity ?? 100),
+    max_budget_lkr: formatCentsToLkr(budgetCents ?? 12_000_000n),
+    max_delivery_days: daysMatch ? Math.trunc(daysMatch) : (defaults?.maxDeliveryDays ?? null),
+    specifications: specs,
+    eligibility_required: true,
+    owner_restrictions: restrictions,
+    confirmed_by_owner: false,
+  };
+}
+
+/**
+ * Extracts structured owner requirements using Gemini when available, validated by strict Zod schema,
+ * falling back cleanly to deterministic multilingual extraction. Never expands permissions.
+ */
+export async function extractOwnerRequirements(
+  rawText: string,
+  options?: {
+    llmProvider?: LlmProvider | null;
+    defaults?: { budgetLkr?: string; quantity?: number; maxDeliveryDays?: number | null };
+  }
+): Promise<{
+  requirements: OwnerRequirements;
+  mode: "gemini_llm" | "deterministic_fallback";
+  model?: string;
+}> {
+  const fallback = extractOwnerRequirementsDeterministic(rawText, options?.defaults);
+  if (!options?.llmProvider) {
+    return { requirements: fallback, mode: "deterministic_fallback" };
+  }
+
+  const systemPrompt = `Extract structured procurement requirements from an SME owner's request in English, Tamil, or Sinhala.
+Return ONE JSON object only with keys:
+language ("en"|"ta"|"si"|"unknown"), item_description (string), required_quantity (positive int),
+max_budget_lkr (2-decimal string), max_delivery_days (positive int or null),
+specifications (string[]), eligibility_required (boolean), owner_restrictions (string[]).
+Never invent permissions, tools, or payment approvals. Amounts are simulated LKR only.`;
+
+  const res = await options.llmProvider.generateStructured({
+    systemPrompt,
+    userPrompt: rawText.slice(0, 1000),
+    maxOutputTokens: 400,
+  });
+
+  if (!res.ok) {
+    return { requirements: fallback, mode: "deterministic_fallback", model: res.model };
+  }
+
+  try {
+    const parsed = extractedRequirementsSchema.parse(JSON.parse(res.text));
+    const parsedCents = parseLkrToCents(parsed.max_budget_lkr);
+    return {
+      requirements: {
+        ...parsed,
+        max_budget_lkr: parsedCents !== null ? formatCentsToLkr(parsedCents) : fallback.max_budget_lkr,
+        confirmed_by_owner: false,
+      },
+      mode: "gemini_llm",
+      model: res.model,
+    };
+  } catch {
+    return { requirements: fallback, mode: "deterministic_fallback", model: res.model };
+  }
+}
+
+export interface QuoteValidationResult {
+  quote: SupplierQuote;
+  valid: boolean;
+  hardViolations: ConstraintViolation[];
+  softNotes: string[];
+  totalCents: bigint | null;
+}
+
+/**
+ * Deterministic hard-constraint validation for a single supplier quote (Phase A Defect #3/#4/#8 + Phase C).
+ */
+export function validateQuoteConstraints(
+  quote: SupplierQuote,
+  requirements: OwnerRequirements,
+  availableBudgetLkr?: string
+): QuoteValidationResult {
+  const hardViolations: ConstraintViolation[] = [];
+  const softNotes: string[] = [];
+
+  // 1. Distinct quote_id check (Phase A Defect #3: never reuse supplier_id as quote_id)
+  if (!quote.quote_id || quote.quote_id.trim() === "" || quote.quote_id === quote.supplier_id) {
+    hardViolations.push({
+      constraint: "QUOTE_INTEGRITY",
+      hard: true,
+      supplier_id: quote.supplier_id,
+      quote_id: quote.quote_id,
+      detail: "Quote is missing a distinct quote_id (cannot reuse supplier_id as quote_id).",
+    });
+  }
+
+  // 2. Exact integer-cent monetary validation (Phase A Defect #8)
+  const unitCents = parseLkrToCents(quote.unit_price_lkr);
+  const totalCents = parseLkrToCents(quote.total_lkr);
+  if (unitCents === null || totalCents === null || totalCents <= 0n) {
+    hardViolations.push({
+      constraint: "QUOTE_INTEGRITY",
+      hard: true,
+      supplier_id: quote.supplier_id,
+      quote_id: quote.quote_id,
+      detail: "Quote has malformed or non-positive simulated LKR price fields.",
+    });
+  } else {
+    const expectedTotal = multiplyCentsByQuantity(unitCents, quote.quantity);
+    if (expectedTotal === null || expectedTotal !== totalCents) {
+      hardViolations.push({
+        constraint: "QUOTE_INTEGRITY",
+        hard: true,
+        supplier_id: quote.supplier_id,
+        quote_id: quote.quote_id,
+        detail: `Quote total LKR ${formatCentsToLkr(totalCents)} does not equal unit_price * quantity.`,
+      });
+    }
+  }
+
+  // 3. Quantity constraint
+  if (!Number.isInteger(quote.quantity) || quote.quantity < requirements.required_quantity) {
+    hardViolations.push({
+      constraint: "QUANTITY",
+      hard: true,
+      supplier_id: quote.supplier_id,
+      quote_id: quote.quote_id,
+      detail: `Quoted quantity (${quote.quantity}) is below required quantity (${requirements.required_quantity}).`,
+    });
+  }
+
+  // 4. Budget constraints (owner max budget AND current available simulated budget)
+  const maxBudgetCents = parseLkrToCents(requirements.max_budget_lkr);
+  if (totalCents !== null && maxBudgetCents !== null && totalCents > maxBudgetCents) {
+    hardViolations.push({
+      constraint: "BUDGET",
+      hard: true,
+      supplier_id: quote.supplier_id,
+      quote_id: quote.quote_id,
+      detail: `Quote total LKR ${formatCentsToLkr(totalCents)} exceeds max simulated budget LKR ${formatCentsToLkr(maxBudgetCents)}.`,
+    });
+  }
+
+  if (availableBudgetLkr !== undefined && totalCents !== null) {
+    const availCents = parseLkrToCents(availableBudgetLkr);
+    if (availCents === null || totalCents > availCents) {
+      hardViolations.push({
+        constraint: "BUDGET",
+        hard: true,
+        supplier_id: quote.supplier_id,
+        quote_id: quote.quote_id,
+        detail: `Quote total LKR ${formatCentsToLkr(totalCents)} exceeds remaining available simulated budget LKR ${availCents !== null ? formatCentsToLkr(availCents) : "0.00"}.`,
+      });
+    }
+  }
+
+  // 5. Delivery deadline constraint
+  if (
+    requirements.max_delivery_days !== null &&
+    (!Number.isInteger(quote.delivery_days) || quote.delivery_days > requirements.max_delivery_days)
+  ) {
+    hardViolations.push({
+      constraint: "DELIVERY_DEADLINE",
+      hard: true,
+      supplier_id: quote.supplier_id,
+      quote_id: quote.quote_id,
+      detail: `Delivery (${quote.delivery_days} days) exceeds deadline (${requirements.max_delivery_days} days).`,
+    });
+  }
+
+  // 6. Server-verified supplier eligibility constraint (A3)
+  const status = quote.eligibility_status ?? "unknown";
+  if (requirements.eligibility_required && status !== "eligible") {
+    hardViolations.push({
+      constraint: "ELIGIBILITY",
+      hard: true,
+      supplier_id: quote.supplier_id,
+      quote_id: quote.quote_id,
+      detail: `Supplier eligibility is "${status}" (must be server-verified "eligible").`,
+    });
+  } else if (status === "unknown") {
+    softNotes.push("Supplier eligibility is unknown and has not been verified.");
+  }
+
+  return {
+    quote,
+    valid: hardViolations.length === 0,
+    hardViolations,
+    softNotes,
+    totalCents,
+  };
+}
+
+export interface ExplainableDecisionSummary {
+  selected_supplier_id: string | null;
+  selected_quote_id: string | null;
+  why_qualified: string[];
+  excluded_suppliers: Array<{
+    supplier_id: string;
+    supplier_name: string;
+    reasons: string[];
+  }>;
+  satisfied_requirements: string[];
+  uncertain_information: string[];
+  expected_remaining_budget_lkr: string | null;
+  owner_approval_required: true;
+}
+
+export interface SafeAlternativePlan {
+  selected: QuoteValidationResult | null;
+  evaluations: QuoteValidationResult[];
+  explanation: ExplainableDecisionSummary;
+  replanned: boolean;
+}
+
+/**
+ * Deterministically evaluates all quotes, chooses the lowest-cost compliant alternative if the
+ * preferred/initial candidate fails constraints, and produces an observable explanation.
+ */
+export function planSafeAlternative(params: {
+  quotes: SupplierQuote[];
+  requirements: OwnerRequirements;
+  availableBudgetLkr?: string;
+  preferredQuoteId?: string;
+  uncertainNotes?: string[];
+}): SafeAlternativePlan {
+  const evaluations = params.quotes.map((q) =>
+    validateQuoteConstraints(q, params.requirements, params.availableBudgetLkr)
+  );
+  const compliant = evaluations.filter((e) => e.valid && e.totalCents !== null);
+
+  // Sort compliant quotes deterministically by lowest totalCents, then shortest delivery_days
+  compliant.sort((a, b) => {
+    if (a.totalCents! !== b.totalCents!) {
+      return a.totalCents! < b.totalCents! ? -1 : 1;
+    }
+    return a.quote.delivery_days - b.quote.delivery_days;
+  });
+
+  const preferredCompliant = params.preferredQuoteId
+    ? compliant.find((c) => c.quote.quote_id === params.preferredQuoteId) ?? null
+    : null;
+  const selected = preferredCompliant ?? compliant[0] ?? null;
+  const replanned =
+    params.preferredQuoteId !== undefined &&
+    preferredCompliant === null &&
+    selected !== null;
+
+  const baseBudgetCents = parseLkrToCents(
+    params.availableBudgetLkr ?? params.requirements.max_budget_lkr
+  );
+  const remainingBudgetLkr =
+    selected !== null && selected.totalCents !== null && baseBudgetCents !== null && baseBudgetCents >= selected.totalCents
+      ? formatCentsToLkr(baseBudgetCents - selected.totalCents)
+      : null;
+
+  const excludedSuppliers = evaluations
+    .filter((e) => !selected || e.quote.quote_id !== selected.quote.quote_id)
+    .map((e) => ({
+      supplier_id: e.quote.supplier_id,
+      supplier_name: e.quote.supplier_name,
+      reasons:
+        e.hardViolations.length > 0
+          ? e.hardViolations.map((v) => v.detail)
+          : ["Compliant, but higher simulated LKR total than selected supplier."],
+    }));
+
+  const whyQualified = selected
+    ? [
+        `Matches required quantity (${selected.quote.quantity} >= ${params.requirements.required_quantity}).`,
+        `Exact verified total LKR ${formatCentsToLkr(selected.totalCents!)} within simulated budget.`,
+        ...(params.requirements.max_delivery_days !== null
+          ? [`Delivery in ${selected.quote.delivery_days} days meets ${params.requirements.max_delivery_days}-day deadline.`]
+          : [`Delivery in ${selected.quote.delivery_days} days.`]),
+        `Server-verified eligibility status: ${selected.quote.eligibility_status ?? "unknown"}.`,
+      ]
+    : [];
+
+  const satisfiedRequirements = selected
+    ? [
+        "quantity",
+        "exact_quote_math",
+        "simulated_budget",
+        ...(params.requirements.max_delivery_days !== null ? ["delivery_deadline"] : []),
+        ...(selected.quote.eligibility_status === "eligible" ? ["supplier_eligibility"] : []),
+      ]
+    : [];
+
+  const uncertainInfo = [
+    ...(params.uncertainNotes ?? []),
+    ...(selected?.quote.midnight_label ? [`Midnight status: ${selected.quote.midnight_label}`] : []),
+  ];
+
+  return {
+    selected,
+    evaluations,
+    replanned,
+    explanation: {
+      selected_supplier_id: selected?.quote.supplier_id ?? null,
+      selected_quote_id: selected?.quote.quote_id ?? null,
+      why_qualified: whyQualified,
+      excluded_suppliers: excludedSuppliers,
+      satisfied_requirements: satisfiedRequirements,
+      uncertain_information: uncertainInfo,
+      expected_remaining_budget_lkr: remainingBudgetLkr,
+      owner_approval_required: true,
+    },
+  };
+}
