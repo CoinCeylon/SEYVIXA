@@ -4,7 +4,7 @@ import { describe, it } from "node:test";
 import { AgentGatewayClient } from "./client.ts";
 import { FinanceAgent } from "./finance-agent.ts";
 import {
-  computeRequirementsBindingHash,
+  computeRequirementsConfirmationHmac,
   extractOwnerRequirementsDeterministic,
   planSafeAlternative,
   validateQuoteConstraints,
@@ -413,6 +413,8 @@ describe("Phase C — IntentGuard AI Multilingual Extraction, Constraint Validat
       eligibility_status: "eligible",
     };
 
+    const serverKey = "server_only_hmac_integrity_key_0123456789abcdef";
+
     // 1. Bare caller boolean without server binding -> DENIED
     const spoofedRes = await runTrustRagWorkflow(
       { client },
@@ -421,6 +423,7 @@ describe("Phase C — IntentGuard AI Multilingual Extraction, Constraint Validat
         ownerRequestText: serverProcurement.description,
         requirements: spoofedReq,
         requireOwnerConfirmation: true,
+        serverConfirmationKey: serverKey,
         preloadedQuotes: [quoteA],
       }
     );
@@ -428,11 +431,39 @@ describe("Phase C — IntentGuard AI Multilingual Extraction, Constraint Validat
     assert.ok("no_proposal" in spoofedRes.proposal && spoofedRes.proposal.no_proposal === true);
     assert.ok(spoofedRes.trace.some((t) => t.reason_code === "OWNER_CONFIRMATION_REQUIRED"));
 
-    // 2. Valid server binding hash -> ALLOWED
+    // 2. Caller-forged HMAC with wrong key -> DENIED (cannot forge by recomputing)
+    const forgedBinding = {
+      procurement_id: serverProcurement.id,
+      owner_id: serverProcurement.owner_id,
+      requirements_hmac: computeRequirementsConfirmationHmac(
+        serverProcurement,
+        spoofedReq,
+        "attacker_guessed_wrong_key_0123456789"
+      ),
+      confirmed_at: new Date().toISOString(),
+    };
+    const forgedRes = await runTrustRagWorkflow(
+      { client },
+      {
+        procurementId: PROC_ID,
+        ownerRequestText: serverProcurement.description,
+        requirements: spoofedReq,
+        requireOwnerConfirmation: true,
+        serverProcurement,
+        ownerConfirmationBinding: forgedBinding,
+        serverConfirmationKey: serverKey,
+        preloadedQuotes: [quoteA],
+      }
+    );
+    assert.equal(proposeCalled, false);
+    assert.ok("no_proposal" in forgedRes.proposal && forgedRes.proposal.no_proposal === true);
+    assert.ok(forgedRes.trace.some((t) => t.reason_code === "OWNER_CONFIRMATION_INVALID_SIGNATURE"));
+
+    // 3. Valid server-keyed HMAC -> ALLOWED
     const validBinding = {
       procurement_id: serverProcurement.id,
       owner_id: serverProcurement.owner_id,
-      requirements_hash: computeRequirementsBindingHash(serverProcurement, spoofedReq),
+      requirements_hmac: computeRequirementsConfirmationHmac(serverProcurement, spoofedReq, serverKey),
       confirmed_at: new Date().toISOString(),
     };
     const boundRes = await runTrustRagWorkflow(
@@ -444,6 +475,7 @@ describe("Phase C — IntentGuard AI Multilingual Extraction, Constraint Validat
         requireOwnerConfirmation: true,
         serverProcurement,
         ownerConfirmationBinding: validBinding,
+        serverConfirmationKey: serverKey,
         preloadedQuotes: [quoteA],
       }
     );

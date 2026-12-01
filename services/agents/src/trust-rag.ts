@@ -74,8 +74,10 @@ export interface TrustRagInput {
   requireOwnerConfirmation?: boolean;
   /** Authenticated server-controlled procurement record used to verify owner confirmation binding. */
   serverProcurement?: ServerProcurementRecord;
-  /** Cryptographic binding hash tying confirmed requirements to serverProcurement. */
+  /** Server-keyed HMAC binding tying confirmed requirements to serverProcurement. */
   ownerConfirmationBinding?: OwnerConfirmationBinding;
+  /** Server-side secret key used to verify ownerConfirmationBinding (never exposed to callers). */
+  serverConfirmationKey?: string;
 }
 
 export interface TrustRagResult {
@@ -573,7 +575,8 @@ export async function runTrustRagWorkflow(
     const confirmCheck = verifyServerBoundConfirmation(
       input.serverProcurement,
       requirements,
-      input.ownerConfirmationBinding
+      input.ownerConfirmationBinding,
+      input.serverConfirmationKey
     );
     if (!confirmCheck.ok) {
       const noProp = noProposalSchema.parse({

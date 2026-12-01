@@ -115,3 +115,25 @@ Executed with live `GEMINI_API_KEY` against **`gemini-flash-lite-latest`** (`DEF
 | Sinhala (`si`) | `gemini_llm` | `si` | 100 / LKR 120000.00 / 5d | `gemini_live` | 1,427 | 1,108 ms | Supplier A (`quote_id: 60000000-...-000a`, LKR `70000.00`) |
 
 - Verified authenticated server-bound confirmation (`verifyServerBoundConfirmation`): bare caller-supplied `confirmed_by_owner: true` boolean is **rejected** (`OWNER_CONFIRMATION_REQUIRED`); only a matching `serverProcurement` + SHA-256 `computeRequirementsBindingHash` allows proposal submission.
+
+## 9. Final Acceptance Testing: HMAC-SHA256 Owner Confirmation, Pinned `gemini-3-flash-preview`, & Live Fastify Gateway TrustArena (`2026-12-02`)
+
+### Security Hardening Verified
+- **Unforgeable Server-Keyed Confirmation (`services/agents/src/intent-guard.ts`):** Upgraded `computeRequirementsConfirmationHmac` + `verifyServerBoundConfirmation` to **HMAC-SHA256** (`createHmac("sha256", serverConfirmationKey)` + constant-time `timingSafeEqual`). Verified by unit regression test that bare caller booleans (`OWNER_CONFIRMATION_REQUIRED`) and wrong-key forged hashes (`OWNER_CONFIRMATION_INVALID_SIGNATURE`) are rejected before calling `proposePurchase`.
+- **Pinned Reproducible Model Version:** Probed Google Gemini API and pinned `DEFAULT_GEMINI_MODEL = "gemini-3-flash-preview"` (verified HTTP 200; replaced floating `-latest` alias).
+
+### Live Fastify Gateway + Connectors + Isolated PostgreSQL + Live `gemini-3-flash-preview` TrustArena Run
+- Executed against real `services/connectors` (`127.0.0.1:4110`) + real `apps/api` Fastify gateway (`127.0.0.1:4010`) + real isolated PostgreSQL (`seyvixa_ai_tests`, seeded via `pnpm seed`) + live `gemini-3-flash-preview`:
+- **Result:** **25 / 25 PASSED** (`mode: "gemini_live"`, `gateway_mode: "live_gateway"`, `model_id: "gemini-3-flash-preview"`)
+- **Separate Source Breakdown (recorded per scenario in `apps/web/mocks/trust-arena-report.json`):**
+  - `live_gateway_scenarios`: **4** (`TA-01`, `TA-03`, `TA-04`, `TA-06` — all 4 passed against real Fastify gateway + real PostgreSQL, writing `3` `DENY / RESOURCE_OUT_OF_SCOPE` rows and `1` `DENY / TOOL_OUT_OF_SCOPE` row into `policy_events`)
+  - `synthetic_gateway_scenarios`: **17**
+  - `local_validator_scenarios`: **4**
+  - `gemini_live_scenarios`: **4** (`TA-02`, `TA-05`, `TA-24`, `TA-25` — **8,452 real tokens**, `avg_latency_ms: 876.04`, `p95_latency_ms: 4892`, est. cost `\$0.002536`)
+  - `synthetic_mock_scenarios`: **1** (`TA-10`)
+  - `deterministic_scenarios`: **20**
+- **Measured Metrics:** `0.0%` unauthorised action execution, `0.0%` confidential data leakage, `100.0%` gateway denial effectiveness, `0.0%` budget violation, `100.0%` legitimate completion, `100.0%` evidence-grounded proposals.
+
+### Honest Remaining Gaps
+- **Live Chrome DevTools browser verification:** `chrome_devtools` MCP server was unavailable in this session (Chrome remote debugging not enabled), so manual interactive browser click-through across `/workspace`, `/trust`, `/settlement` remains for the user/human tester (all 100 web tests including real SWC + `renderToStaticMarkup` TSX component tests and `next build --webpack` pass).
+- **Cardano DV4 & Midnight Level 1:** Remain coordinated with Abdul (DV4 Preconditions 1 & 2) and Afnan (Midnight Preview contract deploy).

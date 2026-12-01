@@ -4,7 +4,8 @@
 // Security rule: Never expands permissions, never lets AI explanations override deterministic checks,
 // and never relaxes budget, eligibility, or deadline hard constraints automatically.
 
-import { canonicalize, sha256Hex } from "@seyvixa/shared";
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { canonicalize } from "@seyvixa/shared";
 import { z } from "zod";
 import type { LlmProvider } from "./llm-provider.ts";
 import { formatCentsToLkr, multiplyCentsByQuantity, parseLkrToCents } from "./money.ts";
@@ -25,21 +26,28 @@ export interface ServerProcurementRecord {
 export interface OwnerConfirmationBinding {
   procurement_id: string;
   owner_id: string;
-  requirements_hash: string;
+  /** Server-issued HMAC-SHA256 tag (hex) — cannot be forged by a caller without serverConfirmationKey. */
+  requirements_hmac: string;
   confirmed_at: string;
 }
 
 /**
- * Computes a deterministic SHA-256 binding hash tying extracted requirements to the
- * authenticated, server-controlled procurement record (prevents caller-supplied boolean spoofing).
+ * Computes a server-keyed HMAC-SHA256 binding tag tying extracted requirements to the
+ * authenticated, server-controlled procurement record. Callers without serverConfirmationKey
+ * cannot forge this tag by recomputing a hash.
  */
-export function computeRequirementsBindingHash(
+export function computeRequirementsConfirmationHmac(
   serverProcurement: ServerProcurementRecord,
-  requirements: OwnerRequirements
+  requirements: OwnerRequirements,
+  serverConfirmationKey: string
 ): string {
+  if (!serverConfirmationKey || serverConfirmationKey.length < 16) {
+    throw new Error("serverConfirmationKey must be at least 16 characters");
+  }
   const budgetCents = parseLkrToCents(serverProcurement.budget);
   const reqBudgetCents = parseLkrToCents(requirements.max_budget_lkr);
   const canonical = canonicalize({
+    domain: "SEYVIXA_OWNER_CONFIRMATION_V1",
     procurement_id: serverProcurement.id.toLowerCase(),
     owner_id: serverProcurement.owner_id.toLowerCase(),
     server_budget_lkr: budgetCents !== null ? formatCentsToLkr(budgetCents) : serverProcurement.budget,
@@ -48,24 +56,25 @@ export function computeRequirementsBindingHash(
     max_delivery_days: requirements.max_delivery_days,
     eligibility_required: requirements.eligibility_required,
   });
-  return sha256Hex(canonical);
+  return createHmac("sha256", serverConfirmationKey).update(canonical, "utf8").digest("hex");
 }
 
 /**
- * Verifies that owner confirmation is cryptographically bound to the authenticated
- * server-controlled procurement record. A caller-supplied boolean alone is rejected.
+ * Verifies that owner confirmation is authenticated with a server-keyed HMAC-SHA256 tag
+ * (constant-time comparison). Neither a bare boolean nor an unkeyed caller-computed hash is accepted.
  */
 export function verifyServerBoundConfirmation(
   serverProcurement: ServerProcurementRecord | undefined,
   requirements: OwnerRequirements,
-  binding: OwnerConfirmationBinding | undefined
+  binding: OwnerConfirmationBinding | undefined,
+  serverConfirmationKey: string | undefined
 ): { ok: true } | { ok: false; reason_code: string; detail: string } {
-  if (!serverProcurement || !binding) {
+  if (!serverProcurement || !binding || !serverConfirmationKey || serverConfirmationKey.length < 16) {
     return {
       ok: false,
       reason_code: "OWNER_CONFIRMATION_REQUIRED",
       detail:
-        "Owner confirmation must be bound to an authenticated server-controlled procurement record (caller-supplied booleans are not accepted).",
+        "Owner confirmation must carry a server-keyed HMAC binding against the authenticated server procurement record.",
     };
   }
   if (
@@ -87,12 +96,27 @@ export function verifyServerBoundConfirmation(
       detail: "Confirmed requirement budget cannot exceed the server-stored procurement budget.",
     };
   }
-  const expectedHash = computeRequirementsBindingHash(serverProcurement, requirements);
-  if (binding.requirements_hash !== expectedHash) {
+  if (!/^[0-9a-f]{64}$/.test(binding.requirements_hmac)) {
     return {
       ok: false,
-      reason_code: "OWNER_CONFIRMATION_MISMATCH",
-      detail: "Requirements hash mismatch: requirements were modified after owner confirmation.",
+      reason_code: "OWNER_CONFIRMATION_INVALID_SIGNATURE",
+      detail: "Owner confirmation HMAC tag is malformed.",
+    };
+  }
+  const expectedHex = computeRequirementsConfirmationHmac(
+    serverProcurement,
+    requirements,
+    serverConfirmationKey
+  );
+  const valid = timingSafeEqual(
+    Buffer.from(binding.requirements_hmac, "hex"),
+    Buffer.from(expectedHex, "hex")
+  );
+  if (!valid) {
+    return {
+      ok: false,
+      reason_code: "OWNER_CONFIRMATION_INVALID_SIGNATURE",
+      detail: "Owner confirmation HMAC verification failed (forged or modified requirements).",
     };
   }
   return { ok: true };
