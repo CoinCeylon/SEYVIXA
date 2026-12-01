@@ -129,6 +129,38 @@ describe("POST /api/procurements", () => {
 });
 
 describe("GET /api/procurements/:id", () => {
+  test("DV5: returns only this owner's stored action summaries, matching chain rows and latest verification receipt", async () => {
+    const server = appFor(ownerId);
+    const headers = await cookieFor(server);
+    const id = await createProcurement(server, headers);
+    const otherServer = appFor(otherOwnerId);
+    const otherId = await createProcurement(otherServer, await cookieFor(otherServer));
+    const insertAction = async (pid: string, oid: string, hash: string) => (await db.query(
+      `INSERT INTO actions (procurement_id, owner_id, action_type, canonical_payload, action_hash, commitment_salt, status, policy_version, external_ref)
+       VALUES ($1,$2,'ESCROW_LOCK','private-payload',$3,'private-salt','SUCCEEDED','policy-v1',$4) RETURNING id`,
+      [pid, oid, 'a'.repeat(64), hash])).rows[0]!.id;
+    const hash = 'b'.repeat(64);
+    const actionId = await insertAction(id, ownerId, hash);
+    await insertAction(otherId, otherOwnerId, 'c'.repeat(64));
+    for (const txHash of [hash, 'c'.repeat(64)]) await db.query(
+      `INSERT INTO chain_transactions (chain,network,kind,tx_hash,status) VALUES ('cardano','preprod','ESCROW_LOCK',$1,'CONFIRMED')`, [txHash]);
+    const receipt = async (pid: string, view: string, time: string) => (await db.query(
+      `INSERT INTO receipts (procurement_id,view,payload,signature,key_id,created_at) VALUES ($1,$2,'private-receipt','sig','kid',$3) RETURNING id`, [pid, view, time])).rows[0]!.id;
+    await receipt(id, 'verification', '2026-11-01T00:00:00Z');
+    const receiptId = await receipt(id, 'verification', '2026-11-02T00:00:00Z');
+    await receipt(id, 'full', '2026-11-03T00:00:00Z');
+    await receipt(otherId, 'verification', '2026-11-04T00:00:00Z');
+    const response = await get(server, `/api/procurements/${id}`, headers);
+    assert.equal(response.statusCode, 200);
+    const detail = procurementDetailResponseSchema.parse(response.json());
+    assert.deepEqual(detail.actions, [{ id: actionId, action_type: 'ESCROW_LOCK', status: 'SUCCEEDED', external_ref: hash }]);
+    assert.equal(detail.settlements.length, 1);
+    assert.equal(detail.settlements[0]!.tx_hash, hash);
+    assert.equal(detail.receipt_id, receiptId);
+    assert.doesNotMatch(response.body, /private-payload|private-salt|private-receipt|ticket_nonce/);
+    const theirs = appFor(otherOwnerId);
+    assert.equal((await get(theirs, `/api/procurements/${id}`, await cookieFor(theirs))).statusCode, 404);
+  });
   test("returns the request, quotes, this owner's permissions, the decision log and the marked budget stub", async () => {
     const server = appFor(ownerId);
     const headers = await cookieFor(server);
@@ -152,6 +184,9 @@ describe("GET /api/procurements/:id", () => {
     assert.ok(!response.body.includes("integrity_tag"), "the grant integrity tag is never returned");
     assert.deepEqual(detail.decision_log.map((e) => e.action).sort(), ["FILE_READ", "PROCUREMENT_CREATE", "QUOTE_STORE"]);
     assert.deepEqual(detail.budget, { stub: true, message: "getBudget (T4.3) is not connected yet" });
+    assert.deepEqual(detail.actions, []);
+    assert.deepEqual(detail.settlements, []);
+    assert.equal(detail.receipt_id, null);
   });
 
   test("uses getBudget when it is connected", async () => {

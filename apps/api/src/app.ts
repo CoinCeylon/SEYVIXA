@@ -33,6 +33,7 @@ import {
   listDecisionLog,
   listPermissions,
   listQuotes,
+  settlementSummary,
   supplierExists,
 } from "./owner-scope.ts";
 import { approveAction, type ApprovalFailure } from "./approvals.ts";
@@ -487,6 +488,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
       permissions: await listPermissions(db, ownerId),
       decision_log: await listDecisionLog(db, ownerId, id),
       budget: options.getBudget === undefined ? budgetStub : await options.getBudget(id),
+      ...await settlementSummary(db, ownerId, id),
     });
     return reply.code(200).send(response);
   });

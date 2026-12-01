@@ -12,7 +12,7 @@ import type { CardanoEscrowItem } from "../components/CardanoEscrowCard.tsx";
 import type { ReceiptItem } from "../components/ReceiptCard.tsx";
 
 describe("T9.9 / T9.10 — Screen 3 Settlement & Proof Centre Integration & States", () => {
-  it("loads settlement details and feeds MidnightCard, CardanoEscrowCard, and ReceiptCard with typed data", async () => {
+  it("DV5: uses the stored summary and honest empty states when no settlements exist", async () => {
     const mockDetail = getMockProcurementDetail("40000000-0000-4000-8000-000000000001");
     const mockClient = createApiClient({
       fetch: async () =>
@@ -25,27 +25,10 @@ describe("T9.9 / T9.10 — Screen 3 Settlement & Proof Centre Integration & Stat
     const res = await fetchSettlementWithFallback("40000000-0000-4000-8000-000000000001", mockClient);
 
     assert.equal(res.source, "api");
-    assert.equal(res.data.procurement_id, "40000000-0000-4000-8000-000000000001");
-
-    // Verify Midnight selective-disclosure data
-    const midnight = res.data.midnight as MidnightData;
-    assert.equal(midnight.level, 2);
-    assert.equal(midnight.is_verified, true);
-    assert.equal(midnight.supplier_id, "50000000-0000-4000-8000-00000000000a");
-    assert.ok(midnight.challenge_nonce);
-
-    // Verify Cardano Preprod escrow data
-    const cardano = res.data.cardano as CardanoEscrowItem;
-    assert.equal(cardano.level, 1);
-    assert.equal(cardano.status, "RELEASED");
-    assert.equal(cardano.locked_amount_tada, "5.000000");
-    assert.ok(cardano.lock_explorer_url.includes("cardanoscan.io"));
-
-    // Verify cryptographic receipt data
-    const receipt = res.data.receipt as ReceiptItem;
-    assert.equal(receipt.verified, true);
-    assert.equal(receipt.tampered, false);
-    assert.ok(receipt.key_fingerprint);
+    assert.equal(res.data.procurement.id, "40000000-0000-4000-8000-000000000001");
+    assert.deepEqual(res.data.actions, []);
+    assert.deepEqual(res.data.settlements, []);
+    assert.equal(res.data.receipt_id, null);
   });
 
   it("handles fallback to resilient mock data when API is unreachable (T9.10 error state)", async () => {

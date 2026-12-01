@@ -1,20 +1,19 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import PermissionsTable, { type GrantItem } from '../components/PermissionsTable';
-import BudgetGauge, { type BudgetProp } from '../components/BudgetGauge';
-import DecisionLog, { type DecisionItem } from '../components/DecisionLog';
+import { TrustData } from '../components/PermissionsTable';
 import ApprovalPanel from '../components/ApprovalPanel';
-import defaultAgents from '../../mocks/agents.json';
 import {
   fetchProcurementWithFallback,
+  procurementAgents,
+  procurementSourceLabel,
   type ProcurementDetailResponse,
 } from '../../lib/api';
 
 const DEFAULT_PROCUREMENT_ID = '40000000-0000-4000-8000-000000000001';
 
 export default function TrustPage() {
-  const [activeProcurementId, setActiveProcurementId] = useState<string>(DEFAULT_PROCUREMENT_ID);
+  const [activeProcurementId, setActiveProcurementId] = useState<string>('');
   const [procurementDetail, setProcurementDetail] = useState<ProcurementDetailResponse | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -39,28 +38,14 @@ export default function TrustPage() {
   }, []);
 
   useEffect(() => {
-    loadTrustData(activeProcurementId);
+    const selected = new URLSearchParams(window.location.search).get('procurement_id') || window.sessionStorage.getItem('seyvixa-procurement-id') || DEFAULT_PROCUREMENT_ID;
+    setActiveProcurementId(selected);
+  }, []);
+
+  useEffect(() => {
+    if (activeProcurementId) loadTrustData(activeProcurementId);
   }, [activeProcurementId, loadTrustData]);
 
-  // Map permissions to GrantItem format for PermissionsTable
-  const grantsList = useMemo<GrantItem[]>(() => {
-    if (!procurementDetail) return [];
-    return procurementDetail.permissions.map((p) => ({
-      id: p.grant_id,
-      agent_id: p.agent_id,
-      owner_id: procurementDetail.procurement.owner_id,
-      scopes: p.scopes,
-      spend_limit: p.spend_limit,
-      expires_at: p.expires_at,
-      revoked_at: p.revoked_at,
-      issuer: 'seyvixa-gateway',
-      agent_name: p.agent_name,
-      agent_status: p.agent_status,
-    }));
-  }, [procurementDetail]);
-
-  const budgetData = procurementDetail?.budget as BudgetProp | undefined;
-  const decisionsList = (procurementDetail?.decision_log ?? []) as DecisionItem[];
 
   return (
     <div className="min-h-screen bg-slate-50 py-8">
@@ -157,20 +142,7 @@ export default function TrustPage() {
           </div>
         ) : (
           <>
-            {/* Screen 2 Component 1: Agent Permissions Table (T9.6, T9.9, T9.10) */}
-            <section aria-label="Agent Permissions">
-              <PermissionsTable grants={grantsList} agents={defaultAgents} />
-            </section>
-
-            {/* Screen 2 Component 2: Budget Gauge & Reservations (T9.6, T9.9, T9.10) */}
-            <section aria-label="Budget Reservations">
-              <BudgetGauge budget={budgetData} agents={defaultAgents} />
-            </section>
-
-            {/* Screen 2 Component 3: Gateway Decision Log (T9.6, T9.9, T9.10) */}
-            <section aria-label="Policy Gateway Decision Log">
-              <DecisionLog decisions={decisionsList} agents={defaultAgents} />
-            </section>
+            {procurementDetail && <TrustData detail={procurementDetail} source={dataSource === 'api' ? 'api' : 'mock'} />}
 
             {/* Screen 2 Component 4: Purchase Approval Panel (T9.6, T9.9, T9.2b) */}
             <section aria-label="Purchase Approval">

@@ -6,12 +6,22 @@ import {
   createProcurementWithFallback,
   fetchProcurementWithFallback,
   getMockProcurementDetail,
+  procurementAgents,
+  procurementSourceLabel,
 } from "../../lib/api.ts";
 import { formatLkr } from "../../lib/format.ts";
 import type { SupplierQuoteItem } from "../components/QuoteTable.tsx";
 import type { PolicyEventItem } from "../components/AgentFeed.tsx";
 
 describe("T9.9 / T9.10 — Screen 1 Procurement Workspace Integration & States", () => {
+  it("DV5: labels stored and mock rows honestly and uses response agent identities", () => {
+    const detail = getMockProcurementDetail();
+    detail.permissions[0]!.agent_name = "Owner's stored agent";
+    assert.equal(procurementAgents(detail)[0]!.name, "Owner's stored agent");
+    assert.equal(procurementSourceLabel("api"), "Stored gateway data");
+    assert.equal(procurementSourceLabel("mock"), "Mock fixture");
+    assert.deepEqual(procurementAgents({ ...detail, permissions: [] }), []);
+  });
   it("loads procurement details and feeds QuoteTable and AgentFeed with typed data", async () => {
     const mockDetail = getMockProcurementDetail("40000000-0000-4000-8000-000000000001");
     const mockClient = createApiClient({
