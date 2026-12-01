@@ -7,6 +7,7 @@ import pg from "pg";
 import {
   agentGrantSchema,
   agentSchema,
+  agentStatusSchema,
   computeGrantIntegrityTag,
   procurementSchema,
   sha256Hex,
@@ -74,17 +75,21 @@ const users: User[] = [
   }),
 ];
 
+// D31: the policy check treats any status other than ACTIVE as inactive, so a lowercase value denies every agent action.
+// Parsing through the enum makes a wrong spelling fail here instead of at the first agent call.
+const ACTIVE = agentStatusSchema.parse("ACTIVE");
+
 const agents: Agent[] = [
   agentSchema.parse({
     id: PROCUREMENT_AGENT_ID,
     name: "Procurement Agent",
-    status: "active",
+    status: ACTIVE,
     credential_hash: sha256Hex(procurementAgentCred),
   }),
   agentSchema.parse({
     id: FINANCE_AGENT_ID,
     name: "Finance Agent",
-    status: "active",
+    status: ACTIVE,
     credential_hash: sha256Hex(financeAgentCred),
   }),
 ];
