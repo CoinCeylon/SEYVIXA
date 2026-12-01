@@ -14,7 +14,7 @@
 import { createBudgetGuard } from "@seyvixa/budget";
 import { sha256Hex, type ActionType, type ReasonCode } from "@seyvixa/shared";
 import type { Queryable } from "./agent-auth.ts";
-import { isChainAction, inspectForTransition, reconcileAction, type ChainPort, type PreparedChainTx } from "./chain-actions.ts";
+import { isChainAction, inspectForTransition, reconcileAction, type ChainPort, type PreparedChainTx, type SettlementSucceededHook } from "./chain-actions.ts";
 import { READ_ACTION_TYPES } from "./actions.ts";
 import { loadValidGrant } from "./grants.ts";
 import { POLICY_VERSION, checkPolicy, toCents, type PolicyCaller } from "./policy.ts";
@@ -78,7 +78,13 @@ export type ExecuteResult =
 type Denied = { denied: ReasonCode };
 
 export async function executeAction(
-  deps: { transaction: ExecuteTransaction; integrityKey: string; executors: Executors; chain?: ChainPort },
+  deps: {
+    transaction: ExecuteTransaction;
+    integrityKey: string;
+    executors: Executors;
+    chain?: ChainPort;
+    onSettlementSucceeded?: SettlementSucceededHook;
+  },
   input: { caller: PolicyCaller; actionId: string; ticket: string; signedTx?: string },
   now: Date,
 ): Promise<ExecuteResult> {
@@ -98,7 +104,11 @@ export async function executeAction(
         isChainAction(peek.action_type as string) &&
         (peek.status === "EXECUTING" || peek.status === "UNKNOWN")
       ) {
-        return await reconcileAction({ transaction, chain: deps.chain }, { actionId, signedTx: input.signedTx }, now);
+        return await reconcileAction(
+          { transaction, chain: deps.chain, onSettlementSucceeded: deps.onSettlementSucceeded },
+          { actionId, signedTx: input.signedTx },
+          now,
+        );
       }
     } catch {
       return { ok: false, code: "INTERNAL_ERROR" };

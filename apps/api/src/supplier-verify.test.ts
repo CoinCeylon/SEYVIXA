@@ -4,6 +4,9 @@ import { describe, it } from "node:test";
 import {
   ALLOWLISTED_ISSUER_REF,
   MIDNIGHT_FALLBACK_LABEL,
+  MIDNIGHT_LEVEL_1_LABEL,
+  MIDNIGHT_LEVEL_2_LABEL,
+  createMidnightPreviewVerifier,
   issueChallenge,
   verifyProof,
 } from "./supplier-verify.ts";
@@ -541,6 +544,118 @@ describe("T5.5 — Midnight Supplier Verification Service & Replay Protection", 
       assert.equal(verifyBody.fallback_label, MIDNIGHT_FALLBACK_LABEL);
 
       await app.close();
+    });
+
+    it("enforces honest Level 2 label when unconfigured, fails closed on missing nonce/expiry, and upgrades to Level 1 only with a verified Midnight Preview indexer tx", async () => {
+      assert.equal(MIDNIGHT_FALLBACK_LABEL, MIDNIGHT_LEVEL_2_LABEL);
+
+      // 1. Missing challenge_nonce fails closed in fallback mode
+      const { db: dbMissing } = createMockDb();
+      const ch1 = await issueChallenge(dbMissing, {
+        ownerId: OWNER_ID,
+        procurementId: PROCUREMENT_ID,
+        supplierId: SUPPLIER_A_ID,
+        now: NOW,
+      });
+      assert.equal(ch1.kind, "CHALLENGE_ISSUED");
+      const missingNonceRes = await verifyProof(dbMissing, {
+        ownerId: OWNER_ID,
+        procurementId: PROCUREMENT_ID,
+        supplierId: SUPPLIER_A_ID,
+        challengeId: ch1.data.challenge_id,
+        proof: {
+          subject_id: SUPPLIER_A_ID,
+          issuer_ref: ALLOWLISTED_ISSUER_REF,
+          expiry_date: "2026-12-31T23:59:59.000Z",
+        },
+        now: NOW,
+      });
+      assert.equal(missingNonceRes.kind, "VERIFIED");
+      assert.equal(missingNonceRes.data.valid, false);
+      assert.equal(missingNonceRes.data.verification_mode, "simulated_fallback");
+      assert.equal(missingNonceRes.data.fallback_label, MIDNIGHT_LEVEL_2_LABEL);
+
+      // 2. Real Midnight Preview verifier upgrades to Level 1 when indexer confirms contract + supplier + nonce
+      const { db: dbLive } = createMockDb();
+      const ch2 = await issueChallenge(dbLive, {
+        ownerId: OWNER_ID,
+        procurementId: PROCUREMENT_ID,
+        supplierId: SUPPLIER_A_ID,
+        now: NOW,
+      });
+      assert.equal(ch2.kind, "CHALLENGE_ISSUED");
+      const contractAddr = "0200" + "aa".repeat(32);
+      const txHash = "bb".repeat(32);
+      const previewVerifier = createMidnightPreviewVerifier({
+        indexerUrl: "https://indexer.preview.midnight.network/api/v1/graphql",
+        contractAddress: contractAddr,
+        fetch: async () =>
+          new Response(
+            JSON.stringify({
+              data: {
+                transactions: [
+                  {
+                    hash: txHash,
+                    contractActions: [
+                      {
+                        address: contractAddr,
+                        state: {
+                          last_verified_supplier: SUPPLIER_A_ID,
+                          last_challenge_nonce: ch2.data.challenge_nonce,
+                        },
+                      },
+                    ],
+                  },
+                ],
+              },
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          ),
+      });
+
+      const level1Res = await verifyProof(dbLive, {
+        ownerId: OWNER_ID,
+        procurementId: PROCUREMENT_ID,
+        supplierId: SUPPLIER_A_ID,
+        challengeId: ch2.data.challenge_id,
+        proof: { tx_hash: txHash },
+        now: NOW,
+        midnightVerifier: previewVerifier,
+      });
+      assert.equal(level1Res.kind, "VERIFIED");
+      assert.equal(level1Res.data.valid, true);
+      assert.equal(level1Res.data.verification_mode, "midnight_preview_zk");
+      assert.equal(level1Res.data.fallback_label, MIDNIGHT_LEVEL_1_LABEL);
+      assert.equal(level1Res.data.midnight_tx_hash, txHash);
+
+      // 3. Unreachable Midnight Preview indexer fails closed (valid: false)
+      const { db: dbDown } = createMockDb();
+      const ch3 = await issueChallenge(dbDown, {
+        ownerId: OWNER_ID,
+        procurementId: PROCUREMENT_ID,
+        supplierId: SUPPLIER_A_ID,
+        now: NOW,
+      });
+      assert.equal(ch3.kind, "CHALLENGE_ISSUED");
+      const downVerifier = createMidnightPreviewVerifier({
+        indexerUrl: "https://indexer.preview.midnight.network/api/v1/graphql",
+        contractAddress: contractAddr,
+        fetch: async () => {
+          throw new Error("ECONNREFUSED");
+        },
+      });
+      const downRes = await verifyProof(dbDown, {
+        ownerId: OWNER_ID,
+        procurementId: PROCUREMENT_ID,
+        supplierId: SUPPLIER_A_ID,
+        challengeId: ch3.data.challenge_id,
+        proof: { tx_hash: txHash },
+        now: NOW,
+        midnightVerifier: downVerifier,
+      });
+      assert.equal(downRes.kind, "VERIFIED");
+      assert.equal(downRes.data.valid, false);
+      assert.match(downRes.data.reason ?? "", /unreachable/i);
     });
   });
 });

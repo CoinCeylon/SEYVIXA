@@ -9,10 +9,12 @@ import pg from "pg";
 import { createBudgetGuard, createGetBudget } from "@seyvixa/budget";
 import { BlockfrostProvider, getTxStatus, submitTx } from "@seyvixa/chain";
 import { buildApp } from "./app.ts";
-import { reconcileOpenActions, type ChainPort } from "./chain-actions.ts";
+import { reconcileOpenActions, type ChainPort, type SettlementSucceededHook } from "./chain-actions.ts";
 import { createConnectorClient } from "./connector-client.ts";
 import { loadApiConfig } from "./config.ts";
 import { poolTransaction } from "./pool-transaction.ts";
+import { ensureSettlementReceipts } from "./receipts.ts";
+import { createMidnightPreviewVerifier } from "./supplier-verify.ts";
 
 const config = loadApiConfig(process.env);
 const pool = new pg.Pool({ connectionString: config.databaseUrl });
@@ -43,6 +45,24 @@ const chain: ChainPort = {
 };
 
 const transaction = poolTransaction(pool);
+const rawReceiptKey = process.env.RECEIPT_SIGNING_PRIVATE_KEY?.trim() ?? "";
+const hasReceiptSigningKey = rawReceiptKey.length > 0 && !/^(replace_me|fake-)/i.test(rawReceiptKey);
+const onSettlementSucceeded: SettlementSucceededHook | undefined = hasReceiptSigningKey
+  ? async ({ ownerId, procurementId }) => {
+      await ensureSettlementReceipts(pool, ownerId, procurementId);
+    }
+  : undefined;
+
+const midnightIndexerUrl = process.env.MIDNIGHT_INDEXER_URL?.trim() ?? "";
+const midnightContractAddress = process.env.MIDNIGHT_ELIGIBILITY_CONTRACT_ADDRESS?.trim() ?? "";
+const midnightVerifier =
+  midnightIndexerUrl.length > 0 && midnightContractAddress.length > 0
+    ? createMidnightPreviewVerifier({
+        indexerUrl: midnightIndexerUrl,
+        contractAddress: midnightContractAddress,
+      })
+    : undefined;
+
 const app = buildApp({
   db: pool,
   ownerLogin: config.ownerLogin,
@@ -50,9 +70,11 @@ const app = buildApp({
   secureCookie: config.secureCookie,
   escrow: config.escrow,
   escrowPrepare: { scriptAddress: config.escrow.scriptAddress, fetcher: provider, evaluator: provider },
+  midnightVerifier,
   budget: createBudgetGuard(transaction),
   transaction,
   chain,
+  onSettlementSucceeded,
   // BC: the gateway is the only holder of the connector credential. Read actions call the connectors through it.
   connectors: createConnectorClient({ baseUrl: config.connectorUrl, credential: config.connectorCredential }),
   // T4.3: Real read-only budget summary for GET /api/procurements/:id
@@ -63,7 +85,7 @@ const app = buildApp({
 // If the chain provider is down at start-up the sweep is skipped, not fatal: the API still refuses to execute anything
 // it cannot inspect, and an owner's retry reconciles the same actions. A crash loop would only hide that.
 try {
-  const swept = await reconcileOpenActions({ transaction, chain }, new Date());
+  const swept = await reconcileOpenActions({ transaction, chain, onSettlementSucceeded }, new Date());
   app.log.info({ event: "startup_reconcile", checked: swept.checked, decided: swept.decided }, "start-up reconciliation done");
 } catch {
   app.log.error({ event: "startup_reconcile_failed" }, "start-up reconciliation failed; open escrow actions are reconciled on retry");

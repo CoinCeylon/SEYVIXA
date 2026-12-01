@@ -32,6 +32,7 @@ import {
 import { validateReceiptV0 } from "../../../schemas/validate-receipt-v0.mjs";
 import type { Queryable } from "./agent-auth.ts";
 import {
+  findLatestOwnedReceiptByView,
   getOwnedReceipt,
   insertSignedReceipt,
   loadReceiptGenerationRows,
@@ -422,14 +423,68 @@ export async function generateReceipt(
   return signedReceipt;
 }
 
+export interface EnsureSettlementReceiptsResult {
+  readonly verification: { readonly receipt_id: string; readonly created: boolean };
+  readonly full: { readonly receipt_id: string; readonly created: boolean };
+}
+
+/**
+ * Idempotently ensures both `"verification"` and `"full"` signed receipts exist for a settled
+ * procurement (Blueprint §6.8, T8.1). Re-running on reconciliation retries or server restarts
+ * reuses the existing stored rows without creating duplicates.
+ */
+export async function ensureSettlementReceipts(
+  db: Queryable,
+  ownerId: string,
+  procurementId: string,
+  deps: GenerateReceiptDeps = {},
+): Promise<EnsureSettlementReceiptsResult> {
+  const normalizedProcurementId = procurementId.toLowerCase();
+
+  const ensureOne = async (
+    view: ReceiptView,
+  ): Promise<{ readonly receipt_id: string; readonly created: boolean }> => {
+    const existing = await findLatestOwnedReceiptByView(db, ownerId, normalizedProcurementId, view);
+    if (existing !== null) {
+      return { receipt_id: existing.id, created: false };
+    }
+    const generated = await generateReceipt(db, ownerId, normalizedProcurementId, view, deps);
+    return { receipt_id: String(generated.receipt_id), created: true };
+  };
+
+  const verification = await ensureOne("verification");
+  const full = await ensureOne("full");
+  return { verification, full };
+}
+
+export interface VerificationCheckBreakdown {
+  /** Checks 1–2: offline cryptographic checks (pinned Ed25519 receipt signature + CIP-30 COSE_Sign1 owner approval). */
+  readonly offline_checks: VerificationReport["checks"];
+  /** Checks 3–5: online Cardano Preprod blockchain checks (lock UTxO/datum, salted commitment, settlement spend). */
+  readonly online_chain_checks: VerificationReport["checks"];
+  /** Check 6: Midnight eligibility reference (honest level label). */
+  readonly midnight_checks: VerificationReport["checks"];
+}
+
 export type VerifyStoredReceiptResult =
   | {
       readonly ok: true;
       readonly receipt_id: string;
       readonly report: VerificationReport;
+      /** Signed privacy-minimised verification receipt JSON (never populated for `full` view). */
+      readonly verification_receipt: Record<string, unknown> | null;
+      readonly verification_breakdown: VerificationCheckBreakdown;
     }
   | { readonly ok: false; readonly status: 404; readonly error: "NOT_FOUND" }
   | { readonly ok: false; readonly status: 500; readonly error: "INTERNAL_ERROR" };
+
+function splitVerificationChecks(checks: VerificationReport["checks"]): VerificationCheckBreakdown {
+  return {
+    offline_checks: checks.filter((c) => c.check === 1 || c.check === 2),
+    online_chain_checks: checks.filter((c) => c.check >= 3 && c.check <= 5),
+    midnight_checks: checks.filter((c) => c.check === 6),
+  };
+}
 
 /**
  * Loads an owner-scoped stored receipt (`receipts` joined with `procurements.owner_id`, D27)
@@ -472,23 +527,26 @@ export async function verifyStoredReceipt(
   ) {
     const view: "full" | "verification" | "unknown" =
       parsedRecord.view === "full" || parsedRecord.view === "verification" ? parsedRecord.view : "unknown";
+    const report: VerificationReport = {
+      verdict: "REJECTED",
+      view,
+      fallbackLabel: null,
+      midnightNote: MIDNIGHT_HONEST_NOTE,
+      checks: [
+        {
+          check: 1,
+          name: "Trusted key, schema & receipt signature",
+          status: "fail",
+          message: "Stored receipt row metadata (key_id, view, or procurement_id) does not match signed payload.",
+        },
+      ],
+    };
     return {
       ok: true,
       receipt_id: row.id,
-      report: {
-        verdict: "REJECTED",
-        view,
-        fallbackLabel: null,
-        midnightNote: MIDNIGHT_HONEST_NOTE,
-        checks: [
-          {
-            check: 1,
-            name: "Trusted key, schema & receipt signature",
-            status: "fail",
-            message: "Stored receipt row metadata (key_id, view, or procurement_id) does not match signed payload.",
-          },
-        ],
-      },
+      report,
+      verification_receipt: null,
+      verification_breakdown: splitVerificationChecks(report.checks),
     };
   }
 
@@ -502,5 +560,7 @@ export async function verifyStoredReceipt(
     ok: true,
     receipt_id: row.id,
     report,
+    verification_receipt: row.view === "verification" ? receiptObj : null,
+    verification_breakdown: splitVerificationChecks(report.checks),
   };
 }

@@ -137,7 +137,20 @@ export function createChainExecutors(chain: ChainPort): Executors {
   return { ESCROW_LOCK: executor, ESCROW_RELEASE: executor, ESCROW_REFUND: executor };
 }
 
-export type ReconcileDeps = { transaction: ExecuteTransaction; chain: ChainPort; windowMs?: number };
+export type SettlementSucceededHook = (input: {
+  ownerId: string;
+  procurementId: string;
+  actionId: string;
+  actionType: "ESCROW_RELEASE" | "ESCROW_REFUND";
+}) => Promise<void>;
+
+export type ReconcileDeps = {
+  transaction: ExecuteTransaction;
+  chain: ChainPort;
+  windowMs?: number;
+  /** Optional idempotent post-confirmation hook (e.g., auto-generating signed receipts on settlement SUCCEEDED). */
+  onSettlementSucceeded?: SettlementSucceededHook;
+};
 export type ReconcileResult =
   | { ok: true; actionId: string; status: "SUCCEEDED" | "FAILED" | "UNKNOWN"; externalRef: string | null }
   | { ok: false; code: ReasonCode };
@@ -291,6 +304,22 @@ export async function reconcileAction(
       }
       return next;
     });
+    if (
+      outcome === "SUCCEEDED" &&
+      (row.action_type === "ESCROW_RELEASE" || row.action_type === "ESCROW_REFUND") &&
+      deps.onSettlementSucceeded !== undefined
+    ) {
+      try {
+        await deps.onSettlementSucceeded({
+          ownerId: row.owner_id,
+          procurementId: row.procurement_id,
+          actionId: row.id,
+          actionType: row.action_type,
+        });
+      } catch {
+        // Never fail or roll back a confirmed on-chain settlement if optional receipt generation fails.
+      }
+    }
     return { ok: true, actionId: row.id, status: outcome, externalRef: txId };
   } catch {
     return { ok: false, code: "INTERNAL_ERROR" };

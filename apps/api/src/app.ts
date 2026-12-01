@@ -37,7 +37,7 @@ import {
   supplierExists,
 } from "./owner-scope.ts";
 import { approveAction, type ApprovalFailure } from "./approvals.ts";
-import { createChainExecutors, type ChainPort } from "./chain-actions.ts";
+import { createChainExecutors, type ChainPort, type SettlementSucceededHook } from "./chain-actions.ts";
 import type { ConnectorClient } from "./connector-client.ts";
 import { createReadExecutors } from "./read-actions.ts";
 import {
@@ -55,6 +55,7 @@ import {
   issueChallengeRequestSchema,
   verifyProof,
   verifyProofRequestSchema,
+  type MidnightProofVerifier,
 } from "./supplier-verify.ts";
 import { DEFAULT_EXECUTORS, executeAction, type ExecuteTransaction, type Executors } from "./execute.ts";
 import { createTicket } from "./tickets.ts";
@@ -135,6 +136,8 @@ export type AppOptions = {
   escrowPrepare?: EscrowPrepareDeps;
   // T8.6: receipt verification configuration for GET /api/receipts/:id/verify (configured trusted fingerprint + chainReader).
   receiptVerify?: ReceiptVerifyRouteDeps;
+  // T5.5 / T5.4-R: optional live Midnight Preview ZK proof verifier. When omitted, POST /api/suppliers/:id/verify stays honestly at Level 2.
+  midnightVerifier?: MidnightProofVerifier;
   // The budget guard (T4.1a) for POST /api/budget/reservations. Without it that route answers 500.
   budget?: BudgetGuard;
   // T1.3a: runs one database transaction for POST /api/actions/execute (a pooled BEGIN/COMMIT in production, a
@@ -144,6 +147,8 @@ export type AppOptions = {
   // T1.3b, T1.3c: the chain. With it, escrow actions get real executors and retries reconcile. Without it they are
   // not executable (ACTION_NOT_EXECUTABLE). Built in main.ts from the chain config (BB).
   chain?: ChainPort;
+  // Optional idempotent hook run after ESCROW_RELEASE / ESCROW_REFUND reconciles to SUCCEEDED (e.g., auto-generating signed receipts).
+  onSettlementSucceeded?: SettlementSucceededHook;
   // BC: the connector client. With it, read actions (search, quote read, file read) get executors. Without it they are
   // not executable (ACTION_NOT_EXECUTABLE). Only the gateway holds the connector credential (Blueprint 6.2).
   connectors?: ConnectorClient;
@@ -620,6 +625,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
         transaction: options.transaction,
         integrityKey,
         chain: options.chain,
+        onSettlementSucceeded: options.onSettlementSucceeded,
         executors: {
           ...DEFAULT_EXECUTORS,
           ...(options.chain === undefined ? {} : createChainExecutors(options.chain)),
@@ -735,6 +741,8 @@ export function buildApp(options: AppOptions): FastifyInstance {
       fallback_label: result.report.fallbackLabel,
       midnight_note: result.report.midnightNote,
       checks: result.report.checks,
+      verification_breakdown: result.verification_breakdown,
+      verification_receipt: result.verification_receipt,
       independent_verifier_note: "Server convenience check only; run tools/verifier CLI with your out-of-band fingerprint for independent verification.",
     });
   });
@@ -765,6 +773,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
         proof: parse.data.proof,
         verificationDate: parse.data.verification_date,
         now: options.now?.(),
+        midnightVerifier: options.midnightVerifier,
       });
       if (result.kind === "BAD_REQUEST") {
         return reply.code(result.status).send({ error: result.reason });
