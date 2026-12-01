@@ -47,6 +47,7 @@ const app = buildApp({
   db: pool,
   ownerLogin: config.ownerLogin,
   integrityKey: config.integrityKey,
+  secureCookie: config.secureCookie,
   escrow: config.escrow,
   escrowPrepare: { scriptAddress: config.escrow.scriptAddress, fetcher: provider, evaluator: provider },
   budget: createBudgetGuard(transaction),
