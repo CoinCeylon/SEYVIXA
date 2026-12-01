@@ -65,6 +65,7 @@ import {
   POLICY_VERSION,
   checkPolicy,
   isEscrowAction,
+  procurementForEvent,
   recordPolicyEvent,
   type PolicyResult,
 } from "./policy.ts";
@@ -288,7 +289,8 @@ export function buildApp(options: AppOptions): FastifyInstance {
       );
 
     if (result.decision === "DENY") {
-      await recordPolicyEvent(db, { agentId, tool, resource, result });
+      const procurementId = agentId === null ? null : await procurementForEvent(db, agentId, parameters, integrityKey, now());
+      await recordPolicyEvent(db, { agentId, tool, resource, result, procurementId });
       logDecision();
       const response = gatewayResponseSchema.parse({
         decision: "DENY",
