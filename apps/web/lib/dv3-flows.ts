@@ -121,7 +121,23 @@ export interface VerifyReceiptApiResponse {
   readonly fallback_label: string | null;
   readonly midnight_note: string;
   readonly checks: ReadonlyArray<ReceiptVerifyCheck>;
+  readonly verification_breakdown?: {
+    readonly offline_checks: ReadonlyArray<ReceiptVerifyCheck>;
+    readonly online_chain_checks: ReadonlyArray<ReceiptVerifyCheck>;
+    readonly midnight_checks: ReadonlyArray<ReceiptVerifyCheck>;
+  };
+  /** Exact signed privacy-minimised verification receipt JSON (never populated for `full` view). */
+  readonly verification_receipt?: Record<string, unknown> | null;
   readonly independent_verifier_note?: string;
+}
+
+/**
+ * Builds the exact standalone CLI command to independently verify a downloaded `verification` receipt
+ * against the published SEYVIXA TrustOS Ed25519 receipt key fingerprint (Blueprint §6.8).
+ */
+export function buildIndependentVerifierCliCommand(receiptId: string): string {
+  const safeId = receiptId.trim().replace(/[^a-zA-Z0-9_-]/g, '') || 'receipt';
+  return `node --env-file=.env tools/verifier/src/cli.ts --receipt receipt-${safeId}.json --trusted-fingerprint ${PUBLISHED_RECEIPT_KEY_FINGERPRINT}`;
 }
 
 export interface GatewayFetchOptions {

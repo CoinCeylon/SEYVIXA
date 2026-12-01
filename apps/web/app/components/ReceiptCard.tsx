@@ -6,6 +6,7 @@ import defaultAction from '../../mocks/action.json';
 import { formatLkr } from '../../lib/format';
 import {
   PUBLISHED_RECEIPT_KEY_FINGERPRINT,
+  buildIndependentVerifierCliCommand,
   computeBrowserActionHashHex,
   getReceiptVerification,
   type VerifyReceiptApiResponse,
@@ -36,6 +37,7 @@ export default function ReceiptCard({
   const [apiVerifyError, setApiVerifyError] = useState<{ code: string; message: string } | null>(null);
   const [isTamperedDemo, setIsTamperedDemo] = useState<boolean>(false);
   const [copiedFingerprint, setCopiedFingerprint] = useState<boolean>(false);
+  const [copiedCli, setCopiedCli] = useState<boolean>(false);
   const [mockActionSha256, setMockActionSha256] = useState<string>('');
 
   useEffect(() => {
@@ -79,6 +81,29 @@ export default function ReceiptCard({
 
   const handleToggleTamper = () => {
     setIsTamperedDemo((prev) => !prev);
+  };
+
+  const handleDownloadVerificationReceipt = () => {
+    if (!apiVerifyReport?.verification_receipt || typeof window === 'undefined') return;
+    const safeId = apiVerifyReport.receipt_id.replace(/[^a-zA-Z0-9_-]/g, '') || 'receipt';
+    const blob = new Blob([JSON.stringify(apiVerifyReport.verification_receipt, null, 2)], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `receipt-${safeId}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleCopyCliCommand = () => {
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      const id = apiVerifyReport?.receipt_id ?? receiptIdInput;
+      void navigator.clipboard.writeText(buildIndependentVerifierCliCommand(id));
+      setCopiedCli(true);
+      setTimeout(() => setCopiedCli(false), 2000);
+    }
   };
 
   const displayedVerdict = isTamperedDemo
@@ -201,18 +226,62 @@ export default function ReceiptCard({
         )}
 
         {apiVerifyReport && (
-          <div role="status" className="p-3 rounded-lg border border-slate-300 bg-white space-y-2">
-            <div className="font-bold text-slate-900">
-              Live API Verdict: <code className="font-mono">{apiVerifyReport.verdict}</code> (view: {apiVerifyReport.view})
+          <div role="status" className="p-3 rounded-lg border border-slate-300 bg-white space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="font-bold text-slate-900">
+                Live API Verdict: <code className="font-mono">{apiVerifyReport.verdict}</code> (view: {apiVerifyReport.view})
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {apiVerifyReport.verification_receipt && (
+                  <button
+                    type="button"
+                    onClick={handleDownloadVerificationReceipt}
+                    className="px-3 py-1 rounded border border-slate-300 bg-slate-900 text-white font-semibold text-[11px] hover:bg-slate-800"
+                  >
+                    Download Signed Receipt JSON
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleCopyCliCommand}
+                  className="px-3 py-1 rounded border border-slate-300 bg-white text-slate-800 font-medium text-[11px] hover:bg-slate-50"
+                >
+                  {copiedCli ? 'Copied CLI Command' : 'Copy Independent CLI Command'}
+                </button>
+              </div>
             </div>
-            <p className="text-[11px] text-slate-600">{apiVerifyReport.midnight_note}</p>
-            <ul className="space-y-1 text-[11px]">
-              {apiVerifyReport.checks.map((c) => (
-                <li key={c.check} className="font-mono text-slate-800">
-                  [{c.status}] Check {c.check} ({c.name}): {c.message}
-                </li>
-              ))}
-            </ul>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-[11px]">
+              <div className="p-2.5 rounded border border-slate-200 bg-slate-50 space-y-1">
+                <div className="font-semibold text-slate-900">Offline Signature Verification (Checks 1–2)</div>
+                <ul className="space-y-1">
+                  {(apiVerifyReport.verification_breakdown?.offline_checks ??
+                    apiVerifyReport.checks.filter((c) => c.check === 1 || c.check === 2)
+                  ).map((c) => (
+                    <li key={c.check} className="font-mono text-slate-800">
+                      [{c.status}] Check {c.check} ({c.name}): {c.message}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <div className="p-2.5 rounded border border-slate-200 bg-slate-50 space-y-1">
+                <div className="font-semibold text-slate-900">Online Cardano Preprod Verification (Checks 3–5)</div>
+                <ul className="space-y-1">
+                  {(apiVerifyReport.verification_breakdown?.online_chain_checks ??
+                    apiVerifyReport.checks.filter((c) => c.check >= 3 && c.check <= 5)
+                  ).map((c) => (
+                    <li key={c.check} className="font-mono text-slate-800">
+                      [{c.status}] Check {c.check} ({c.name}): {c.message}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+
+            <div className="p-2.5 rounded border border-amber-200 bg-amber-50/70 text-[11px] space-y-1">
+              <div className="font-semibold text-amber-950">Midnight Reference (Check 6)</div>
+              <p className="text-amber-900">{apiVerifyReport.midnight_note}</p>
+            </div>
           </div>
         )}
       </div>
