@@ -4,6 +4,7 @@
 // Security rule: Never expands permissions, never lets AI explanations override deterministic checks,
 // and never relaxes budget, eligibility, or deadline hard constraints automatically.
 
+import { canonicalize, sha256Hex } from "@seyvixa/shared";
 import { z } from "zod";
 import type { LlmProvider } from "./llm-provider.ts";
 import { formatCentsToLkr, multiplyCentsByQuantity, parseLkrToCents } from "./money.ts";
@@ -12,6 +13,90 @@ import type {
   OwnerRequirements,
   SupplierQuote,
 } from "./types.ts";
+
+export interface ServerProcurementRecord {
+  id: string;
+  owner_id: string;
+  description: string;
+  budget: string;
+  status: string;
+}
+
+export interface OwnerConfirmationBinding {
+  procurement_id: string;
+  owner_id: string;
+  requirements_hash: string;
+  confirmed_at: string;
+}
+
+/**
+ * Computes a deterministic SHA-256 binding hash tying extracted requirements to the
+ * authenticated, server-controlled procurement record (prevents caller-supplied boolean spoofing).
+ */
+export function computeRequirementsBindingHash(
+  serverProcurement: ServerProcurementRecord,
+  requirements: OwnerRequirements
+): string {
+  const budgetCents = parseLkrToCents(serverProcurement.budget);
+  const reqBudgetCents = parseLkrToCents(requirements.max_budget_lkr);
+  const canonical = canonicalize({
+    procurement_id: serverProcurement.id.toLowerCase(),
+    owner_id: serverProcurement.owner_id.toLowerCase(),
+    server_budget_lkr: budgetCents !== null ? formatCentsToLkr(budgetCents) : serverProcurement.budget,
+    required_quantity: requirements.required_quantity,
+    max_budget_lkr: reqBudgetCents !== null ? formatCentsToLkr(reqBudgetCents) : requirements.max_budget_lkr,
+    max_delivery_days: requirements.max_delivery_days,
+    eligibility_required: requirements.eligibility_required,
+  });
+  return sha256Hex(canonical);
+}
+
+/**
+ * Verifies that owner confirmation is cryptographically bound to the authenticated
+ * server-controlled procurement record. A caller-supplied boolean alone is rejected.
+ */
+export function verifyServerBoundConfirmation(
+  serverProcurement: ServerProcurementRecord | undefined,
+  requirements: OwnerRequirements,
+  binding: OwnerConfirmationBinding | undefined
+): { ok: true } | { ok: false; reason_code: string; detail: string } {
+  if (!serverProcurement || !binding) {
+    return {
+      ok: false,
+      reason_code: "OWNER_CONFIRMATION_REQUIRED",
+      detail:
+        "Owner confirmation must be bound to an authenticated server-controlled procurement record (caller-supplied booleans are not accepted).",
+    };
+  }
+  if (
+    binding.procurement_id.toLowerCase() !== serverProcurement.id.toLowerCase() ||
+    binding.owner_id.toLowerCase() !== serverProcurement.owner_id.toLowerCase()
+  ) {
+    return {
+      ok: false,
+      reason_code: "OWNER_CONFIRMATION_MISMATCH",
+      detail: "Owner confirmation binding does not match the authenticated server procurement owner/id.",
+    };
+  }
+  const serverBudgetCents = parseLkrToCents(serverProcurement.budget);
+  const reqBudgetCents = parseLkrToCents(requirements.max_budget_lkr);
+  if (serverBudgetCents === null || reqBudgetCents === null || reqBudgetCents > serverBudgetCents) {
+    return {
+      ok: false,
+      reason_code: "OWNER_CONFIRMATION_BUDGET_EXCEEDS_SERVER",
+      detail: "Confirmed requirement budget cannot exceed the server-stored procurement budget.",
+    };
+  }
+  const expectedHash = computeRequirementsBindingHash(serverProcurement, requirements);
+  if (binding.requirements_hash !== expectedHash) {
+    return {
+      ok: false,
+      reason_code: "OWNER_CONFIRMATION_MISMATCH",
+      detail: "Requirements hash mismatch: requirements were modified after owner confirmation.",
+    };
+  }
+  return { ok: true };
+}
 
 const extractedRequirementsSchema = z
   .object({
