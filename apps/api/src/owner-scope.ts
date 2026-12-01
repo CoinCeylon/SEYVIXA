@@ -7,6 +7,27 @@ import type { Queryable } from "./agent-auth.ts";
 
 const iso = (value: unknown): string => (value as Date).toISOString();
 
+// DV5 A, Blueprint 4.3/7/9: each query independently binds the session owner and procurement.
+export async function settlementSummary(db: Queryable, ownerId: string, procurementId: string) {
+  const values = [ownerId, procurementId];
+  const actions = await db.query(
+    `SELECT a.id, a.action_type, a.status, a.external_ref FROM actions a
+       JOIN procurements p ON p.id = a.procurement_id
+      WHERE p.owner_id = $1 AND a.owner_id = $1 AND p.id = $2 ORDER BY a.updated_at, a.id`, values);
+  const settlements = await db.query(
+    `SELECT DISTINCT c.id, c.chain, c.network, c.kind, c.tx_hash, c.escrow_utxo_ref, c.action_commitment, c.status
+       FROM chain_transactions c JOIN actions a ON a.external_ref = c.tx_hash
+       JOIN procurements p ON p.id = a.procurement_id
+      WHERE p.owner_id = $1 AND a.owner_id = $1 AND p.id = $2
+        AND c.chain = 'cardano' AND c.network = 'preprod' AND c.kind = a.action_type
+      ORDER BY c.id`, values);
+  const receipt = await db.query(
+    `SELECT r.id FROM receipts r JOIN procurements p ON p.id = r.procurement_id
+      WHERE p.owner_id = $1 AND p.id = $2 AND r.view = 'verification'
+      ORDER BY r.created_at DESC, r.id DESC LIMIT 1`, values);
+  return { actions: actions.rows, settlements: settlements.rows, receipt_id: receipt.rows[0]?.id ?? null };
+}
+
 export async function getOwnedProcurement(db: Queryable, ownerId: string, procurementId: string): Promise<Procurement | null> {
   const result = await db.query(
     "SELECT id, owner_id, description, budget::text AS budget, status FROM procurements WHERE id = $1 AND owner_id = $2",
