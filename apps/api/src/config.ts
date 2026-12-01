@@ -20,6 +20,8 @@ export type ApiConfig = {
   chain: ChainConfig;
   host: string;
   port: number;
+  // Secure flag on the session cookie. True unless SESSION_COOKIE_SECURE=false (local HTTP loopback only).
+  secureCookie: boolean;
 };
 
 const MIN_SECRET_LENGTH = 32;
@@ -63,6 +65,12 @@ export function loadApiConfig(env: Env): ApiConfig {
   // Local runs listen on the loopback address only. The compose service sets API_HOST=0.0.0.0 inside its container.
   const host = env.API_HOST?.trim() || "127.0.0.1";
 
+  // Browsers drop a Secure cookie sent over plain HTTP, so the compose stack on http://127.0.0.1 needs it off.
+  // Only the exact words true and false are accepted, and unset means true.
+  const secureRaw = env.SESSION_COOKIE_SECURE?.trim() ?? "";
+  if (secureRaw !== "" && secureRaw !== "true" && secureRaw !== "false") throw new Error("SESSION_COOKIE_SECURE must be true or false");
+  const secureCookie = secureRaw !== "false";
+
   return {
     databaseUrl,
     ownerLogin,
@@ -73,5 +81,6 @@ export function loadApiConfig(env: Env): ApiConfig {
     chain,
     host,
     port,
+    secureCookie,
   };
 }

@@ -4,7 +4,9 @@
 !.env.example
 **/node_modules
 **/.next
-keys
+# Keep private keys out of the image. The published receipt public key stays in: the verifier reads it (T8.6).
+keys/*
+!keys/receipt-signing-public.json
 **/*.skey
 **/*.key
 **/*.pem

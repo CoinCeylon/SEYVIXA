@@ -111,12 +111,15 @@ export async function insertQuote(
   };
 }
 
+// EXECUTE_OUTCOME rows carry decision SUCCEEDED, FAILED or UNKNOWN, which the decision schema rejects, so both reads
+// here keep only policy decisions.
 // Screen 2 decision log for one procurement of this owner, newest first, at most 100 rows (decision D1, D27).
 export async function listDecisionLog(db: Queryable, ownerId: string, procurementId: string) {
   const result = await db.query(
     `SELECT e.id, e.agent_id, e.action, e.decision, e.reason_code, e.created_at, e.procurement_id, e.action_id, e.resource
        FROM policy_events e JOIN procurements p ON p.id = e.procurement_id
       WHERE p.owner_id = $1 AND e.procurement_id = $2
+        AND e.decision IN ('ALLOW', 'DENY', 'APPROVAL_REQUIRED')
       ORDER BY e.created_at DESC, e.id DESC LIMIT 100`,
     [ownerId, procurementId],
   );
@@ -510,6 +513,7 @@ export async function loadReceiptGenerationRows(
        JOIN procurements p ON p.id = e.procurement_id
        LEFT JOIN agents a ON a.id = e.agent_id
       WHERE p.owner_id = $1 AND e.procurement_id = $2
+        AND e.decision IN ('ALLOW', 'DENY', 'APPROVAL_REQUIRED')
       ORDER BY e.created_at ASC, e.id ASC`,
     [ownerId, procurementId],
   );

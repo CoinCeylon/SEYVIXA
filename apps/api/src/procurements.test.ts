@@ -342,6 +342,12 @@ describe("owner-scope helpers filter by owner on their own (defence in depth, de
     const scope = await import("./owner-scope.ts");
     assert.equal((await scope.listQuotes(db, ownerId, id)).length, 1);
     assert.equal((await scope.listDecisionLog(db, ownerId, id)).length, 2);
+    // An EXECUTE_OUTCOME row (decision SUCCEEDED) must not reach the decision log, whose schema allows only policy decisions.
+    await db.query(
+      "INSERT INTO policy_events (agent_id, action, decision, reason_code, resource, procurement_id) VALUES (NULL, 'EXECUTE_OUTCOME', 'SUCCEEDED', 'SUCCEEDED', 'actions/x', $1)",
+      [id],
+    );
+    assert.equal((await scope.listDecisionLog(db, ownerId, id)).length, 2);
     assert.deepEqual(await scope.listQuotes(db, otherOwnerId, id), []);
     assert.deepEqual(await scope.listDecisionLog(db, otherOwnerId, id), []);
     assert.equal(await scope.getOwnedProcurement(db, otherOwnerId, id), null);

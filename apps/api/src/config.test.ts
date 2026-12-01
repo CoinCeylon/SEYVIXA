@@ -49,4 +49,13 @@ describe("loadApiConfig", () => {
     assert.throws(() => loadApiConfig({ ...good, API_PORT: "70000" }), /API_PORT/);
     assert.equal(loadApiConfig({ ...good, API_PORT: "4100", API_HOST: "0.0.0.0" }).host, "0.0.0.0");
   });
+
+  test("the session cookie is Secure unless SESSION_COOKIE_SECURE is exactly false", () => {
+    assert.equal(loadApiConfig(good).secureCookie, true);
+    assert.equal(loadApiConfig({ ...good, SESSION_COOKIE_SECURE: "true" }).secureCookie, true);
+    assert.equal(loadApiConfig({ ...good, SESSION_COOKIE_SECURE: "false" }).secureCookie, false);
+    for (const bad of ["0", "no", "False", "off"]) {
+      assert.throws(() => loadApiConfig({ ...good, SESSION_COOKIE_SECURE: bad }), /SESSION_COOKIE_SECURE/, bad);
+    }
+  });
 });
