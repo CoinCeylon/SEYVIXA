@@ -623,3 +623,42 @@ export async function getOwnedReceipt(
     procurement_id: row.procurement_id as string,
   };
 }
+
+/**
+ * Owner-scoped lookup for the latest stored receipt of a given view (`"full"` or `"verification"`)
+ * for a procurement (D27). Used by `ensureSettlementReceipts` to guarantee idempotent receipt generation.
+ */
+export async function findLatestOwnedReceiptByView(
+  db: Queryable,
+  ownerId: string,
+  procurementId: string,
+  view: "full" | "verification",
+): Promise<{
+  id: string;
+  view: string;
+  payload: string;
+  signature: string;
+  key_id: string;
+  created_at: string;
+  procurement_id: string;
+} | null> {
+  const result = await db.query(
+    `SELECT r.id, r.view, r.payload, r.signature, r.key_id, r.created_at, r.procurement_id
+       FROM receipts r
+       JOIN procurements p ON p.id = r.procurement_id
+      WHERE p.owner_id = $1 AND r.procurement_id = $2 AND r.view = $3
+      ORDER BY r.created_at DESC, r.id DESC LIMIT 1`,
+    [ownerId, procurementId, view],
+  );
+  const row = result.rows[0];
+  if (row === undefined) return null;
+  return {
+    id: row.id as string,
+    view: row.view as string,
+    payload: row.payload as string,
+    signature: row.signature as string,
+    key_id: row.key_id as string,
+    created_at: iso(row.created_at),
+    procurement_id: row.procurement_id as string,
+  };
+}
