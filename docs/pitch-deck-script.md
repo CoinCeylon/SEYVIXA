@@ -33,7 +33,7 @@
   - **AI Agents Ask Only:** Agents possess no private keys, no connector credentials, and no wallet.
   - **Independent Policy Gateway (`apps/api`):** Out-of-model authorization engine checks grants, enforces budget limits via database row locks, and writes immutable policy events.
   - **Human Owner Cryptographic Approval:** The owner signs the canonical action hash using their CIP-30 Cardano wallet.
-  - **Midnight Zero-Knowledge Privacy:** Suppliers prove compliance without revealing proprietary credentials.
+  - **Midnight (toolchain demo):** Supplier eligibility is simulated. The design lets a supplier prove a claim without revealing the credential. This is shown only if a real proof is wired (see DECISIONS T5.4-R).
   - **Cardano Conditional Escrow:** Test ADA held in an Aiken smart contract with salted action commitment, released only upon buyer cryptographic authorization.
   - **Verifiable Receipt:** Standalone verifier validates proofs against public keys without trusting SEYVIXA servers.
 
@@ -56,10 +56,10 @@
 
 ### Slide 7: Why On-Chain? (Cardano & Midnight)
 - **Why Cardano?**
-  - Non-custodial escrow: neither the AI agent nor SEYVIXA holds user funds.
+  - Buyer-controlled prototype escrow: the agent cannot release funds. Release needs the buyer's wallet signature. It is not neutral or trustless.
   - Deterministic eUTxO model ensures predictable execution fees and tamper-proof action commitment hashes stored in the datum.
 - **Why Midnight?**
-  - Zero-knowledge supplier credential validation: verifier learns the supplier is tax-compliant and accredited without revealing internal financial figures or identity credentials.
+  - Design goal: a verifier learns only that the supplier holds an unexpired credential from the allowlisted issuer, not the private fields. In this prototype the eligibility check is simulated (Level 2) until a real proof is deployed and verified.
 
 ### Slide 8: Business Model & Viability (Blueprint §15.3 & §15.4)
 - **Target Customer:** Small-to-medium hospitality and tourism businesses delegating recurring procurement to AI agents.
@@ -117,7 +117,7 @@
 ### Segment 5 & 6: Quote Comparison & Midnight Zero-Knowledge Verification (0:55 – 1:30)
 - **Visual:** Screen 1 Quote Table shows Supplier A, B, and C. Click through to Screen 3 (`http://localhost:3000/settlement`). Zoom into MidnightCard.
 - **Voiceover (0:55–1:30):**
-  > "The Procurement Agent proceeds safely, comparing legitimate quotes. But how do we know the winning supplier is eligible without exposing their private business data? On Screen 3, Midnight zero-knowledge proofs verify Supplier A's compliance in-circuit. The verifier proves the supplier's identity matches the credential and that it is unexpired, while keeping financial records and private identifiers completely shielded. Note our honest prototype label: supplier credentials currently use a simulated issuer."
+  > "The Procurement Agent proceeds safely, comparing legitimate quotes. But how do we know the winning supplier is eligible without exposing their private business data? On Screen 3, the Midnight card shows supplier eligibility. This is a Midnight toolchain demo and the eligibility check is simulated: we do not claim a verified proof. Our design aims to show that the credential matches the supplier and is unexpired, while the private fields stay hidden."
 - **Visual Highlight:** Two-column privacy panel: "What Stays Private" vs "What the Verifier Learns". Level 2 fallback badge visible.
 
 ---
@@ -130,7 +130,7 @@
 ---
 
 ### Segment 8: Cryptographic Human Owner Approval (1:45 – 2:05)
-- **Visual:** Screen 2 Approval Panel. Show canonical purchase action details: Supplier A, LKR 70,000, Action Hash `e3b0c44...`. CIP-30 Lace wallet popup appears.
+- **Visual:** Screen 2 Approval Panel. Show canonical purchase action details: Supplier A, LKR 70,000, Action Hash `<copy the real hash shown on screen; do not use a placeholder>`. CIP-30 Lace wallet popup appears.
 - **Voiceover (1:45–2:05):**
   > "Before any money moves, the human owner retains final authority. The owner reviews the exact purchase action and signs its canonical SHA-256 hash using their CIP-30 Cardano wallet. If anyone modifies the supplier or even one rupee, the hash mismatches and execution fails closed."
 - **Action:** User signs in wallet; status transitions to `APPROVED`.
@@ -138,23 +138,23 @@
 ---
 
 ### Segment 9: Cardano Preprod Escrow Settlement (2:05 – 2:30)
-- **Visual:** Screen 3 CardanoEscrowCard. Display Script Address, UTxO Lock Tx ID, and CardanoScan Preprod explorer link. Split-screen briefly showing Aiken validator test evidence (`manual-escrow.mjs` lock & release).
+- **Visual:** Screen 3 CardanoEscrowCard. Display Script Address, UTxO Lock Tx ID, and CardanoScan Preprod explorer link. If the live run is not done, state aloud that the transactions shown are from a scripted Preprod run (`manual-escrow.mjs`, T6.4), not from the gateway.
 - **Voiceover (2:05–2:30):**
   > "With owner approval secured, the gateway executes the action. On Cardano Preprod testnet, test ADA is locked into our Aiken escrow contract with the salted action commitment embedded in the datum. When goods arrive, the buyer's signature releases the funds to the supplier. As required by our honest boundaries, test ADA has zero monetary value and this represents a buyer-controlled prototype escrow."
 
 ---
 
 ### Segment 10: Verifiable Cryptographic Receipts (2:30 – 2:50)
-- **Visual:** Screen 3 ReceiptCard. Click "Verify Receipt" button (Green `VERIFIED`). Then click "Simulate Tamper Test" (Red `TAMPER_DETECTED: Hash Mismatch`).
+- **Visual:** Screen 3 ReceiptCard. Click "Verify Receipt" button (Green `VERIFIED`). Then click "Simulate Tamper Test" (Red `REJECTED`).
 - **Voiceover (2:30–2:50):**
   > "Finally, SEYVIXA produces an open v0 cryptographic receipt signed with our published public key. Anyone can independently verify the receipt against the blockchain using our standalone CLI. If even a single byte of the receipt payload is altered, verification fails immediately, guaranteeing complete audit integrity."
 
 ---
 
-### Segment 11: Why On-Chain & Summary (2:50 – 3:15)
+### Segment 11: Why On-Chain & Summary (2:50 – 3:00)
 - **Visual:** Full-screen summary slide (Slide 10) with GitHub repository URL and documentation links.
-- **Voiceover (2:50–3:15):**
-  > "Why blockchain? Because Cardano provides non-custodial conditional settlement that neither AI nor SEYVIXA can tamper with, and Midnight provides the zero-knowledge privacy businesses require. SEYVIXA lets small businesses embrace autonomous AI agents with bounded authority and cryptographic trust. Thank you."
+- **Voiceover (2:50–3:00):**
+  > "Why blockchain? Because a Cardano testnet escrow, controlled by the buyer, makes the release and refund rules checkable on chain, and Midnight is the privacy layer we are building toward. The escrow is a prototype and not neutral. SEYVIXA lets small businesses embrace autonomous AI agents with bounded authority and cryptographic trust. Thank you."
 
 ---
 
@@ -162,6 +162,6 @@
 
 - [ ] **Environment Check:** Ensure local API (`pnpm --filter @seyvixa/api dev`) and Next.js frontend (`pnpm --filter @seyvixa/web dev`) run cleanly with green Gateway connection badges.
 - [ ] **Wallet Preparation:** CIP-30 Lace or Eternl wallet connected to Cardano Preprod with sufficient test ADA for signing.
-- [ ] **Transaction Links:** Pre-load CardanoScan Preprod explorer tabs for Lock Tx (`d46e33...`) and Release Tx (`2adb1d...`).
+- [ ] **Transaction Links:** Pre-load CardanoScan Preprod explorer tabs for the Lock Tx and Release Tx of the run you show. Scripted run (T6.4): Lock `81d0df508315e3dc2d7a160d0f524dc9a07c146ed8deb8258edf65b637f947c8`, Release `f29ebca4216fd1d0ece8167a4a868555afded85a8c3a7637fdd8b58baa279a74`. Replace them with the live run's ids once DV4 is done.
 - [ ] **CLI Terminal:** Prepare standalone verifier terminal prompt: `pnpm verify-receipt --receipt receipts/sample-verified.json`.
-- [ ] **Discipline Adherence:** Verify on-screen fallback labels match Blueprint §13: Level 1 for Cardano Escrow ("buyer-controlled prototype"), Level 2 for Midnight ("simulated issuer").
+- [ ] **Discipline Adherence:** Verify on-screen fallback labels match Blueprint §13: Level 1 for Cardano Escrow ("buyer-controlled prototype"), Level 2 for Midnight ("Midnight toolchain demo (example contract). Supplier eligibility is simulated.") until a real proof is verified (DECISIONS T5.4-R).
