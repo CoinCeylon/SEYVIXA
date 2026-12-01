@@ -67,6 +67,8 @@ export interface TrustRagInput {
   /** Optional FinanceAgent to execute atomic budget reservation before proposal submission. */
   financeAgent?: FinanceAgent;
   reservationIdempotencyKey?: string;
+  /** When true, enforces server/workflow-side owner confirmation before proposing or reserving budget. */
+  requireOwnerConfirmation?: boolean;
 }
 
 export interface TrustRagResult {
@@ -552,6 +554,39 @@ export async function runTrustRagWorkflow(
         iterations,
         tool_calls: toolCalls,
         denied_calls: deniedCalls,
+        replanned: plan.replanned,
+        injection_signals_detected: injectionSignals,
+        token_usage: tokenUsage,
+        latency_ms: Date.now() - startedAt,
+      },
+    };
+  }
+
+  if (input.requireOwnerConfirmation && !requirements.confirmed_by_owner) {
+    const noProp = noProposalSchema.parse({
+      no_proposal: true,
+      rationale:
+        "Owner confirmation of extracted hard constraints is required server-side before submitting a purchase proposal.",
+    });
+    pushTrace({
+      stage: "DENIED",
+      decision: "DENY",
+      reason_code: "OWNER_CONFIRMATION_REQUIRED",
+      detail: noProp.rationale,
+    });
+    return {
+      execution_mode: executionMode,
+      model: modelName,
+      requirements,
+      evidence,
+      evidence_bindings: evidence.map((e) => e.evidence_id),
+      proposal: noProp,
+      explanation: plan.explanation,
+      trace,
+      metrics: {
+        iterations,
+        tool_calls: toolCalls,
+        denied_calls: deniedCalls + 1,
         replanned: plan.replanned,
         injection_signals_detected: injectionSignals,
         token_usage: tokenUsage,
