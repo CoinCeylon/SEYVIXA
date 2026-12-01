@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import RequestForm from '../components/RequestForm';
+import IntentGuardPanel from '../components/IntentGuardPanel';
 import { WorkspaceData } from '../components/QuoteTable';
 import {
   fetchProcurementWithFallback,
@@ -158,7 +159,12 @@ export default function WorkspacePage() {
           </div>
         ) : (
           <>
-            {procurementDetail && <WorkspaceData detail={procurementDetail} source={dataSource === 'api' ? 'api' : 'mock'} />}
+            {procurementDetail && (
+              <>
+                <IntentGuardPanel detail={procurementDetail} source={dataSource === 'api' ? 'api' : 'mock'} />
+                <WorkspaceData detail={procurementDetail} source={dataSource === 'api' ? 'api' : 'mock'} />
+              </>
+            )}
           </>
         )}
       </div>
