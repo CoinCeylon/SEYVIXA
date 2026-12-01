@@ -333,6 +333,18 @@ describe("T1.3c reconciliation", () => {
     assert.equal(await reservationStatus(), "COMMITTED");
   });
 
+  test("a terminal reconciliation stamps updated_at; an UNKNOWN one leaves it, so the not-found window still counts from the submit", async () => {
+    const { lock } = await unknownLock();
+    const submittedAt = (await row(lock.actionId)).updated_at as Date;
+    chain.status = { status: "found", confirmations: 1, blockHeight: 10 };
+    await reconcileAction(deps(), { actionId: lock.actionId }, new Date(clock.getTime() + 60_000));
+    assert.equal(((await row(lock.actionId)).updated_at as Date).getTime(), submittedAt.getTime());
+    const decidedAt = new Date(clock.getTime() + 5 * 60_000);
+    chain.status = { status: "confirmed", confirmations: 3, blockHeight: 10 };
+    await reconcileAction(deps(), { actionId: lock.actionId }, decidedAt);
+    assert.equal(((await row(lock.actionId)).updated_at as Date).getTime(), decidedAt.getTime());
+  });
+
   test("not found with the window open: the identical transaction is resubmitted; not found after the window: FAILED", async () => {
     const { lock } = await unknownLock();
     chain.status = { status: "not_found" };

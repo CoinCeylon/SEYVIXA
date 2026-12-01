@@ -242,7 +242,11 @@ export async function reconcileAction(
         const stored = await tx.query("SELECT status FROM actions WHERE id = $1", [row.id]);
         return stored.rows[0]?.status as "SUCCEEDED" | "FAILED" | "UNKNOWN";
       }
-      await tx.query("UPDATE actions SET status = $2, last_error = $3 WHERE id = $1", [row.id, next, lastError]);
+      // A terminal decision stamps updated_at. UNKNOWN keeps it, because the not-found window above counts from it.
+      await tx.query(
+        "UPDATE actions SET status = $2, last_error = $3, updated_at = CASE WHEN $2::text = 'UNKNOWN' THEN updated_at ELSE $4::timestamptz END WHERE id = $1",
+        [row.id, next, lastError, now],
+      );
       await tx.query("UPDATE chain_transactions SET status = $2 WHERE tx_hash = $1 AND chain = 'cardano' AND network = 'preprod'", [
         txId,
         CHAIN_STATUS[next],
