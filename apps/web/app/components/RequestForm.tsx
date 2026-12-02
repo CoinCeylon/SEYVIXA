@@ -24,8 +24,11 @@ export interface RequestFormProps {
 export function OwnerSession() {
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
-  return <details className="mx-auto max-w-5xl px-4 py-3"><summary>Owner sign-in</summary>
-    <form className="flex flex-wrap gap-3 p-3" onSubmit={async event => {
+  const field = 'mt-1 block min-h-11 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-200';
+  return <details open className="mx-auto max-w-7xl px-6 py-3">
+    <summary className="cursor-pointer text-sm font-semibold text-slate-800">Owner sign-in</summary>
+    <p className="mt-1 text-xs text-slate-600">Sign in as the business owner to create requests and approve purchases. The demo owner login is in your .env file.</p>
+    <form className="mt-3 flex flex-wrap items-end gap-3" onSubmit={async event => {
       event.preventDefault(); setBusy(true); setMessage('');
       const fields = new FormData(event.currentTarget);
       try {
@@ -35,10 +38,10 @@ export function OwnerSession() {
       } catch { setMessage('Gateway unavailable. Please retry.'); }
       finally { setBusy(false); }
     }}>
-      <label>Owner login <input name="login" autoComplete="username" autoCorrect="off" autoCapitalize="none" spellCheck={false} required /></label>
-      <label>Password <input name="password" type="password" autoComplete="current-password" required /></label>
-      <button type="submit" disabled={busy}>Sign in</button>
-      <p role="status">{message}</p>
+      <label className="block w-full text-sm font-medium text-slate-700 sm:w-56">Owner login <input name="login" className={field} autoComplete="username" autoCorrect="off" autoCapitalize="none" spellCheck={false} required /></label>
+      <label className="block w-full text-sm font-medium text-slate-700 sm:w-56">Password <input name="password" type="password" className={field} autoComplete="current-password" required /></label>
+      <button type="submit" disabled={busy} className="inline-flex min-h-11 items-center rounded-md bg-indigo-600 px-5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60">{busy ? 'Signing in…' : 'Sign in'}</button>
+      <p role="status" className="w-full text-sm text-red-700">{message}</p>
     </form>
   </details>;
 }

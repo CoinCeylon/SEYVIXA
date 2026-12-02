@@ -31,10 +31,11 @@ export default function StageIndicator({
           <ol className="flex w-full items-center justify-between gap-2">
             {WORKFLOW_STAGES.map((stage, idx) => {
               const isCurrent = idx === currentIndex;
-              const isCompleted = idx < currentIndex;
+              // Route-based only: earlier steps are not shown as done because this bar cannot prove completion.
+              const isCompleted = false;
 
               return (
-                <li key={stage} className="flex flex-1 items-center">
+                <li key={stage} aria-current={isCurrent ? 'step' : undefined} className="flex flex-1 items-center">
                   <div className="flex items-center gap-2">
                     <span
                       className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-semibold ${
