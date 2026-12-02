@@ -1,10 +1,14 @@
 // Regression & unit tests for Phase A (defects #1-#8), Phase B (TrustRAG + Gemini), and Phase C (IntentGuard AI)
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import { AgentGatewayClient } from "./client.ts";
 import { FinanceAgent } from "./finance-agent.ts";
 import {
   computeRequirementsConfirmationHmac,
+  createAtomicFileReplayGuard,
   createConfirmationReplayGuard,
   extractOwnerRequirementsDeterministic,
   issueServerBoundConfirmation,
@@ -558,5 +562,78 @@ describe("Phase C — IntentGuard AI Multilingual Extraction, Constraint Validat
     assert.equal(proposeCalled, false);
     assert.ok("no_proposal" in replayRes.proposal && replayRes.proposal.no_proposal === true);
     assert.ok(replayRes.trace.some((t) => t.reason_code === "OWNER_CONFIRMATION_REPLAYED"));
+
+    // 6. Omitting consumeConfirmationNonce fails closed (mandatory replay guard)
+    const missingGuardRes = await runTrustRagWorkflow(
+      { client },
+      {
+        procurementId: PROC_ID,
+        ownerRequestText: serverProcurement.description,
+        requirements: spoofedReq,
+        requireOwnerConfirmation: true,
+        serverProcurement,
+        ownerConfirmationBinding: validBinding,
+        serverConfirmationKey: serverKey,
+        preloadedQuotes: [quoteA],
+      }
+    );
+    assert.ok(missingGuardRes.trace.some((t) => t.reason_code === "OWNER_CONFIRMATION_REPLAY_GUARD_REQUIRED"));
+
+    // 7. Concurrent requests + simulated server restart with atomic persistent file guard
+    const tmpNonceDir = mkdtempSync(join(tmpdir(), "seyvixa-nonce-test-"));
+    try {
+      const atomicGuard = createAtomicFileReplayGuard(tmpNonceDir);
+      const concurrentBinding = issueServerBoundConfirmation({
+        authenticatedOwnerId: serverProcurement.owner_id,
+        serverProcurement,
+        requirements: spoofedReq,
+        serverConfirmationKey: serverKey,
+      });
+
+      const results = await Promise.all(
+        Array.from({ length: 5 }, () =>
+          runTrustRagWorkflow(
+            { client },
+            {
+              procurementId: PROC_ID,
+              ownerRequestText: serverProcurement.description,
+              requirements: spoofedReq,
+              requireOwnerConfirmation: true,
+              serverProcurement,
+              ownerConfirmationBinding: concurrentBinding,
+              serverConfirmationKey: serverKey,
+              consumeConfirmationNonce: atomicGuard.consumeNonce,
+              preloadedQuotes: [quoteA],
+            }
+          )
+        )
+      );
+      const succeeded = results.filter((r) => !("no_proposal" in r.proposal));
+      const replayed = results.filter((r) =>
+        r.trace.some((t) => t.reason_code === "OWNER_CONFIRMATION_REPLAYED")
+      );
+      assert.equal(succeeded.length, 1);
+      assert.equal(replayed.length, 4);
+
+      // Simulate server restart by instantiating a brand-new guard over the same directory
+      const restartedGuard = createAtomicFileReplayGuard(tmpNonceDir);
+      const afterRestart = await runTrustRagWorkflow(
+        { client },
+        {
+          procurementId: PROC_ID,
+          ownerRequestText: serverProcurement.description,
+          requirements: spoofedReq,
+          requireOwnerConfirmation: true,
+          serverProcurement,
+          ownerConfirmationBinding: concurrentBinding,
+          serverConfirmationKey: serverKey,
+          consumeConfirmationNonce: restartedGuard.consumeNonce,
+          preloadedQuotes: [quoteA],
+        }
+      );
+      assert.ok(afterRestart.trace.some((t) => t.reason_code === "OWNER_CONFIRMATION_REPLAYED"));
+    } finally {
+      rmSync(tmpNonceDir, { recursive: true, force: true });
+    }
   });
 });
