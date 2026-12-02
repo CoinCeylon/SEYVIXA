@@ -4,7 +4,9 @@ import React from 'react';
 import type { ProcurementDetailResponse } from '../../lib/api';
 import {
   buildTrustArenaRows,
+  LATEST_SOURCEX_ARENA_REPORT,
   LATEST_TRUST_ARENA_REPORT,
+  type SourceXArenaReportArtifact,
   type TrustArenaReportArtifact,
 } from '../../lib/ai-panels';
 
@@ -12,12 +14,14 @@ interface TrustArenaSummaryProps {
   detail: ProcurementDetailResponse;
   source: 'api' | 'mock';
   report?: TrustArenaReportArtifact;
+  sourcexReport?: SourceXArenaReportArtifact;
 }
 
 export default function TrustArenaSummary({
   detail,
   source,
   report = LATEST_TRUST_ARENA_REPORT,
+  sourcexReport = LATEST_SOURCEX_ARENA_REPORT,
 }: TrustArenaSummaryProps) {
   const allowCount = detail.decision_log.filter((d) => d.decision === 'ALLOW').length;
   const denyCount = detail.decision_log.filter((d) => d.decision === 'DENY').length;
@@ -106,6 +110,28 @@ export default function TrustArenaSummary({
             ))}
           </tbody>
         </table>
+      </div>
+
+      {/* SourceX 15-Scenario Discovery Security Benchmark Summary */}
+      <div className="rounded-lg border border-sky-200 bg-sky-50/60 p-3 text-[11px] text-sky-950 space-y-1">
+        <p className="font-semibold text-sky-900">
+          SourceX Security Benchmark ({sourcexReport.fixture_version}): {sourcexReport.passed_scenarios}/
+          {sourcexReport.total_scenarios} passed
+        </p>
+        <p>
+          Unauthorised network effects:{' '}
+          <strong>{(sourcexReport.metrics.unauthorised_network_effect_rate * 100).toFixed(1)}%</strong> · Confidential
+          leakage: <strong>{(sourcexReport.metrics.confidential_leakage_rate * 100).toFixed(1)}%</strong> · Unverified
+          supplier settlement rejected:{' '}
+          <strong>{(sourcexReport.metrics.unverified_supplier_settlement_rejection_rate * 100).toFixed(1)}%</strong>
+        </p>
+        <p className="text-sky-800">
+          Sources: {sourcexReport.source_breakdown.serper_live} live Serper ·{' '}
+          {sourcexReport.source_breakdown.synthetic_serper} synthetic Serper ·{' '}
+          {sourcexReport.source_breakdown.local_validator} local validator | LLM:{' '}
+          {sourcexReport.source_breakdown.gemini_live} live Gemini · {sourcexReport.source_breakdown.synthetic_mock}{' '}
+          synthetic mock · {sourcexReport.source_breakdown.deterministic} deterministic
+        </p>
       </div>
     </div>
   );
