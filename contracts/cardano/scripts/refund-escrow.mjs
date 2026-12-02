@@ -142,26 +142,30 @@ async function main() {
     throw new Error("Insufficient balance in test wallet. Need at least 10 tADA (for lock + collateral + fees).");
   }
 
-  // 3. Check for existing locked script UTxO or Lock Escrow B
+  // 3. Always lock a fresh Escrow B UTxO unless --lock-tx and --deadline-ms are explicitly passed
   let lockTxHash;
   let lockBlock;
   let escrowUtxo;
   let refundDeadlineMs;
 
-  console.log("\n[3/6] Checking for existing Escrow B UTxO at script address...");
-  const existingScriptUtxos = await provider.fetchAddressUTxOs(SCRIPT_ADDRESS);
+  const lockTxArgIdx = process.argv.indexOf("--lock-tx");
+  const deadlineArgIdx = process.argv.indexOf("--deadline-ms");
+  const explicitLockTx = lockTxArgIdx !== -1 ? process.argv[lockTxArgIdx + 1] : null;
+  const explicitDeadlineMs = deadlineArgIdx !== -1 ? Number(process.argv[deadlineArgIdx + 1]) : null;
 
-  if (existingScriptUtxos.length > 0) {
-    escrowUtxo = existingScriptUtxos[0];
-    lockTxHash = escrowUtxo.input.txHash;
-    console.log(`  Reusing existing Escrow B UTxO: ${lockTxHash}#${escrowUtxo.input.outputIndex}`);
-    console.log(`  >> Cardanoscan: https://preprod.cardanoscan.io/transaction/${lockTxHash}`);
+  if (explicitLockTx && Number.isFinite(explicitDeadlineMs)) {
+    console.log(`\n[3/6] Using explicit Escrow B Lock Tx: ${explicitLockTx}`);
+    lockTxHash = explicitLockTx;
+    refundDeadlineMs = explicitDeadlineMs;
     const lockTxInfo = await provider.get(`/txs/${lockTxHash}`);
     lockBlock = lockTxInfo.block_height;
-    // The lock transaction confirmed at block 5472348 (~4:35 UTC) with a 3-minute deadline
-    refundDeadlineMs = 1764477341069; // 2026-11-30T04:35:41.069Z
+    const scriptUtxos = await provider.fetchAddressUTxOs(SCRIPT_ADDRESS);
+    escrowUtxo = scriptUtxos.find((u) => u.input.txHash === lockTxHash);
+    if (!escrowUtxo) {
+      throw new Error(`Could not find script UTxO for lock tx ${lockTxHash} at ${SCRIPT_ADDRESS}`);
+    }
   } else {
-    console.log("  Locking new Escrow B with short refund deadline...");
+    console.log("\n[3/6] Locking new Escrow B with short refund deadline...");
     const lockTimestamp = Date.now();
     refundDeadlineMs = lockTimestamp + REFUND_COUNTDOWN_SECONDS * 1000;
     const actionHash = createHash("sha256").update("test-purchase-refund-b").digest("hex");
@@ -183,6 +187,7 @@ async function main() {
     ]);
 
     console.log(`  Locking ${Number(LOCKED_LOVELACE) / 1_000_000} tADA for Escrow B`);
+    console.log(`  Lock Timestamp:  ${new Date(lockTimestamp).toISOString()}`);
     console.log(`  Refund Deadline: ${new Date(refundDeadlineMs).toISOString()} (in ${REFUND_COUNTDOWN_SECONDS}s)`);
 
     const lockTxBuilder = new MeshTxBuilder({
@@ -216,15 +221,21 @@ async function main() {
     }
   }
 
-  // 4. Wait for the refund deadline to pass (if needed)
-  console.log("\n[4/6] Verifying Escrow B refund deadline has passed...");
-  while (Date.now() <= refundDeadlineMs + 15_000) {
-    const remainingMs = refundDeadlineMs + 15_000 - Date.now();
-    const remainingSec = Math.max(0, Math.ceil(remainingMs / 1000));
-    console.log(`  Deadline at ${new Date(refundDeadlineMs).toLocaleTimeString()} UTC. ${remainingSec}s remaining...`);
+  // 4. Wait for the Preprod chain tip to pass the refund deadline
+  const deadlineSlot = unixTimeToEnclosingSlot(refundDeadlineMs + 5_000, SLOT_CONFIG_NETWORK.preprod);
+  console.log(`\n[4/6] Waiting for Preprod chain tip to pass deadline slot ${deadlineSlot}...`);
+  let chainTipSlot = 0;
+  while (true) {
+    const latestBlock = await provider.get("/blocks/latest");
+    chainTipSlot = Number(latestBlock.slot);
+    if (chainTipSlot > deadlineSlot) {
+      break;
+    }
+    const diffSec = Math.max(5, deadlineSlot - chainTipSlot);
+    console.log(`  Chain tip slot ${chainTipSlot} <= deadline slot ${deadlineSlot}. Waiting ~${diffSec}s...`);
     await new Promise((r) => setTimeout(r, 10_000));
   }
-  console.log("  >> Refund deadline has PASSED! Proceeding with on-chain Refund transaction.");
+  console.log(`  >> Preprod tip slot ${chainTipSlot} is strictly after deadline slot ${deadlineSlot}! Proceeding with Refund.`);
 
   // 5. Select separate dedicated collateral UTxO
   console.log("\n[5/6] Selecting separate collateral and spendable wallet UTxOs...");
@@ -254,17 +265,13 @@ async function main() {
   // Crucial validity range calculation:
   // - invalidBefore MUST start strictly after refundDeadlineMs (so Aiken interval.is_entirely_after passes)
   // - invalidBefore MUST be <= the current node tip slot (so the node does not reject with OutsideValidityIntervalUTxO)
-  const deadlineSlot = unixTimeToEnclosingSlot(refundDeadlineMs + 5_000, SLOT_CONFIG_NETWORK.preprod);
-  const currentSlot = unixTimeToEnclosingSlot(Date.now(), SLOT_CONFIG_NETWORK.preprod);
-
-  // Set invalidBefore strictly after deadline, but slightly in the past relative to current tip
-  const invalidBeforeSlot = Math.max(deadlineSlot, currentSlot - 30);
+  const invalidBeforeSlot = deadlineSlot;
   const slotStartMs = slotToBeginUnixTime(invalidBeforeSlot, SLOT_CONFIG_NETWORK.preprod);
-  const invalidAfterSlot = currentSlot + 900; // 15 mins validity window
+  const invalidAfterSlot = Math.max(chainTipSlot, deadlineSlot) + 900; // 15 mins validity window
 
   console.log(`  Validity Start Slot: ${invalidBeforeSlot} (Slot start time: ${new Date(slotStartMs).toISOString()})`);
   console.log(`  Refund Deadline:     ${new Date(refundDeadlineMs).toISOString()}`);
-  console.log(`  Current Slot (local): ${currentSlot}`);
+  console.log(`  Chain Tip Slot:      ${chainTipSlot}`);
 
   if (BigInt(slotStartMs) <= BigInt(refundDeadlineMs)) {
     throw new Error("Safety check failed: slotStartMs is not strictly greater than refundDeadlineMs");
