@@ -9,6 +9,7 @@
 import { createHash } from "node:crypto";
 import type { LookupAddress } from "node:dns";
 import { lookup as dnsLookupDefault } from "node:dns/promises";
+import { request as httpsRequest } from "node:https";
 import { isIP } from "node:net";
 
 export const SOURCEX_TEXT_MAX_BYTES = 256 * 1024; // 256 KiB (preserves A4 cap)
@@ -261,8 +262,132 @@ async function readStreamWithCap(res: Response, maxBytes: number): Promise<Uint8
 }
 
 /**
- * Safely fetches a public HTTPS supplier resource with DNS validation on every redirect hop,
- * streaming size limits (256 KiB text / 2 MiB binary), and magic-byte verification.
+ * Creates a custom net/tls lookup callback pinned strictly to a pre-validated public IP & family.
+ * Eliminates TOCTOU DNS rebinding between URL validation and actual TCP/TLS socket connection.
+ */
+export function createPinnedDnsLookup(pinnedIp: string, family: number) {
+  return (
+    _hostname: string,
+    options: { all?: boolean } | ((err: NodeJS.ErrnoException | null, address: string, family: number) => void),
+    callback?: (err: NodeJS.ErrnoException | null, address: string | LookupAddress[], family?: number) => void
+  ) => {
+    const cb = typeof options === "function" ? options : callback!;
+    const all = typeof options === "object" && options !== null && options.all === true;
+    if (all) {
+      cb(null, [{ address: pinnedIp, family }] as unknown as string, family);
+    } else {
+      cb(null, pinnedIp, family);
+    }
+  };
+}
+
+/**
+ * Performs an HTTPS GET request pinned to the exact pre-validated IP while preserving TLS SNI
+ * and certificate hostname verification, enforcing streaming byte caps on the live socket.
+ */
+async function pinnedHttpsGet(params: {
+  url: URL;
+  pinnedIp: string;
+  family: number;
+  timeoutMs: number;
+  textMax: number;
+  binaryMax: number;
+}): Promise<{
+  status: number;
+  location: string | null;
+  mimeType: string;
+  isBinary: boolean;
+  bytes: Uint8Array;
+}> {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const finishErr = (err: Error) => {
+      if (!settled) {
+        settled = true;
+        reject(err);
+      }
+    };
+    const req = httpsRequest(
+      {
+        hostname: params.url.hostname,
+        port: params.url.port ? Number(params.url.port) : 443,
+        path: `${params.url.pathname}${params.url.search}`,
+        method: "GET",
+        servername: params.url.hostname,
+        rejectUnauthorized: true,
+        lookup: createPinnedDnsLookup(params.pinnedIp, params.family) as never,
+        headers: {
+          host: params.url.host,
+          "user-agent": "SEYVIXA-SourceX/1.0 (+https://seyvixa.example)",
+          accept: "text/html,application/json,text/plain,text/csv,application/pdf,image/jpeg,image/png,image/webp",
+        },
+      },
+      (res) => {
+        const status = res.statusCode ?? 0;
+        const location = typeof res.headers.location === "string" ? res.headers.location : null;
+        if (status >= 300 && status < 400) {
+          res.resume();
+          settled = true;
+          resolve({ status, location, mimeType: "", isBinary: false, bytes: new Uint8Array(0) });
+          return;
+        }
+        if (status < 200 || status >= 300) {
+          res.resume();
+          finishErr(new SourceXSecurityError("UPSTREAM_HTTP_ERROR", `Upstream returned HTTP ${status}`));
+          return;
+        }
+        const rawCt = String(res.headers["content-type"] ?? "text/plain").split(";")[0]!.trim().toLowerCase();
+        const isBinary = ALLOWED_BINARY_MIMES.has(rawCt);
+        const isText = ALLOWED_TEXT_MIMES.has(rawCt);
+        if (!isBinary && !isText) {
+          res.destroy();
+          finishErr(new SourceXSecurityError("UNSUPPORTED_CONTENT_TYPE", `Unsupported content-type: ${rawCt}`));
+          return;
+        }
+        const maxBytes = isBinary ? params.binaryMax : params.textMax;
+        const declared = Number(res.headers["content-length"] ?? "NaN");
+        if (Number.isFinite(declared) && declared > maxBytes) {
+          res.destroy();
+          finishErr(new SourceXSecurityError("PAYLOAD_TOO_LARGE", `Content-Length ${declared} exceeds ${maxBytes} byte limit.`));
+          return;
+        }
+        const chunks: Buffer[] = [];
+        let total = 0;
+        res.on("data", (chunk: Buffer) => {
+          total += chunk.byteLength;
+          if (total > maxBytes) {
+            res.destroy();
+            finishErr(new SourceXSecurityError("PAYLOAD_TOO_LARGE", `Stream exceeded ${maxBytes} byte limit.`));
+            return;
+          }
+          chunks.push(chunk);
+        });
+        res.on("end", () => {
+          if (!settled) {
+            settled = true;
+            resolve({ status, location, mimeType: rawCt, isBinary, bytes: new Uint8Array(Buffer.concat(chunks)) });
+          }
+        });
+        res.on("error", (err) => finishErr(new SourceXSecurityError("UPSTREAM_HTTP_ERROR", err.message)));
+      }
+    );
+
+    req.setTimeout(params.timeoutMs, () => {
+      req.destroy();
+      finishErr(new SourceXSecurityError("FETCH_TIMEOUT", `Fetch timed out after ${params.timeoutMs}ms`));
+    });
+    req.on("error", (err) => {
+      if (err instanceof SourceXSecurityError) finishErr(err);
+      else finishErr(new SourceXSecurityError("UPSTREAM_HTTP_ERROR", err.message));
+    });
+    req.end();
+  });
+}
+
+/**
+ * Safely fetches a public HTTPS supplier resource with true DNS-pinned sockets (when using default
+ * network transport), DNS validation on every redirect hop, streaming size limits (256 KiB text / 2 MiB binary),
+ * and magic-byte verification.
  */
 export async function safeFetchPublicUrl(
   rawUrl: string,
@@ -275,7 +400,6 @@ export async function safeFetchPublicUrl(
     binaryMaxBytes?: number;
   }
 ): Promise<SafeFetchResult> {
-  const doFetch = options?.fetchFn ?? globalThis.fetch;
   const maxRedirects = options?.maxRedirects ?? SOURCEX_MAX_REDIRECTS;
   const timeoutMs = options?.timeoutMs ?? SOURCEX_DEFAULT_TIMEOUT_MS;
   const textMax = options?.textMaxBytes ?? SOURCEX_TEXT_MAX_BYTES;
@@ -287,6 +411,47 @@ export async function safeFetchPublicUrl(
   for (let hop = 0; hop <= maxRedirects; hop += 1) {
     const resolved = await validateAndResolvePublicUrl(currentUrl, options?.dnsLookup);
     lastResolvedIp = resolved.pinnedIp;
+
+    if (!options?.fetchFn) {
+      // Production path: true DNS-pinned node:https socket (immune to DNS rebinding TOCTOU)
+      const pinnedRes = await pinnedHttpsGet({
+        url: resolved.url,
+        pinnedIp: resolved.pinnedIp,
+        family: resolved.family,
+        timeoutMs,
+        textMax,
+        binaryMax,
+      });
+      if (pinnedRes.status >= 300 && pinnedRes.status < 400) {
+        if (!pinnedRes.location || hop === maxRedirects) {
+          throw new SourceXSecurityError("TOO_MANY_REDIRECTS", `Redirect limit (${maxRedirects}) exceeded or missing Location.`);
+        }
+        currentUrl = new URL(pinnedRes.location, resolved.url).toString();
+        continue;
+      }
+      if (pinnedRes.isBinary && !verifyMagicBytes(pinnedRes.bytes, pinnedRes.mimeType)) {
+        throw new SourceXSecurityError(
+          "MAGIC_BYTE_MISMATCH",
+          `Binary payload magic bytes do not match declared MIME type ${pinnedRes.mimeType}.`
+        );
+      }
+      const sha256 = createHash("sha256").update(pinnedRes.bytes).digest("hex");
+      return {
+        original_url: rawUrl,
+        final_url: resolved.url.toString(),
+        resolved_ip: lastResolvedIp,
+        mime_type: pinnedRes.mimeType,
+        is_binary: pinnedRes.isBinary,
+        byte_length: pinnedRes.bytes.byteLength,
+        content_sha256: sha256,
+        retrieved_at: new Date().toISOString(),
+        ...(pinnedRes.isBinary
+          ? { base64_data: Buffer.from(pinnedRes.bytes).toString("base64") }
+          : { text: new TextDecoder("utf-8", { fatal: false }).decode(pinnedRes.bytes) }),
+      };
+    }
+
+    const doFetch = options.fetchFn;
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);

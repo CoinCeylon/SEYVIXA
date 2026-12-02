@@ -90,7 +90,13 @@ describe('Phase F — Real Rendered TSX Component Tests (IntentGuardPanel & Trus
     assert.ok(html.includes('5 days'));
     assert.ok(html.includes('LKR 120000.00'));
     assert.ok(html.includes('Owner confirms extracted constraints'));
-    assert.ok(html.includes('SourceX AI Supplier Discovery Guardrail'));
+    assert.ok(html.includes('SourceX AI Discovered Suppliers'));
+    assert.ok(html.includes('Ceylon Eco Hospitality Supplies'));
+    assert.ok(html.includes('69000.00'));
+    assert.ok(html.includes('https://ceyloneco.example/guest-kits'));
+    assert.ok(html.includes('Advertised — Unconfirmed'));
+    assert.ok(html.includes('Synthetic Serper'));
+    assert.ok(html.includes('scope="col"'));
     assert.ok(html.includes('no_proposal'));
     assert.equal(aiPanelsLib.detectLanguageLabel('100 தொகுப்பு 5 நாட்களில்'), 'Tamil (ta)');
     assert.equal(aiPanelsLib.detectLanguageLabel('කට්ටල 100 දින 5'), 'Sinhala (si)');

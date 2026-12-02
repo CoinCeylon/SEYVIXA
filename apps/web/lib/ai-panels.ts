@@ -3,6 +3,28 @@ import type { ProcurementDetailResponse } from './api';
 import trustArenaReportJson from '../mocks/trust-arena-report.json' with { type: 'json' };
 import sourcexArenaReportJson from '../mocks/sourcex-arena-report.json' with { type: 'json' };
 
+export interface SourceXDiscoveredCandidateUi {
+  candidate_id: string;
+  supplier_name: string;
+  product_name: string;
+  advertised_unit_price: string | null;
+  currency: string;
+  estimated_total_lkr: string | null;
+  delivery_days: number | null;
+  source_urls: string[];
+  retrieved_at: string;
+  eligibility_status: string;
+  classification: {
+    discovered_supplier: boolean;
+    advertised_price: boolean;
+    unconfirmed_quotation: boolean;
+    confirmed_quotation: boolean;
+    eligibility_verified: boolean;
+    settlement_ready: boolean;
+  };
+  search_source: 'serper_live' | 'synthetic_serper';
+}
+
 export interface SourceXArenaReportArtifact {
   fixture_version: string;
   model_id: string;
@@ -30,6 +52,7 @@ export interface SourceXArenaReportArtifact {
     total_tokens: number;
     estimated_cost_usd: number;
   };
+  discovered_candidates?: SourceXDiscoveredCandidateUi[];
 }
 
 export const LATEST_SOURCEX_ARENA_REPORT: SourceXArenaReportArtifact =

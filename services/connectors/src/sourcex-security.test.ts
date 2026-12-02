@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { createSerperSearchClient, sanitizeSearchQuery } from "./serper-search.ts";
 import {
+  createPinnedDnsLookup,
   isBlockedIpAddress,
   safeFetchPublicUrl,
   SourceXSecurityError,
@@ -142,5 +143,25 @@ describe("Phase B — SourceX SSRF, DNS-Pinning, Redirect, Byte-Cap & Magic-Byte
       () => serper.search({ query: "another supplier query exceeding cost cap" }),
       /SERPER_COST_LIMIT_EXCEEDED/
     );
+  });
+
+  it("pins DNS lookup callback strictly to the pre-validated public IP (anti-DNS-rebinding)", async () => {
+    const pinned = createPinnedDnsLookup("93.184.216.34", 4);
+    const single = await new Promise<{ address: string; family: number }>((resolve, reject) => {
+      pinned("rebind.attacker.test", {}, (err, addr, fam) => {
+        if (err) reject(err);
+        else resolve({ address: String(addr), family: fam ?? 0 });
+      });
+    });
+    assert.equal(single.address, "93.184.216.34");
+    assert.equal(single.family, 4);
+
+    const all = await new Promise<unknown>((resolve, reject) => {
+      pinned("rebind.attacker.test", { all: true }, (err, addrs) => {
+        if (err) reject(err);
+        else resolve(addrs);
+      });
+    });
+    assert.deepEqual(all, [{ address: "93.184.216.34", family: 4 }]);
   });
 });
