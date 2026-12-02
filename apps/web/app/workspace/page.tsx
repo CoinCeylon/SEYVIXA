@@ -74,7 +74,7 @@ export default function WorkspacePage() {
               Procurement Workspace
             </h1>
             <p className="mt-1 text-sm text-slate-500">
-              Screen 1: Create and manage purchase requests, compare supplier quotes, and monitor autonomous agents.
+              Step 1: describe what you need and set a budget. The agent collects supplier quotes for you to compare.
             </p>
           </div>
 
@@ -82,12 +82,12 @@ export default function WorkspacePage() {
             {dataSource === 'api' ? (
               <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800 shadow-sm">
                 <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-                Live Gateway API Connected
+                Live data from the gateway
               </span>
             ) : (
               <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-xs font-medium text-amber-800 shadow-sm">
                 <span className="h-2 w-2 rounded-full bg-amber-500" />
-                Offline Demo Mode (Mocks)
+                Sample data (gateway not connected)
               </span>
             )}
             <button
@@ -161,8 +161,14 @@ export default function WorkspacePage() {
           <>
             {procurementDetail && (
               <>
-                <IntentGuardPanel detail={procurementDetail} source={dataSource === 'api' ? 'api' : 'mock'} />
                 <WorkspaceData detail={procurementDetail} source={dataSource === 'api' ? 'api' : 'mock'} />
+                <details className="rounded-xl border border-slate-200 bg-white shadow-sm">
+                  <summary className="flex min-h-11 cursor-pointer items-center justify-between px-6 py-3 text-sm font-semibold text-slate-900">
+                    <span>AI requirement check</span>
+                    <span className="text-xs font-normal text-slate-600">Optional: how the AI read your request</span>
+                  </summary>
+                  <div className="border-t border-slate-200 p-4"><IntentGuardPanel detail={procurementDetail} source={dataSource === 'api' ? 'api' : 'mock'} /></div>
+                </details>
               </>
             )}
           </>
