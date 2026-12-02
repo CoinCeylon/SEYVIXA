@@ -5,6 +5,9 @@
 // and never relaxes budget, eligibility, or deadline hard constraints automatically.
 
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { mkdirSync } from "node:fs";
+import { open } from "node:fs/promises";
+import { join } from "node:path";
 import { canonicalize } from "@seyvixa/shared";
 import { z } from "zod";
 import type { LlmProvider } from "./llm-provider.ts";
@@ -37,9 +40,46 @@ export interface OwnerConfirmationBinding {
 
 const CONFIRMATION_NONCE_RE = /^[0-9a-f]{32}$/;
 
+export type NonceConsumer = (
+  nonce: string,
+  expiresAtIso: string,
+  now?: Date
+) => boolean | Promise<boolean>;
+
 /**
- * In-memory single-use nonce store with expiry pruning (for server/workflow replay protection).
- * Production deployments can pass a database-backed consumeNonce callback with the same signature.
+ * Atomic, restart-safe persistent replay guard backed by kernel-atomic file creation (O_CREAT | O_EXCL / "wx").
+ * Concurrent requests (within one process or across processes) race on the OS inode lock:
+ * strictly one caller succeeds and all others receive EEXIST -> false. Survives server restarts.
+ */
+export function createAtomicFileReplayGuard(nonceDir: string): {
+  consumeNonce: (nonce: string, expiresAtIso: string, now?: Date) => Promise<boolean>;
+} {
+  mkdirSync(nonceDir, { recursive: true });
+  return {
+    async consumeNonce(nonce: string, expiresAtIso: string): Promise<boolean> {
+      if (!CONFIRMATION_NONCE_RE.test(nonce)) return false;
+      const target = join(nonceDir, `${nonce}.nonce`);
+      try {
+        const fh = await open(target, "wx");
+        try {
+          await fh.writeFile(JSON.stringify({ nonce, expires_at: expiresAtIso, consumed_at: new Date().toISOString() }), "utf8");
+        } finally {
+          await fh.close();
+        }
+        return true;
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException)?.code === "EEXIST") {
+          return false;
+        }
+        throw err;
+      }
+    },
+  };
+}
+
+/**
+ * In-memory single-use nonce store with expiry pruning (for fast unit tests only;
+ * use createAtomicFileReplayGuard or a DB unique-constraint consumer for restart durability).
  */
 export function createConfirmationReplayGuard(): {
   consumeNonce: (nonce: string, expiresAtIso: string, now?: Date) => boolean;
@@ -144,16 +184,16 @@ export function issueServerBoundConfirmation(params: {
  * (constant-time comparison) bound to owner, procurement, requirements, unexpired expires_at,
  * and a single-use nonce (replay protection).
  */
-export function verifyServerBoundConfirmation(
+export async function verifyServerBoundConfirmation(
   serverProcurement: ServerProcurementRecord | undefined,
   requirements: OwnerRequirements,
   binding: OwnerConfirmationBinding | undefined,
   serverConfirmationKey: string | undefined,
   options?: {
     now?: Date;
-    consumeNonce?: (nonce: string, expiresAtIso: string, now?: Date) => boolean;
+    consumeNonce?: NonceConsumer;
   }
-): { ok: true } | { ok: false; reason_code: string; detail: string } {
+): Promise<{ ok: true } | { ok: false; reason_code: string; detail: string }> {
   const now = options?.now ?? new Date();
   if (!serverProcurement || !binding || !serverConfirmationKey || serverConfirmationKey.length < 16) {
     return {
@@ -161,6 +201,13 @@ export function verifyServerBoundConfirmation(
       reason_code: "OWNER_CONFIRMATION_REQUIRED",
       detail:
         "Owner confirmation must carry a server-keyed HMAC binding against the authenticated server procurement record.",
+    };
+  }
+  if (!options?.consumeNonce) {
+    return {
+      ok: false,
+      reason_code: "OWNER_CONFIRMATION_REPLAY_GUARD_REQUIRED",
+      detail: "Atomic nonce replay guard (consumeNonce) is mandatory and cannot be omitted.",
     };
   }
   if (
@@ -222,15 +269,13 @@ export function verifyServerBoundConfirmation(
       detail: "Owner confirmation HMAC verification failed (forged or modified requirements/nonce/expiry).",
     };
   }
-  if (options?.consumeNonce) {
-    const fresh = options.consumeNonce(binding.nonce, binding.expires_at, now);
-    if (!fresh) {
-      return {
-        ok: false,
-        reason_code: "OWNER_CONFIRMATION_REPLAYED",
-        detail: "Owner confirmation nonce has already been consumed (replay rejected).",
-      };
-    }
+  const fresh = await options.consumeNonce(binding.nonce, binding.expires_at, now);
+  if (!fresh) {
+    return {
+      ok: false,
+      reason_code: "OWNER_CONFIRMATION_REPLAYED",
+      detail: "Owner confirmation nonce has already been consumed (replay rejected).",
+    };
   }
   return { ok: true };
 }

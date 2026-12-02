@@ -23,6 +23,7 @@ import {
   validateQuoteConstraints,
   verifyServerBoundConfirmation,
   type ExplainableDecisionSummary,
+  type NonceConsumer,
   type OwnerConfirmationBinding,
   type ServerProcurementRecord,
 } from "./intent-guard.ts";
@@ -78,8 +79,8 @@ export interface TrustRagInput {
   ownerConfirmationBinding?: OwnerConfirmationBinding;
   /** Server-side secret key used to verify ownerConfirmationBinding (never exposed to callers). */
   serverConfirmationKey?: string;
-  /** Single-use nonce consumer for replay protection on ownerConfirmationBinding. */
-  consumeConfirmationNonce?: (nonce: string, expiresAtIso: string, now?: Date) => boolean;
+  /** Mandatory single-use atomic nonce consumer for replay protection when requireOwnerConfirmation is true. */
+  consumeConfirmationNonce?: NonceConsumer;
 }
 
 export interface TrustRagResult {
@@ -574,7 +575,7 @@ export async function runTrustRagWorkflow(
   }
 
   if (input.requireOwnerConfirmation) {
-    const confirmCheck = verifyServerBoundConfirmation(
+    const confirmCheck = await verifyServerBoundConfirmation(
       input.serverProcurement,
       requirements,
       input.ownerConfirmationBinding,
