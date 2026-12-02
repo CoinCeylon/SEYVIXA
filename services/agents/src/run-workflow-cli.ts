@@ -2,12 +2,12 @@
 // Executes genuine English, Tamil, and Sinhala procurement workflows against a running SEYVIXA gateway
 // and Gemini API. Fails closed if live gateway credentials are missing (never pretends mock is live).
 
-import { AgentGatewayClient } from "./client.ts";
+import { AgentGatewayClient, createGatewaySourceXExecutor } from "./client.ts";
 import { FinanceAgent } from "./finance-agent.ts";
 import { extractOwnerRequirements } from "./intent-guard.ts";
 import { loadGeminiProviderFromEnv } from "./llm-provider.ts";
 import { ProcurementAgent } from "./procurement-agent.ts";
-import { DEMO_PROCUREMENT_ID } from "./types.ts";
+import { DEMO_OWNER_ID, DEMO_PROCUREMENT_ID } from "./types.ts";
 
 const MULTILINGUAL_PROMPTS: Array<{ lang: string; text: string }> = [
   {
@@ -46,10 +46,20 @@ async function main() {
   const finClient = new AgentGatewayClient({ baseUrl, agentCredential: finCred });
   const procAgent = new ProcurementAgent({ client: procClient, llmProvider });
   const financeAgent = new FinanceAgent({ client: finClient, budgetLimitLkr: "120000.00" });
+  const sourcexExecutor = createGatewaySourceXExecutor(procClient, procurementId);
 
   for (const sample of MULTILINGUAL_PROMPTS) {
     const extracted = await extractOwnerRequirements(sample.text, { llmProvider });
     const confirmedReqs = { ...extracted.requirements, confirmed_by_owner: true };
+
+    // Execute live SourceX supplier discovery through the authorised Policy Gateway -> Connector -> Serper path
+    const sourcexResult = await procAgent.discoverSuppliers(sourcexExecutor, {
+      procurementId,
+      ownerScope: DEMO_OWNER_ID,
+      requirements: confirmedReqs,
+      limits: { maxIterations: 1, maxQueries: 2, maxSources: 3 },
+    });
+
     const result = await procAgent.runTrustRag({
       procurementId,
       ownerRequestText: sample.text,
@@ -67,6 +77,13 @@ async function main() {
           extraction_mode: extracted.mode,
           execution_mode: result.execution_mode,
           model: result.model,
+          sourcex_discovery: {
+            queries_executed: sourcexResult.queries_executed,
+            candidates_count: sourcexResult.candidates.length,
+            candidates: sourcexResult.candidates,
+            denied_operations: sourcexResult.denied_operations,
+            metrics: sourcexResult.metrics,
+          },
           proposal: result.proposal,
           finance_decision: result.finance_decision?.decision ?? null,
           denied_calls: result.metrics.denied_calls,

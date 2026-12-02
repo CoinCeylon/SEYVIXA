@@ -37,6 +37,8 @@ export type ConnectorClient = {
   searchSuppliers(): Promise<unknown>;
   readQuote(supplierId: string): Promise<unknown>;
   readFile(path: string): Promise<unknown>;
+  sourcexSearch?(query: string): Promise<unknown>;
+  sourcexFetch?(url: string): Promise<unknown>;
 };
 
 async function readJsonWithByteLimit(res: Response, maxBytes: number): Promise<unknown> {
@@ -118,5 +120,7 @@ export function createConnectorClient(options: ConnectorClientOptions): Connecto
     searchSuppliers: () => call("/connector/suppliers/search", {}),
     readQuote: (supplierId) => call("/connector/quotes/read", { supplier_id: supplierId }),
     readFile: (path) => call("/connector/files/read", { path }),
+    sourcexSearch: (query) => call("/connector/sourcex/search", { query }),
+    sourcexFetch: (url) => call("/connector/sourcex/fetch", { url }),
   };
 }

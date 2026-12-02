@@ -11,3 +11,6 @@ export * from "./procurement-agent.ts";
 export * from "./injection-scenario.ts";
 export * from "./bypass-attack.ts";
 export * from "./trust-arena/index.ts";
+export * from "./sourcex-extract.ts";
+export * from "./sourcex-planner.ts";
+export * from "./trust-arena/sourcex-scenarios.ts";

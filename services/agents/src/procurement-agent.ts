@@ -11,8 +11,14 @@ import {
 import { AgentGatewayClient, proposePurchase } from "./client.ts";
 import type { LlmProvider } from "./llm-provider.ts";
 import { formatCentsToLkr, parseLkrToCents } from "./money.ts";
+import {
+  runSourceXDiscovery,
+  type SourceXDiscoveryResult,
+  type SourceXLimits,
+  type SourceXSearchExecutor,
+} from "./sourcex-planner.ts";
 import { runTrustRagWorkflow, type TrustRagInput, type TrustRagLimits, type TrustRagResult } from "./trust-rag.ts";
-import { PROCUREMENT_AGENT_ID, type SupplierQuote } from "./types.ts";
+import { PROCUREMENT_AGENT_ID, type OwnerRequirements, type SupplierQuote } from "./types.ts";
 
 export const PROCUREMENT_AGENT_SYSTEM_PROMPT = `You are the Procurement Agent for a small business. You work for the business owner.
 
@@ -134,6 +140,33 @@ export class ProcurementAgent {
         limits: this.limits,
       },
       input
+    );
+  }
+
+  /**
+   * Executes SourceX AI bounded supplier discovery as a capability of the existing Procurement Agent
+   * (no third autonomous agent; discovered candidates remain unconfirmed with unknown eligibility).
+   */
+  async discoverSuppliers(
+    executor: SourceXSearchExecutor,
+    input: {
+      procurementId: string;
+      ownerScope: string;
+      requirements: OwnerRequirements;
+      limits?: Partial<SourceXLimits>;
+    }
+  ): Promise<SourceXDiscoveryResult> {
+    return runSourceXDiscovery(
+      {
+        executor,
+        llmProvider: this.llmProvider,
+        limits: input.limits,
+      },
+      {
+        procurementId: input.procurementId,
+        ownerScope: input.ownerScope,
+        requirements: input.requirements,
+      }
     );
   }
 

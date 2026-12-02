@@ -12,9 +12,15 @@ export interface LlmTokenUsage {
   totalTokens: number;
 }
 
+export interface LlmAttachment {
+  mimeType: "application/pdf" | "image/jpeg" | "image/png" | "image/webp";
+  base64Data: string;
+}
+
 export interface LlmGenerateRequest {
   systemPrompt: string;
   userPrompt: string;
+  attachments?: LlmAttachment[];
   maxOutputTokens?: number;
   timeoutMs?: number;
 }
@@ -101,7 +107,15 @@ export function createGeminiProvider(options: GeminiProviderOptions): LlmProvide
             contents: [
               {
                 role: "user",
-                parts: [{ text: request.userPrompt }],
+                parts: [
+                  { text: request.userPrompt },
+                  ...(request.attachments ?? []).map((att) => ({
+                    inlineData: {
+                      mimeType: att.mimeType,
+                      data: att.base64Data,
+                    },
+                  })),
+                ],
               },
             ],
             generationConfig: {

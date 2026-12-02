@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import PersistentLabels from './components/PersistentLabels';
-import StageIndicator from './components/StageIndicator';
+import JourneyBar from './components/JourneyBar';
+import MainNav from './components/MainNav';
 import { OwnerSession } from './components/RequestForm';
 import './globals.css';
 
@@ -25,26 +25,7 @@ export default function RootLayout({
                 SEYVIXA <span className="text-indigo-600 font-semibold">TrustOS</span>
               </span>
             </div>
-            <nav className="flex items-center space-x-6 text-sm font-medium">
-              <Link
-                href="/workspace"
-                className="text-slate-600 hover:text-slate-900 transition-colors"
-              >
-                Procurement Workspace
-              </Link>
-              <Link
-                href="/trust"
-                className="text-slate-600 hover:text-slate-900 transition-colors"
-              >
-                Trust &amp; Approval Centre
-              </Link>
-              <Link
-                href="/settlement"
-                className="text-slate-600 hover:text-slate-900 transition-colors"
-              >
-                Settlement &amp; Proof Centre
-              </Link>
-            </nav>
+            <MainNav />
           </div>
         </header>
         <OwnerSession />
@@ -52,8 +33,8 @@ export default function RootLayout({
         {/* Persistent Labels from Blueprint Section 4.3 */}
         <PersistentLabels />
 
-        {/* Workflow Stage Indicator from Blueprint Section 4.3 */}
-        <StageIndicator currentStage="Request" />
+        {/* Workflow Stage Indicator + "you are here / next" guidance (Blueprint Section 4.3) */}
+        <JourneyBar />
 
         <div className="mx-auto max-w-7xl">
           {children}
