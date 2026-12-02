@@ -54,13 +54,13 @@ export type NonceConsumer = (
 export function createAtomicFileReplayGuard(nonceDir: string): {
   consumeNonce: (nonce: string, expiresAtIso: string, now?: Date) => Promise<boolean>;
 } {
-  mkdirSync(nonceDir, { recursive: true });
+  mkdirSync(nonceDir, { recursive: true, mode: 0o700 });
   return {
     async consumeNonce(nonce: string, expiresAtIso: string): Promise<boolean> {
       if (!CONFIRMATION_NONCE_RE.test(nonce)) return false;
       const target = join(nonceDir, `${nonce}.nonce`);
       try {
-        const fh = await open(target, "wx");
+        const fh = await open(target, "wx", 0o600);
         try {
           await fh.writeFile(JSON.stringify({ nonce, expires_at: expiresAtIso, consumed_at: new Date().toISOString() }), "utf8");
         } finally {
@@ -269,7 +269,16 @@ export async function verifyServerBoundConfirmation(
       detail: "Owner confirmation HMAC verification failed (forged or modified requirements/nonce/expiry).",
     };
   }
-  const fresh = await options.consumeNonce(binding.nonce, binding.expires_at, now);
+  let fresh: boolean;
+  try {
+    fresh = await options.consumeNonce(binding.nonce, binding.expires_at, now);
+  } catch {
+    return {
+      ok: false,
+      reason_code: "OWNER_CONFIRMATION_STORAGE_ERROR",
+      detail: "Replay guard storage error; failing closed.",
+    };
+  }
   if (!fresh) {
     return {
       ok: false,
