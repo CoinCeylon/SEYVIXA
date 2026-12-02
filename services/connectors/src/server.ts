@@ -7,6 +7,8 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { readFile, readdir, realpath } from "node:fs/promises";
 import path from "node:path";
 import Fastify, { type FastifyInstance } from "fastify";
+import { createSerperSearchClient } from "./serper-search.ts";
+import { safeFetchPublicUrl, SourceXSecurityError } from "./sourcex-security.ts";
 
 export const MIN_CREDENTIAL_LENGTH = 32;
 
@@ -28,6 +30,8 @@ function credentialMatches(given: string, expected: string): boolean {
 export type ConnectorOptions = {
   gatewayCredential: string;
   dataDir: string;
+  serperApiKey?: string;
+  fetchFn?: typeof globalThis.fetch;
 };
 
 type Quote = { supplier_id: string; supplier_name: string } & Record<string, unknown>;
@@ -86,6 +90,42 @@ export function buildConnectorApp(options: ConnectorOptions): FastifyInstance {
       return { path: body.path, content: await readFile(real, "utf8") };
     } catch {
       return reply.code(404).send({ error: "NOT_FOUND" });
+    }
+  });
+
+  const serperClient = createSerperSearchClient({
+    apiKey: options.serperApiKey ?? process.env.SERPER_API_KEY,
+    fetchFn: options.fetchFn,
+  });
+
+  app.post("/connector/sourcex/search", async (req, reply) => {
+    const body = req.body as { query?: unknown; gl?: unknown; num?: unknown } | null;
+    if (typeof body?.query !== "string" || body.query.trim().length === 0) {
+      return reply.code(400).send({ error: "BAD_REQUEST" });
+    }
+    try {
+      return await serperClient.search({
+        query: body.query,
+        gl: typeof body.gl === "string" ? body.gl : "lk",
+        num: typeof body.num === "number" ? body.num : 5,
+      });
+    } catch (err) {
+      return reply.code(502).send({ error: err instanceof Error ? err.message : "SEARCH_FAILED" });
+    }
+  });
+
+  app.post("/connector/sourcex/fetch", async (req, reply) => {
+    const body = req.body as { url?: unknown } | null;
+    if (typeof body?.url !== "string" || body.url.trim().length === 0) {
+      return reply.code(400).send({ error: "BAD_REQUEST" });
+    }
+    try {
+      return await safeFetchPublicUrl(body.url, { fetchFn: options.fetchFn });
+    } catch (err) {
+      if (err instanceof SourceXSecurityError) {
+        return reply.code(403).send({ error: err.code, message: err.message });
+      }
+      return reply.code(502).send({ error: "FETCH_FAILED" });
     }
   });
 
