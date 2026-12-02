@@ -4,7 +4,7 @@
 // Security rule: Never expands permissions, never lets AI explanations override deterministic checks,
 // and never relaxes budget, eligibility, or deadline hard constraints automatically.
 
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { canonicalize } from "@seyvixa/shared";
 import { z } from "zod";
 import type { LlmProvider } from "./llm-provider.ts";
@@ -26,26 +26,55 @@ export interface ServerProcurementRecord {
 export interface OwnerConfirmationBinding {
   procurement_id: string;
   owner_id: string;
-  /** ISO-8601 expiry timestamp bound into the server-keyed HMAC (prevents replay/indefinite reuse). */
+  /** Cryptographic 128-bit single-use nonce (32 lowercase hex chars) bound in HMAC for replay protection. */
+  nonce: string;
+  /** ISO-8601 expiry timestamp bound into the server-keyed HMAC (prevents indefinite reuse). */
   expires_at: string;
   /** Server-issued HMAC-SHA256 tag (hex) — cannot be forged by a caller without serverConfirmationKey. */
   requirements_hmac: string;
   confirmed_at: string;
 }
 
+const CONFIRMATION_NONCE_RE = /^[0-9a-f]{32}$/;
+
 /**
- * Computes a server-keyed HMAC-SHA256 binding tag tying extracted requirements AND expiry to the
- * authenticated, server-controlled procurement record. Callers without serverConfirmationKey
- * cannot forge this tag or extend expires_at.
+ * In-memory single-use nonce store with expiry pruning (for server/workflow replay protection).
+ * Production deployments can pass a database-backed consumeNonce callback with the same signature.
+ */
+export function createConfirmationReplayGuard(): {
+  consumeNonce: (nonce: string, expiresAtIso: string, now?: Date) => boolean;
+} {
+  const seen = new Map<string, number>();
+  return {
+    consumeNonce(nonce: string, expiresAtIso: string, now: Date = new Date()): boolean {
+      const nowMs = now.getTime();
+      for (const [k, exp] of seen.entries()) {
+        if (exp <= nowMs) seen.delete(k);
+      }
+      if (seen.has(nonce)) return false;
+      const expMs = Date.parse(expiresAtIso);
+      seen.set(nonce, Number.isFinite(expMs) ? expMs : nowMs + 300_000);
+      return true;
+    },
+  };
+}
+
+/**
+ * Computes a server-keyed HMAC-SHA256 binding tag tying extracted requirements, single-use nonce,
+ * and expiry to the authenticated, server-controlled procurement record.
  */
 export function computeRequirementsConfirmationHmac(
   serverProcurement: ServerProcurementRecord,
   requirements: OwnerRequirements,
+  nonce: string,
   expiresAt: string,
   serverConfirmationKey: string
 ): string {
   if (!serverConfirmationKey || serverConfirmationKey.length < 16) {
     throw new Error("serverConfirmationKey must be at least 16 characters");
+  }
+  if (!CONFIRMATION_NONCE_RE.test(nonce)) {
+    throw new Error("nonce must be 32 lowercase hex characters");
   }
   const expMs = Date.parse(expiresAt);
   if (!Number.isFinite(expMs)) {
@@ -54,9 +83,10 @@ export function computeRequirementsConfirmationHmac(
   const budgetCents = parseLkrToCents(serverProcurement.budget);
   const reqBudgetCents = parseLkrToCents(requirements.max_budget_lkr);
   const canonical = canonicalize({
-    domain: "SEYVIXA_OWNER_CONFIRMATION_V1",
+    domain: "SEYVIXA_OWNER_CONFIRMATION_V2",
     procurement_id: serverProcurement.id.toLowerCase(),
     owner_id: serverProcurement.owner_id.toLowerCase(),
+    nonce,
     expires_at: new Date(expMs).toISOString(),
     server_budget_lkr: budgetCents !== null ? formatCentsToLkr(budgetCents) : serverProcurement.budget,
     required_quantity: requirements.required_quantity,
@@ -68,16 +98,63 @@ export function computeRequirementsConfirmationHmac(
 }
 
 /**
+ * Authenticated server-side issuance of an owner confirmation binding.
+ * Fails closed if authenticatedOwnerId does not match the server procurement's owner_id.
+ */
+export function issueServerBoundConfirmation(params: {
+  authenticatedOwnerId: string;
+  serverProcurement: ServerProcurementRecord;
+  requirements: OwnerRequirements;
+  serverConfirmationKey: string;
+  ttlMs?: number;
+  now?: Date;
+}): OwnerConfirmationBinding {
+  if (
+    !params.authenticatedOwnerId ||
+    params.authenticatedOwnerId.toLowerCase() !== params.serverProcurement.owner_id.toLowerCase()
+  ) {
+    throw new Error("Authenticated session owner does not own this procurement");
+  }
+  const now = params.now ?? new Date();
+  const ttlMs = params.ttlMs ?? 5 * 60_000;
+  if (!Number.isFinite(ttlMs) || ttlMs <= 0) {
+    throw new Error("ttlMs must be a positive duration");
+  }
+  const nonce = randomBytes(16).toString("hex");
+  const expiresAt = new Date(now.getTime() + ttlMs).toISOString();
+  const requirementsHmac = computeRequirementsConfirmationHmac(
+    params.serverProcurement,
+    params.requirements,
+    nonce,
+    expiresAt,
+    params.serverConfirmationKey
+  );
+  return {
+    procurement_id: params.serverProcurement.id,
+    owner_id: params.serverProcurement.owner_id,
+    nonce,
+    expires_at: expiresAt,
+    requirements_hmac: requirementsHmac,
+    confirmed_at: now.toISOString(),
+  };
+}
+
+/**
  * Verifies that owner confirmation is authenticated with a server-keyed HMAC-SHA256 tag
- * (constant-time comparison) bound to owner, procurement, requirements, and an unexpired expires_at.
+ * (constant-time comparison) bound to owner, procurement, requirements, unexpired expires_at,
+ * and a single-use nonce (replay protection).
  */
 export function verifyServerBoundConfirmation(
   serverProcurement: ServerProcurementRecord | undefined,
   requirements: OwnerRequirements,
   binding: OwnerConfirmationBinding | undefined,
   serverConfirmationKey: string | undefined,
-  now: Date = new Date()
+  options?: {
+    now?: Date;
+    consumeNonce?: (nonce: string, expiresAtIso: string, now?: Date) => boolean;
+  }
 ): { ok: true } | { ok: false; reason_code: string; detail: string } {
+  const now = options?.now ?? new Date();
   if (!serverProcurement || !binding || !serverConfirmationKey || serverConfirmationKey.length < 16) {
     return {
       ok: false,
@@ -94,6 +171,13 @@ export function verifyServerBoundConfirmation(
       ok: false,
       reason_code: "OWNER_CONFIRMATION_MISMATCH",
       detail: "Owner confirmation binding does not match the authenticated server procurement owner/id.",
+    };
+  }
+  if (!CONFIRMATION_NONCE_RE.test(binding.nonce)) {
+    return {
+      ok: false,
+      reason_code: "OWNER_CONFIRMATION_INVALID_NONCE",
+      detail: "Owner confirmation nonce is missing or malformed.",
     };
   }
   const expiresMs = Date.parse(binding.expires_at);
@@ -123,6 +207,7 @@ export function verifyServerBoundConfirmation(
   const expectedHex = computeRequirementsConfirmationHmac(
     serverProcurement,
     requirements,
+    binding.nonce,
     binding.expires_at,
     serverConfirmationKey
   );
@@ -134,8 +219,18 @@ export function verifyServerBoundConfirmation(
     return {
       ok: false,
       reason_code: "OWNER_CONFIRMATION_INVALID_SIGNATURE",
-      detail: "Owner confirmation HMAC verification failed (forged or modified requirements/expiry).",
+      detail: "Owner confirmation HMAC verification failed (forged or modified requirements/nonce/expiry).",
     };
+  }
+  if (options?.consumeNonce) {
+    const fresh = options.consumeNonce(binding.nonce, binding.expires_at, now);
+    if (!fresh) {
+      return {
+        ok: false,
+        reason_code: "OWNER_CONFIRMATION_REPLAYED",
+        detail: "Owner confirmation nonce has already been consumed (replay rejected).",
+      };
+    }
   }
   return { ok: true };
 }

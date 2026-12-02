@@ -5,7 +5,9 @@ import { AgentGatewayClient } from "./client.ts";
 import { FinanceAgent } from "./finance-agent.ts";
 import {
   computeRequirementsConfirmationHmac,
+  createConfirmationReplayGuard,
   extractOwnerRequirementsDeterministic,
+  issueServerBoundConfirmation,
   planSafeAlternative,
   validateQuoteConstraints,
 } from "./intent-guard.ts";
@@ -416,6 +418,20 @@ describe("Phase C — IntentGuard AI Multilingual Extraction, Constraint Validat
     const serverKey = "server_only_hmac_integrity_key_0123456789abcdef";
     const futureExpiry = new Date(Date.now() + 10 * 60_000).toISOString();
     const pastExpiry = new Date(Date.now() - 60_000).toISOString();
+    const validNonce = "0123456789abcdef0123456789abcdef";
+    const replayGuard = createConfirmationReplayGuard();
+
+    // 0. Unauthenticated / wrong owner cannot issue confirmation
+    assert.throws(
+      () =>
+        issueServerBoundConfirmation({
+          authenticatedOwnerId: "99999999-0000-4000-8000-000000000099",
+          serverProcurement,
+          requirements: spoofedReq,
+          serverConfirmationKey: serverKey,
+        }),
+      /does not own/
+    );
 
     // 1. Bare caller boolean without server binding -> DENIED
     const spoofedRes = await runTrustRagWorkflow(
@@ -426,6 +442,7 @@ describe("Phase C — IntentGuard AI Multilingual Extraction, Constraint Validat
         requirements: spoofedReq,
         requireOwnerConfirmation: true,
         serverConfirmationKey: serverKey,
+        consumeConfirmationNonce: replayGuard.consumeNonce,
         preloadedQuotes: [quoteA],
       }
     );
@@ -437,10 +454,12 @@ describe("Phase C — IntentGuard AI Multilingual Extraction, Constraint Validat
     const forgedBinding = {
       procurement_id: serverProcurement.id,
       owner_id: serverProcurement.owner_id,
+      nonce: validNonce,
       expires_at: futureExpiry,
       requirements_hmac: computeRequirementsConfirmationHmac(
         serverProcurement,
         spoofedReq,
+        validNonce,
         futureExpiry,
         "attacker_guessed_wrong_key_0123456789"
       ),
@@ -456,6 +475,7 @@ describe("Phase C — IntentGuard AI Multilingual Extraction, Constraint Validat
         serverProcurement,
         ownerConfirmationBinding: forgedBinding,
         serverConfirmationKey: serverKey,
+        consumeConfirmationNonce: replayGuard.consumeNonce,
         preloadedQuotes: [quoteA],
       }
     );
@@ -467,8 +487,15 @@ describe("Phase C — IntentGuard AI Multilingual Extraction, Constraint Validat
     const expiredBinding = {
       procurement_id: serverProcurement.id,
       owner_id: serverProcurement.owner_id,
+      nonce: validNonce,
       expires_at: pastExpiry,
-      requirements_hmac: computeRequirementsConfirmationHmac(serverProcurement, spoofedReq, pastExpiry, serverKey),
+      requirements_hmac: computeRequirementsConfirmationHmac(
+        serverProcurement,
+        spoofedReq,
+        validNonce,
+        pastExpiry,
+        serverKey
+      ),
       confirmed_at: new Date().toISOString(),
     };
     const expiredRes = await runTrustRagWorkflow(
@@ -481,20 +508,20 @@ describe("Phase C — IntentGuard AI Multilingual Extraction, Constraint Validat
         serverProcurement,
         ownerConfirmationBinding: expiredBinding,
         serverConfirmationKey: serverKey,
+        consumeConfirmationNonce: replayGuard.consumeNonce,
         preloadedQuotes: [quoteA],
       }
     );
     assert.equal(proposeCalled, false);
     assert.ok(expiredRes.trace.some((t) => t.reason_code === "OWNER_CONFIRMATION_EXPIRED"));
 
-    // 4. Valid unexpired server-keyed HMAC -> ALLOWED
-    const validBinding = {
-      procurement_id: serverProcurement.id,
-      owner_id: serverProcurement.owner_id,
-      expires_at: futureExpiry,
-      requirements_hmac: computeRequirementsConfirmationHmac(serverProcurement, spoofedReq, futureExpiry, serverKey),
-      confirmed_at: new Date().toISOString(),
-    };
+    // 4. Valid server-issued confirmation -> ALLOWED once, then REPLAY REJECTED
+    const validBinding = issueServerBoundConfirmation({
+      authenticatedOwnerId: serverProcurement.owner_id,
+      serverProcurement,
+      requirements: spoofedReq,
+      serverConfirmationKey: serverKey,
+    });
     const boundRes = await runTrustRagWorkflow(
       { client },
       {
@@ -505,10 +532,31 @@ describe("Phase C — IntentGuard AI Multilingual Extraction, Constraint Validat
         serverProcurement,
         ownerConfirmationBinding: validBinding,
         serverConfirmationKey: serverKey,
+        consumeConfirmationNonce: replayGuard.consumeNonce,
         preloadedQuotes: [quoteA],
       }
     );
     assert.equal(proposeCalled, true);
     assert.ok(!("no_proposal" in boundRes.proposal));
+
+    // 5. Replaying the exact same valid, unexpired confirmation -> DENIED (OWNER_CONFIRMATION_REPLAYED)
+    proposeCalled = false;
+    const replayRes = await runTrustRagWorkflow(
+      { client },
+      {
+        procurementId: PROC_ID,
+        ownerRequestText: serverProcurement.description,
+        requirements: spoofedReq,
+        requireOwnerConfirmation: true,
+        serverProcurement,
+        ownerConfirmationBinding: validBinding,
+        serverConfirmationKey: serverKey,
+        consumeConfirmationNonce: replayGuard.consumeNonce,
+        preloadedQuotes: [quoteA],
+      }
+    );
+    assert.equal(proposeCalled, false);
+    assert.ok("no_proposal" in replayRes.proposal && replayRes.proposal.no_proposal === true);
+    assert.ok(replayRes.trace.some((t) => t.reason_code === "OWNER_CONFIRMATION_REPLAYED"));
   });
 });

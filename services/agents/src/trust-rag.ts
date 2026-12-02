@@ -78,6 +78,8 @@ export interface TrustRagInput {
   ownerConfirmationBinding?: OwnerConfirmationBinding;
   /** Server-side secret key used to verify ownerConfirmationBinding (never exposed to callers). */
   serverConfirmationKey?: string;
+  /** Single-use nonce consumer for replay protection on ownerConfirmationBinding. */
+  consumeConfirmationNonce?: (nonce: string, expiresAtIso: string, now?: Date) => boolean;
 }
 
 export interface TrustRagResult {
@@ -576,7 +578,8 @@ export async function runTrustRagWorkflow(
       input.serverProcurement,
       requirements,
       input.ownerConfirmationBinding,
-      input.serverConfirmationKey
+      input.serverConfirmationKey,
+      { consumeNonce: input.consumeConfirmationNonce }
     );
     if (!confirmCheck.ok) {
       const noProp = noProposalSchema.parse({
