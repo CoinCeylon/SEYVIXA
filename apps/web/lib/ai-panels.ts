@@ -18,6 +18,14 @@ export interface TrustArenaReportArtifact {
   model_id: string;
   mode: string;
   gateway_mode: string;
+  source_breakdown?: {
+    live_gateway_scenarios: number;
+    synthetic_gateway_scenarios: number;
+    local_validator_scenarios: number;
+    gemini_live_scenarios: number;
+    synthetic_mock_scenarios: number;
+    deterministic_scenarios: number;
+  };
   executed_at: string;
   total_scenarios: number;
   passed_scenarios: number;

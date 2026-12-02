@@ -137,3 +137,11 @@ Executed with live `GEMINI_API_KEY` against **`gemini-flash-lite-latest`** (`DEF
 ### Honest Remaining Gaps
 - **Live Chrome DevTools browser verification:** `chrome_devtools` MCP server was unavailable in this session (Chrome remote debugging not enabled), so manual interactive browser click-through across `/workspace`, `/trust`, `/settlement` remains for the user/human tester (all 100 web tests including real SWC + `renderToStaticMarkup` TSX component tests and `next build --webpack` pass).
 - **Cardano DV4 & Midnight Level 1:** Remain coordinated with Abdul (DV4 Preconditions 1 & 2) and Afnan (Midnight Preview contract deploy).
+
+## 10. Final Review Hardening (`fix/divejikan/final-hmac-expiry-and-source-separation`, rebased on `origin/development` `75b63b7`)
+
+Note: PR #128 was already merged into `origin/development` at `75b63b7`; commits `a7ce796`, `7594973`, and this final hardening commit are rebased cleanly onto `75b63b7` for a clean D42 review PR.
+
+- **Expiry-Bound Server-Only HMAC-SHA256 Confirmation (`services/agents/src/intent-guard.ts`):** `OwnerConfirmationBinding` now requires `expires_at` (ISO-8601), bound inside the canonical HMAC-SHA256 payload alongside `owner_id`, `procurement_id`, `server_budget_lkr`, and extracted requirements. `verifyServerBoundConfirmation` fails closed with `OWNER_CONFIRMATION_EXPIRED` when expired and `OWNER_CONFIRMATION_INVALID_SIGNATURE` (`timingSafeEqual`) when forged or modified. Confirmed `0` occurrences of `serverConfirmationKey`, `GRANT_INTEGRITY_KEY`, or `GEMINI_API_KEY` in `apps/web/`.
+- **Explicit Live vs Synthetic UI Separation (`apps/web/app/components/TrustArenaSummary.tsx`):** Added `Gateway Source Separation` line displaying `4 live Fastify gateway · 17 synthetic gateway · 4 local validator | LLM Source: 4 live Gemini · 1 synthetic mock · 20 deterministic`, verified by real SWC + `renderToStaticMarkup` TSX render test (`100/100` web tests pass).
+- **Full Regression Check:** `7/7` typechecks, `25/25` agents, `100/100` web, `next build --webpack`, `git diff --check = 0`, `WEB_SECRET_LEAKS = 0`.

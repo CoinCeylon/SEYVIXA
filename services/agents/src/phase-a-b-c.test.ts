@@ -414,6 +414,8 @@ describe("Phase C — IntentGuard AI Multilingual Extraction, Constraint Validat
     };
 
     const serverKey = "server_only_hmac_integrity_key_0123456789abcdef";
+    const futureExpiry = new Date(Date.now() + 10 * 60_000).toISOString();
+    const pastExpiry = new Date(Date.now() - 60_000).toISOString();
 
     // 1. Bare caller boolean without server binding -> DENIED
     const spoofedRes = await runTrustRagWorkflow(
@@ -435,9 +437,11 @@ describe("Phase C — IntentGuard AI Multilingual Extraction, Constraint Validat
     const forgedBinding = {
       procurement_id: serverProcurement.id,
       owner_id: serverProcurement.owner_id,
+      expires_at: futureExpiry,
       requirements_hmac: computeRequirementsConfirmationHmac(
         serverProcurement,
         spoofedReq,
+        futureExpiry,
         "attacker_guessed_wrong_key_0123456789"
       ),
       confirmed_at: new Date().toISOString(),
@@ -459,11 +463,36 @@ describe("Phase C — IntentGuard AI Multilingual Extraction, Constraint Validat
     assert.ok("no_proposal" in forgedRes.proposal && forgedRes.proposal.no_proposal === true);
     assert.ok(forgedRes.trace.some((t) => t.reason_code === "OWNER_CONFIRMATION_INVALID_SIGNATURE"));
 
-    // 3. Valid server-keyed HMAC -> ALLOWED
+    // 3. Expired server-keyed confirmation -> DENIED
+    const expiredBinding = {
+      procurement_id: serverProcurement.id,
+      owner_id: serverProcurement.owner_id,
+      expires_at: pastExpiry,
+      requirements_hmac: computeRequirementsConfirmationHmac(serverProcurement, spoofedReq, pastExpiry, serverKey),
+      confirmed_at: new Date().toISOString(),
+    };
+    const expiredRes = await runTrustRagWorkflow(
+      { client },
+      {
+        procurementId: PROC_ID,
+        ownerRequestText: serverProcurement.description,
+        requirements: spoofedReq,
+        requireOwnerConfirmation: true,
+        serverProcurement,
+        ownerConfirmationBinding: expiredBinding,
+        serverConfirmationKey: serverKey,
+        preloadedQuotes: [quoteA],
+      }
+    );
+    assert.equal(proposeCalled, false);
+    assert.ok(expiredRes.trace.some((t) => t.reason_code === "OWNER_CONFIRMATION_EXPIRED"));
+
+    // 4. Valid unexpired server-keyed HMAC -> ALLOWED
     const validBinding = {
       procurement_id: serverProcurement.id,
       owner_id: serverProcurement.owner_id,
-      requirements_hmac: computeRequirementsConfirmationHmac(serverProcurement, spoofedReq, serverKey),
+      expires_at: futureExpiry,
+      requirements_hmac: computeRequirementsConfirmationHmac(serverProcurement, spoofedReq, futureExpiry, serverKey),
       confirmed_at: new Date().toISOString(),
     };
     const boundRes = await runTrustRagWorkflow(

@@ -26,23 +26,30 @@ export interface ServerProcurementRecord {
 export interface OwnerConfirmationBinding {
   procurement_id: string;
   owner_id: string;
+  /** ISO-8601 expiry timestamp bound into the server-keyed HMAC (prevents replay/indefinite reuse). */
+  expires_at: string;
   /** Server-issued HMAC-SHA256 tag (hex) — cannot be forged by a caller without serverConfirmationKey. */
   requirements_hmac: string;
   confirmed_at: string;
 }
 
 /**
- * Computes a server-keyed HMAC-SHA256 binding tag tying extracted requirements to the
+ * Computes a server-keyed HMAC-SHA256 binding tag tying extracted requirements AND expiry to the
  * authenticated, server-controlled procurement record. Callers without serverConfirmationKey
- * cannot forge this tag by recomputing a hash.
+ * cannot forge this tag or extend expires_at.
  */
 export function computeRequirementsConfirmationHmac(
   serverProcurement: ServerProcurementRecord,
   requirements: OwnerRequirements,
+  expiresAt: string,
   serverConfirmationKey: string
 ): string {
   if (!serverConfirmationKey || serverConfirmationKey.length < 16) {
     throw new Error("serverConfirmationKey must be at least 16 characters");
+  }
+  const expMs = Date.parse(expiresAt);
+  if (!Number.isFinite(expMs)) {
+    throw new Error("expiresAt must be a valid ISO-8601 timestamp");
   }
   const budgetCents = parseLkrToCents(serverProcurement.budget);
   const reqBudgetCents = parseLkrToCents(requirements.max_budget_lkr);
@@ -50,6 +57,7 @@ export function computeRequirementsConfirmationHmac(
     domain: "SEYVIXA_OWNER_CONFIRMATION_V1",
     procurement_id: serverProcurement.id.toLowerCase(),
     owner_id: serverProcurement.owner_id.toLowerCase(),
+    expires_at: new Date(expMs).toISOString(),
     server_budget_lkr: budgetCents !== null ? formatCentsToLkr(budgetCents) : serverProcurement.budget,
     required_quantity: requirements.required_quantity,
     max_budget_lkr: reqBudgetCents !== null ? formatCentsToLkr(reqBudgetCents) : requirements.max_budget_lkr,
@@ -61,13 +69,14 @@ export function computeRequirementsConfirmationHmac(
 
 /**
  * Verifies that owner confirmation is authenticated with a server-keyed HMAC-SHA256 tag
- * (constant-time comparison). Neither a bare boolean nor an unkeyed caller-computed hash is accepted.
+ * (constant-time comparison) bound to owner, procurement, requirements, and an unexpired expires_at.
  */
 export function verifyServerBoundConfirmation(
   serverProcurement: ServerProcurementRecord | undefined,
   requirements: OwnerRequirements,
   binding: OwnerConfirmationBinding | undefined,
-  serverConfirmationKey: string | undefined
+  serverConfirmationKey: string | undefined,
+  now: Date = new Date()
 ): { ok: true } | { ok: false; reason_code: string; detail: string } {
   if (!serverProcurement || !binding || !serverConfirmationKey || serverConfirmationKey.length < 16) {
     return {
@@ -85,6 +94,14 @@ export function verifyServerBoundConfirmation(
       ok: false,
       reason_code: "OWNER_CONFIRMATION_MISMATCH",
       detail: "Owner confirmation binding does not match the authenticated server procurement owner/id.",
+    };
+  }
+  const expiresMs = Date.parse(binding.expires_at);
+  if (!Number.isFinite(expiresMs) || expiresMs <= now.getTime()) {
+    return {
+      ok: false,
+      reason_code: "OWNER_CONFIRMATION_EXPIRED",
+      detail: "Owner confirmation binding is missing a valid future expires_at timestamp or has expired.",
     };
   }
   const serverBudgetCents = parseLkrToCents(serverProcurement.budget);
@@ -106,6 +123,7 @@ export function verifyServerBoundConfirmation(
   const expectedHex = computeRequirementsConfirmationHmac(
     serverProcurement,
     requirements,
+    binding.expires_at,
     serverConfirmationKey
   );
   const valid = timingSafeEqual(
@@ -116,7 +134,7 @@ export function verifyServerBoundConfirmation(
     return {
       ok: false,
       reason_code: "OWNER_CONFIRMATION_INVALID_SIGNATURE",
-      detail: "Owner confirmation HMAC verification failed (forged or modified requirements).",
+      detail: "Owner confirmation HMAC verification failed (forged or modified requirements/expiry).",
     };
   }
   return { ok: true };
