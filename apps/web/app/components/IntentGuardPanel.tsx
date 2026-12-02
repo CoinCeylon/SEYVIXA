@@ -122,6 +122,17 @@ export default function IntentGuardPanel({ detail, source }: IntentGuardPanelPro
           )}
         </div>
       </div>
+
+      {/* SourceX AI Supplier Discovery & Quotation Classification Guardrail */}
+      <div className="rounded-lg border border-sky-200 bg-sky-50/50 p-3.5 text-xs text-sky-950 space-y-1">
+        <p className="font-semibold text-sky-900">
+          SourceX AI Supplier Discovery Guardrail (6-Dimension Evidence Model)
+        </p>
+        <p className="text-sky-800">
+          Public web discoveries remain classified as <strong>advertised / unconfirmed</strong> with{' '}
+          <strong>unknown</strong> Midnight eligibility until explicitly confirmed via stored quotation and onboarded with a registered payee address.
+        </p>
+      </div>
     </div>
   );
 }

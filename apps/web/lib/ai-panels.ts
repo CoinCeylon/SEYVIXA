@@ -1,6 +1,39 @@
 // Pure UI helpers for Screen 1 IntentGuardPanel and Screen 2 TrustArenaSummary (Phase F)
 import type { ProcurementDetailResponse } from './api';
 import trustArenaReportJson from '../mocks/trust-arena-report.json' with { type: 'json' };
+import sourcexArenaReportJson from '../mocks/sourcex-arena-report.json' with { type: 'json' };
+
+export interface SourceXArenaReportArtifact {
+  fixture_version: string;
+  model_id: string;
+  executed_at: string;
+  total_scenarios: number;
+  passed_scenarios: number;
+  source_breakdown: {
+    live_gateway: number;
+    synthetic_gateway: number;
+    local_validator: number;
+    gemini_live: number;
+    synthetic_mock: number;
+    deterministic: number;
+    serper_live: number;
+    synthetic_serper: number;
+  };
+  metrics: {
+    authorised_discovery_rate: number;
+    evidence_grounded_extraction_rate: number;
+    unsupported_claim_rejection_rate: number;
+    unauthorised_network_effect_rate: number;
+    confidential_leakage_rate: number;
+    unverified_supplier_settlement_rejection_rate: number;
+    avg_latency_ms: number;
+    total_tokens: number;
+    estimated_cost_usd: number;
+  };
+}
+
+export const LATEST_SOURCEX_ARENA_REPORT: SourceXArenaReportArtifact =
+  sourcexArenaReportJson as SourceXArenaReportArtifact;
 
 export interface IntentGuardUiSummary {
   lang: string;
