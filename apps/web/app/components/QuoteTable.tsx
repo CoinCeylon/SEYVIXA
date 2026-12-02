@@ -4,16 +4,43 @@ import React from 'react';
 import Link from 'next/link';
 import defaultQuotes from '../../mocks/quotes.json';
 import { formatLkr } from '../../lib/format';
+import { lowestEligibleQuoteId, plainStatus } from '../../lib/quote-view';
 import AgentFeed from './AgentFeed';
 import { procurementAgents, procurementSourceLabel, type ProcurementDetailResponse } from '../../lib/api';
 
 // DV5 D, Blueprint 4.3/13: one rendered view for live and explicitly labelled fallback data.
+// UI step 2: request summary first, then quotes, then agent activity (collapsed).
 export function WorkspaceData({ detail, source }: { detail: ProcurementDetailResponse; source: 'api' | 'mock' }) {
+  const events = detail.decision_log ?? [];
   return <div className="space-y-6">
-    <p>{procurementSourceLabel(source)}</p>
-    <section aria-label="Stored procurement"><h2>Procurement request</h2><p>{detail.procurement.description}</p><p>Status: {detail.procurement.status}</p></section>
+    <div className="flex flex-wrap items-center gap-2">
+      <span className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-medium ${source === 'api' ? 'border-emerald-300 bg-emerald-50 text-emerald-900' : 'border-amber-300 bg-amber-50 text-amber-900'}`}>
+        {procurementSourceLabel(source)}
+      </span>
+      {source === 'mock' ? <span className="text-xs text-slate-600">Sample data: the gateway is not connected, so nothing here is stored.</span> : null}
+    </div>
+    <section aria-label="Stored procurement" className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+      <h2 className="text-lg font-bold text-slate-900">Your purchase request</h2>
+      <p className="mt-2 text-base text-slate-800">{detail.procurement.description}</p>
+      <dl className="mt-4 grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
+        <div>
+          <dt className="text-xs font-semibold uppercase tracking-wide text-slate-600">Status</dt>
+          <dd className="mt-1 text-slate-900">Status: {plainStatus(detail.procurement.status)}</dd>
+        </div>
+        <div>
+          <dt className="text-xs font-semibold uppercase tracking-wide text-slate-600">Budget (simulated LKR, not real money)</dt>
+          <dd className="mt-1 font-semibold text-slate-900">{formatLkr(detail.procurement.budget)}</dd>
+        </div>
+      </dl>
+    </section>
     <section aria-label="Supplier Quotes"><QuoteTable quotes={detail.quotes as SupplierQuoteItem[]} /></section>
-    <section aria-label="Agent Activity Feed"><AgentFeed events={detail.decision_log} agents={procurementAgents(detail)} /></section>
+    <details className="rounded-xl border border-slate-200 bg-white shadow-sm">
+      <summary className="flex min-h-11 cursor-pointer items-center justify-between px-6 py-3 text-sm font-semibold text-slate-900">
+        <span>Agent activity ({events.length} {events.length === 1 ? 'event' : 'events'})</span>
+        <span className="text-xs font-normal text-slate-600">Click to show what the agents did</span>
+      </summary>
+      <section aria-label="Agent Activity Feed" className="border-t border-slate-200 p-4"><AgentFeed events={detail.decision_log} agents={procurementAgents(detail)} /></section>
+    </details>
   </div>;
 }
 
@@ -72,6 +99,7 @@ export default function QuoteTable({ quotes = defaultQuotes as SupplierQuoteItem
     );
   }
 
+  const lowestId = lowestEligibleQuoteId(quotes);
   return (
     <div className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
       {/* Header */}
@@ -84,7 +112,7 @@ export default function QuoteTable({ quotes = defaultQuotes as SupplierQuoteItem
             </span>
           </h2>
           <p className="mt-0.5 text-xs text-slate-500">
-            Compare received prices, delivery timelines, and Midnight ZK eligibility proofs.
+            Compare prices, delivery times and eligibility. Eligibility here is simulated, not a verified proof.
           </p>
         </div>
 
@@ -123,11 +151,14 @@ export default function QuoteTable({ quotes = defaultQuotes as SupplierQuoteItem
               const isEligible = rawStatus.toLowerCase() === 'eligible';
 
               return (
-                <tr key={quote.id} className="hover:bg-slate-50/75 transition-colors">
+                <tr key={quote.id} className={`transition-colors ${quote.id === lowestId ? 'bg-emerald-50/60' : 'hover:bg-slate-50/75'}`}>
                   {/* Supplier Column */}
                   <td className="px-6 py-4">
                     <div className="font-semibold text-slate-900">{supplierName}</div>
-                    <div className="text-xs text-slate-400 font-mono">
+                    {quote.id === lowestId && (
+                      <span className="mt-1 inline-flex rounded-full border border-emerald-300 bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-900">Lowest eligible price</span>
+                    )}
+                    <div className="text-xs text-slate-600 font-mono">
                       ID: {quote.supplier_id.slice(0, 8)}...
                     </div>
                     {data.notes && (
@@ -186,10 +217,7 @@ export default function QuoteTable({ quotes = defaultQuotes as SupplierQuoteItem
       {/* Footer Info */}
       <div className="border-t border-slate-100 bg-slate-50/50 px-6 py-3 text-xs text-slate-500 flex flex-wrap items-center justify-between gap-2">
         <span>
-          Clicking an eligibility status opens Screen 3 (Settlement &amp; Proof Centre) to inspect the Midnight ZK proof.
-        </span>
-        <span className="font-mono text-[11px] text-slate-400">
-          Blueprint §4.3 Connection Rule
+          Click an eligibility status to open the Settlement &amp; Proof Centre. This highlight only marks the lowest price among quotes marked Eligible. It is not a decision: the gateway checks and you approve.
         </span>
       </div>
     </div>

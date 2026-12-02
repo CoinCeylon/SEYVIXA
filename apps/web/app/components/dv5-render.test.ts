@@ -47,6 +47,9 @@ test('DV5 Screen 1 renders stored rows without a mock label, marks fallback and 
   assert.match(live, /Stored towels request/);
   assert.doesNotMatch(live, /Mock fixture/);
   assert.match(render(WorkspaceData, { detail, source: 'mock' }), /Mock fixture/);
+  assert.equal((live.match(/Lowest eligible price/g) ?? []).length, 1);
+  assert.match(live, /Agent activity \(/);
+  assert.doesNotMatch(live, /ZK eligibility proofs/);
   const empty = render(WorkspaceData, { detail: { ...detail, quotes: [], decision_log: [] }, source: 'api' });
   assert.doesNotMatch(empty, /Cotton bed linen|SUPPLIER_SEARCH/);
 });
