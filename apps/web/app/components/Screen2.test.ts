@@ -24,8 +24,9 @@ describe('T9.6 — Screen 2 Trust & Approval Centre Layout & Rules', () => {
         assert.ok(Array.isArray(grant.scopes) && grant.scopes.length > 0, 'Grant must have scopes array');
         assert.ok(grant.spend_limit, 'Grant must have a spend limit');
         assert.ok(grant.expires_at, 'Grant must have an expiry timestamp');
+        assert.ok(grant.integrity_tag, 'Grant must have an integrity tag');
         assert.equal(
-          /^[0-9a-f]{64}$/i.test(grant.integrity_tag),
+          /^[0-9a-f]{64}$/i.test(grant.integrity_tag!),
           true,
           'Integrity tag must be a valid 64-character hex HMAC SHA-256 hash'
         );

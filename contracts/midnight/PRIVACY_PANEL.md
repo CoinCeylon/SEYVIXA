@@ -1,90 +1,149 @@
 # Midnight Privacy Panel Specification (T5.8)
 
-> **Task ID:** T5.8 | **Blueprint:** Section 6.6, Section 13 | **Consumers:** Shahnas (T9.7b, Screen 3 layout), Prabhath (Screen 2/3 wiring)
->
-> **Prototype Boundary (Blueprint §6.6 & §13):**
-> 1. **Simulated Authority:** The issuer is the **"SEYVIXA Demo Supplier Registry"** (simulated authority operated by the team for the prototype; demo key only). It is **not** a real government or licensing body.
-> 2. **Current Status (Level 2):** Per [`docs/DECISIONS.md`](../../docs/DECISIONS.md) (T5.7), Midnight is currently at **Level 2** (*"Midnight toolchain demo (example contract). Supplier eligibility is simulated."*).
-> 3. **Never Overclaim:** Simulated supplier eligibility must **never** be presented as a verified Midnight production result. The UI must clearly display the required fallback banner.
+> **Task ID:** T5.8 | **Blueprint:** Section 6.6, Section 13 | **Guide:** Section 4.3, Section 6.2 (T5.8)  
+> **Source Contract:** [`contracts/midnight/eligibility/supplier_eligibility.compact`](file:///e:/web%20desinging/Agni%20-%20SEYVIXA/contracts/midnight/eligibility/supplier_eligibility.compact) (T5.4)  
+> **Verification Route:** [`apps/api/src/supplier-verify.ts`](file:///e:/web%20desinging/Agni%20-%20SEYVIXA/apps/api/src/supplier-verify.ts) (`POST /api/suppliers/:id/verify`, T5.5)  
+> **Mock Credentials:** [`contracts/midnight/demo-credentials/`](file:///e:/web%20desinging/Agni%20-%20SEYVIXA/contracts/midnight/demo-credentials/) (T5.6)  
+> **Consumers:** Shahnas (T9.7b, Screen 3 layout & `MidnightCard`), Prabhath (Screen 2/3 wiring)
 
 ---
 
-## 1. Two-Column Privacy Disclosure (Screen 3 Layout)
+## 1. Executive Summary & Prototype Boundary
 
-Per Blueprint Section 6.6, Screen 3 (Settlement & Proof Centre) displays a dedicated **two-column Privacy Panel** contrasting what is publicly verifiable versus what remains completely confidential under zero-knowledge:
+Per **Blueprint §6.6** and **Blueprint §13**:
+1. **Simulated Authority:** The issuer is the **"SEYVIXA Demo Supplier Registry (simulated)"**, operated by the team for the prototype (demo key only, never reused). It is **not** a real-world government or trade licensing body.
+2. **One Credential, One Claim:**
+   - **Credential:** `"Registered Supplier (simulated)"` with 4 fields: `subject_id`, `credential_id`, `issue_date`, `expiry_date`.
+   - **Claim Proven:** *"The supplier identified by `supplier_id` holds a credential issued to that subject by the allowlisted issuer, not expired as of the verification date."*
+3. **In-Circuit Subject Binding:** The circuit asserts `credential.subject_id == supplier_id`. Listing `supplier_id` as a public input alone is not enough; the proof cryptographically binds the private credential to the evaluated supplier.
+4. **Replay Protection:** Backend issues a single-use challenge nonce bound to `(procurement_id, supplier_id)`. The proof binds this challenge so it cannot be replayed across procurements.
 
-| Column 1: What the Verifier Learns (Public) | Column 2: What Stays Private (Zero-Knowledge) |
+---
+
+## 2. The Two Authoritative Lists (Blueprint §6.6)
+
+Screen 3 (*Settlement & Proof Centre*) displays a dedicated **Two-Column Privacy Panel** contrasting what is publicly verifiable on-chain and by the verifier versus what remains strictly confidential under zero-knowledge:
+
+| Column 1: What the Verifier Learns (Public Inputs & Result) | Column 2: What Stays Private (Zero-Knowledge Witnesses) |
 |---|---|
-| **Supplier Identifier (`supplier_id`)**<br>Quoted supplier ID matched directly against the purchase record. | **Credential Identifier (`credential_id`)**<br>Unique credential ID issued to the supplier; never revealed. |
-| **Issuer Reference (`issuer_ref`)**<br>Hash/commitment of the allowlisted registry (`"SEYVIXA Demo Supplier Registry (simulated)"`). | **Issuance & Expiry Timestamps (`issue_date`, `expiry_date`)**<br>Exact validity dates remain confidential; the circuit only proves `expiry_date >= verification_date`. |
-| **Verification Timestamp (`verification_date`)**<br>Unix epoch timestamp from the verifying system's clock. | **Private Attestation & Registry Path (`merkle_path`)**<br>Cryptographic signature / Merkle membership proof remains in private state. |
-| **Single-Use Challenge (`challenge_nonce`)**<br>Single-use 32-byte cryptographic nonce preventing replay across procurements. | **Subject Binding Witness (`credential.subject_id`)**<br>In-circuit proof verifies `credential.subject_id == supplier_id` without exposing private record links. |
-| **Verification Outcome (`valid: true`)**<br>Cryptographic confirmation that the supplier holds an unexpired credential from the allowlisted registry. | **Sensitive Business Data**<br>Tax IDs, corporate registration documents, beneficial owner names, bank balances, and proprietary pricing structures. |
+| **1. Supplier Identifier (`supplier_id`)**<br>Quoted supplier ID (`50000000-0000-4000-8000-00000000000a`), set directly from backend purchase records, never from the proving party. | **1. Credential Identifier (`credential_id`)**<br>The unique serial/registration identifier of the credential (`cred_5000...`); completely hidden. |
+| **2. Allowlisted Issuer Reference (`issuer_ref`)**<br>Public commitment string: `"SEYVIXA Demo Supplier Registry (simulated)"`. Matches on-chain ledger state `allowlisted_issuer_ref`. | **2. Issuance & Expiry Dates (`issue_date`, `expiry_date`)**<br>Exact historical timestamps remain hidden; the circuit only proves the inequality `expiry_date >= verification_date`. |
+| **3. Verification Timestamp (`verification_date`)**<br>UTC timestamp from the backend verifier's clock at evaluation time. | **3. Subject Binding Witness (`credential.subject_id`)**<br>The private subject field inside the witness; proven in-circuit to match public `supplier_id` without exposing private record graphs. |
+| **4. Single-Use Challenge (`challenge_nonce`)**<br>Single-use 32-byte cryptographic nonce preventing replay across procurements or repeated requests. | **4. Issuer Commitment Witness (`get_issuer_commitment`)**<br>Cryptographic signature or registry leaf commitment verified privately against `allowlisted_issuer_ref`. |
+| **5. Verification Outcome (`is_verified` / `valid`)**<br>Cryptographic confirmation (`valid: true`) that all circuit assertions passed; public ledger records `last_verified_supplier` and `last_challenge_nonce`. | **5. Sensitive Enterprise Metadata**<br>Tax IDs, corporate registration documents, beneficial owner identities, bank accounts, and proprietary pricing formulas. |
 
 ---
 
-## 2. Technical Field Specification
+## 3. Real Compact Contract Mapping (`supplier_eligibility.compact`)
 
-### 2.1 Public Inputs (Provided by Verifier / Backend)
-These values are visible to anyone inspecting the verification transaction:
+The two lists map directly to the Compact contract data structures and circuit assertions:
 
-1. **`supplier_id` (`Bytes<32>` / string):** Internal identifier of the supplier submitting the quote. Sourced directly from backend database records (never from the proving party).
-2. **`issuer_ref` (`Bytes<32>` / hex):** Commitment to the allowlisted issuer registry root. Fixed in contract ledger state.
-3. **`verification_date` (`Uint<64>` / timestamp):** Current timestamp when verification is requested.
-4. **`challenge` (`Bytes<32>` / hex):** Single-use challenge nonce issued via `POST /api/suppliers/:id/verify`. Bound to `(procurement_id, supplier_id)` to prevent replay attacks across purchases.
-5. **`result` (`boolean`):** Verification outcome: `true` if all in-circuit constraints pass; `false` otherwise.
-
-### 2.2 Private Witnesses (Held Solely in Private State)
-These values are processed exclusively inside the client-side prover (Midnight Proof Server / Lace) and never leave the prover's local environment:
-
-1. **`credential.subject_id`:** Private subject identifier asserted against `supplier_id`.
-2. **`credential.credential_id`:** Unique identifier issued by the simulated registry.
-3. **`credential.issue_date`:** Exact timestamp when credential was granted.
-4. **`credential.expiry_date`:** Expiry timestamp (circuit proves `expiry_date >= verification_date`).
-5. **`merkle_path`:** Merkle membership proof binding the 4 credential fields to `issuer_ref`.
-6. **Proprietary enterprise metadata:** Tax ID numbers, beneficial owners, credit ratings, bank balances, and margin schedules.
-
----
-
-## 3. What the Proof Proves vs. What It Does NOT Prove
-
-### What It Proves:
-- The quoted supplier holds a valid, unexpired credential issued by the allowlisted registry.
-- The proof was freshly generated for this specific purchase request (due to single-use `challenge`).
-- The confidential fields have not been altered or tampered with.
-
-### What It Does NOT Prove:
-- It does **not** prove that the supplier's real-world information is legally authentic (the issuer is a simulated registry operated for the prototype).
-- It does **not** prove delivery of physical items or real-world quality of goods.
-- At Level 2, it demonstrates the Midnight toolchain capability via an example contract while supplier eligibility is simulated.
-
----
-
-## 4. UI Implementation Guidance for Shahnas (Screen 3 / `T9.7b`)
-
-### 4.1 Required Fallback Label (Blueprint Section 13)
-Because Midnight is currently at **Level 2**, Screen 3 **must** render this exact label prominently:
-
-> **Label:** `"Midnight toolchain demo (example contract). Supplier eligibility is simulated."`  
-> **Variant:** Warning / Amber badge or notice.  
-> **Constraint:** Do **not** claim a live production Midnight supplier verification.
-
-### 4.2 React Component Props & Data Fixture
-
-```tsx
-export interface PrivacyPanelProps {
-  supplierId: string;
-  verificationDate: string;
-  challengeNonce: string;
-  isVerified: boolean;
-  level: 1 | 2 | 3;
+```compact
+export struct SupplierCredential {
+  subject_id: Bytes<32>,       // PRIVATE WITNESS
+  credential_id: Bytes<32>,    // PRIVATE WITNESS
+  issue_date: Uint<64>,        // PRIVATE WITNESS
+  expiry_date: Uint<64>        // PRIVATE WITNESS
 }
 
-export const mockPrivacyData: PrivacyPanelProps = {
-  supplierId: "sup_acme_industrial_01",
-  verificationDate: "2026-11-27T18:00:00Z",
-  challengeNonce: "0x4f8a9b2c...e13d",
-  isVerified: true,
-  level: 2,
-};
+witness get_supplier_credential(): SupplierCredential;
+witness get_issuer_commitment(): Bytes<32>;
+
+export ledger allowlisted_issuer_ref: Bytes<32>;
+export ledger last_verified_supplier: Bytes<32>;
+export ledger last_challenge_nonce: Bytes<32>;
+
+export circuit verify_supplier_eligibility(
+  supplier_id: Bytes<32>,          // PUBLIC INPUT (Backend Quote Record)
+  verification_date: Uint<64>,     // PUBLIC INPUT (Backend Clock)
+  challenge: Bytes<32>             // PUBLIC INPUT (Single-Use Nonce)
+): [] {
+  const cred = get_supplier_credential();
+  const issuer_ref = get_issuer_commitment();
+
+  // Assertion 1: In-circuit Subject Binding
+  assert(cred.subject_id == supplier_id, "Subject mismatch");
+
+  // Assertion 2: Allowlisted Issuer Check
+  assert(issuer_ref == allowlisted_issuer_ref, "Issuer mismatch");
+
+  // Assertion 3: Expiry Check
+  assert(cred.expiry_date >= verification_date, "Credential expired");
+
+  // Public Disclosure / Audit Log on Ledger
+  last_verified_supplier = disclose(supplier_id);
+  last_challenge_nonce = disclose(challenge);
+}
 ```
+
+---
+
+## 4. Fallback Levels & Required Labels (Blueprint §13)
+
+Screen 3 **must** render the exact required label corresponding to the Midnight fallback level reached:
+
+| Level | What Is Implemented | Required UI Label | Must NOT Be Claimed |
+|---|---|---|---|
+| **Level 1 (Target Reached)** | Compact contract for the one eligibility claim (Blueprint §6.6), including in-circuit subject binding; proof verified on testnet; backend replay challenge checked. | `"Midnight eligibility proof (simulated issuer)"` | Real-world supplier eligibility |
+| **Level 2 (Spike / Fallback)** | An official or modified example contract runs on testnet; SEYVIXA claim is simulated off-chain. | `"Midnight toolchain demo (example contract). Supplier eligibility is simulated."` | A SEYVIXA Midnight integration or a verified supplier eligibility claim |
+| **Level 3 (Simulation Only)** | No Midnight proof; eligibility is a simulated off-chain check. | `"Eligibility simulated. Midnight integration incomplete."` | Any Midnight verification |
+
+> [!IMPORTANT]
+> **Blueprint §13 Rule:** If the circuit does not assert the subject binding (`credential.subject_id == supplier_id`), do not claim Level 1.
+>
+> **Prototype Note:** In the live demo and pitch, always label the authority as **"simulated issuer"**. Never claim verification of real-world legal solvency or delivery capability.
+
+---
+
+## 5. UI Implementation Guidance for Shahnas (Screen 3 `MidnightCard.tsx`)
+
+### 5.1 Component TypeScript Interface
+
+```tsx
+export interface MidnightData {
+  level: 1 | 2 | 3;
+  fallback_label: string;
+  supplier_id: string;
+  issuer_ref: string;
+  verification_date: string;
+  challenge_nonce: string;
+  is_verified: boolean;
+}
+```
+
+### 5.2 Mock Data Fixture (`apps/web/mocks/settlement.json`)
+
+```json
+{
+  "procurement_id": "40000000-0000-4000-8000-000000000001",
+  "midnight": {
+    "level": 1,
+    "fallback_label": "Midnight eligibility proof (simulated issuer)",
+    "supplier_id": "50000000-0000-4000-8000-00000000000a",
+    "issuer_ref": "SEYVIXA Demo Supplier Registry (simulated)",
+    "verification_date": "2026-11-30T10:00:00.000Z",
+    "challenge_nonce": "c4b9679624956cf3da5ff46eef2d04a6e8e04b407a1b0239cf208b2dc11579b1",
+    "is_verified": true
+  }
+}
+```
+
+### 5.3 Test Assertions for Screen 3 Layout
+
+In `apps/web/app/components/Screen3.test.ts`:
+1. Verify all 5 public fields are displayed: `supplier_id`, `issuer_ref`, `verification_date`, `challenge_nonce`, `is_verified`.
+2. Verify private witness fields (`credential_id`, `issue_date`, `expiry_date`, secret keys) are **never** present in public data structures.
+3. Verify the fallback banner renders the exact label for the active level.
+
+---
+
+## 6. What This Proves vs. What It Does NOT Prove
+
+### What This Proves:
+- The requested supplier holds an unexpired credential issued by the allowlisted registry.
+- The proof is cryptographically bound to the evaluated supplier and cannot be transferred or spoofed by another supplier.
+- The proof is freshly generated for this specific procurement challenge and cannot be replayed.
+
+### What This Does NOT Prove:
+- That the supplier's real-world business credentials, financial health, or tax status are legally authentic (the issuer is simulated).
+- That physical items were delivered or meet physical inspection standards.

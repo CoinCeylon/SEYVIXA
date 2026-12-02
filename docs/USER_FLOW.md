@@ -110,8 +110,8 @@ Then the tamper test: someone changes one field of the receipt, for example the 
 - She approved one exact purchase, with her own signature.
 - The receipt tells the story to someone who does not trust her or SEYVIXA.
 
-## Where the project is today (29 Nov 2026)
+## Where the project is today (1 Dec 2026)
 
-The backend core is built and tested: owner session, agent credentials and grants, the policy check (Chapters 4 and 5), the action record and single-use ticket (Chapter 8), the budget guard (Chapter 7), and the procurement and quote routes (Chapter 2). The receipt format, the published key and the standalone verifier exist (Chapter 11), and a real Preprod run passed the lock and release checks.
+Merged into `development`: gateway core, owner session, wallet registration library & CLI, approvals, execute endpoint & connectors (with 256 KiB streaming cap), budget guard + `getBudget`, chain builders/reconciliation, receipt generator + downloadable verification view + standalone verifier, Midnight Preview verifier adapter (honest Level 2 fallback pending live Preview deploy), Procurement & Finance agents with Gemini TrustRAG, IntentGuard AI, and TrustArena 25-scenario security benchmark, and all three live-wired web screens.
 
-Not built yet: approvals and wallet registration (Chapter 9), the execute endpoint and connectors (Chapters 4 and 10), the agents (Chapters 4 and 8), the Midnight wiring (Chapter 6), release, refund and submit in the chain service, the receipt generator, and connecting the screens to the real API. See `docs/STATUS.md` for the current detail and risks.
+Still pending live execution: full PostgreSQL-backed compose E2E run, live Gemini API benchmark run with a configured `GEMINI_API_KEY`, live Midnight Preview contract deploy (Level 1), and DV4 live Preprod Escrow A lock/release + six-check `VERIFIED` receipt. See `docs/STATUS.md` for current detail and risks.

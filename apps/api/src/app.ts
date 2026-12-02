@@ -33,10 +33,13 @@ import {
   listDecisionLog,
   listPermissions,
   listQuotes,
+  settlementSummary,
   supplierExists,
 } from "./owner-scope.ts";
 import { approveAction, type ApprovalFailure } from "./approvals.ts";
-import { createChainExecutors, type ChainPort } from "./chain-actions.ts";
+import { createChainExecutors, type ChainPort, type SettlementSucceededHook } from "./chain-actions.ts";
+import type { ConnectorClient } from "./connector-client.ts";
+import { createReadExecutors } from "./read-actions.ts";
 import {
   prepareEscrowLock,
   prepareEscrowRefund,
@@ -47,15 +50,23 @@ import {
   verifyStoredReceipt,
   type ReceiptVerifyRouteDeps,
 } from "./receipts.ts";
+import {
+  issueChallenge,
+  issueChallengeRequestSchema,
+  verifyProof,
+  verifyProofRequestSchema,
+  type MidnightProofVerifier,
+} from "./supplier-verify.ts";
 import { DEFAULT_EXECUTORS, executeAction, type ExecuteTransaction, type Executors } from "./execute.ts";
 import { createTicket } from "./tickets.ts";
-import { API_GRANT_ISSUER, checkScopesForNewGrant, createGrant } from "./grants.ts";
+import { API_GRANT_ISSUER, checkScopesForNewGrant, createGrant, loadValidGrant } from "./grants.ts";
 import {
   BUDGET_RESERVE_TOOL,
   DENY_MESSAGES,
   POLICY_VERSION,
   checkPolicy,
   isEscrowAction,
+  procurementForEvent,
   recordPolicyEvent,
   type PolicyResult,
 } from "./policy.ts";
@@ -125,6 +136,8 @@ export type AppOptions = {
   escrowPrepare?: EscrowPrepareDeps;
   // T8.6: receipt verification configuration for GET /api/receipts/:id/verify (configured trusted fingerprint + chainReader).
   receiptVerify?: ReceiptVerifyRouteDeps;
+  // T5.5 / T5.4-R: optional live Midnight Preview ZK proof verifier. When omitted, POST /api/suppliers/:id/verify stays honestly at Level 2.
+  midnightVerifier?: MidnightProofVerifier;
   // The budget guard (T4.1a) for POST /api/budget/reservations. Without it that route answers 500.
   budget?: BudgetGuard;
   // T1.3a: runs one database transaction for POST /api/actions/execute (a pooled BEGIN/COMMIT in production, a
@@ -134,6 +147,11 @@ export type AppOptions = {
   // T1.3b, T1.3c: the chain. With it, escrow actions get real executors and retries reconcile. Without it they are
   // not executable (ACTION_NOT_EXECUTABLE). Built in main.ts from the chain config (BB).
   chain?: ChainPort;
+  // Optional idempotent hook run after ESCROW_RELEASE / ESCROW_REFUND reconciles to SUCCEEDED (e.g., auto-generating signed receipts).
+  onSettlementSucceeded?: SettlementSucceededHook;
+  // BC: the connector client. With it, read actions (search, quote read, file read) get executors. Without it they are
+  // not executable (ACTION_NOT_EXECUTABLE). Only the gateway holds the connector credential (Blueprint 6.2).
+  connectors?: ConnectorClient;
   // Read-only budget summary for GET /api/procurements/:id (guide 4.3 getBudget, Prabhath's T4.3). Until it is
   // connected the route returns a clearly marked stub, never made-up numbers.
   getBudget?: (procurementId: string) => Promise<BudgetSummary>;
@@ -223,8 +241,8 @@ export function buildApp(options: AppOptions): FastifyInstance {
   // never from the body. An Authorization header means an agent; without one the owner session is used, and
   // the owner may only ask for escrow actions. Every decision writes a policy_events row before the response.
   // A decision is data, not an HTTP status: DENY and the others answer 200, and a client must treat anything
-  // but ALLOW as "not allowed". ALLOW and APPROVAL_REQUIRED answer 501 until the action record and ticket exist
-  // (T1.2b, T1.2c): nothing is allowed yet. Nothing from the request body is logged.
+  // but ALLOW as "not allowed". An ALLOW stores the action record and returns the ticket (T1.2b, T1.2c; read tools
+  // since BC). Nothing from the request body is logged.
   app.post("/api/actions/evaluate", async (request, reply) => {
     let caller: { kind: "agent"; agentId: string } | { kind: "owner"; ownerId: string };
     let inactiveAgentId: string | null = null;
@@ -276,7 +294,8 @@ export function buildApp(options: AppOptions): FastifyInstance {
       );
 
     if (result.decision === "DENY") {
-      await recordPolicyEvent(db, { agentId, tool, resource, result });
+      const procurementId = agentId === null ? null : await procurementForEvent(db, agentId, parameters, integrityKey, now());
+      await recordPolicyEvent(db, { agentId, tool, resource, result, procurementId });
       logDecision();
       const response = gatewayResponseSchema.parse({
         decision: "DENY",
@@ -287,7 +306,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
       });
       return reply.code(200).send(response);
     }
-    // Read tools create no action record; they get their ticket in T1.2c, so they still answer 501.
+    // Every action type in the enum creates a record now (BC); this guard only keeps an unknown future type at 501.
     if (!createsActionRecord(tool)) {
       await recordPolicyEvent(db, { agentId, tool, resource, result });
       logDecision();
@@ -298,7 +317,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
     // action is a 400 and writes no event and no action, like the other 400s; it never says why.
     let prepared: PreparedAction;
     try {
-      prepared = await prepareAction(db, { caller, tool, decision: result.decision, parameters }, options.escrow, now());
+      prepared = await prepareAction(db, { caller, tool, resource, integrityKey, decision: result.decision, parameters }, options.escrow, now());
     } catch (error) {
       if (error instanceof InvalidActionRequest) return reply.code(400).send({ error: "INVALID_REQUEST" });
       request.log.error({ event: "action_prepare_failed" }, "could not prepare the action");
@@ -401,8 +420,10 @@ export function buildApp(options: AppOptions): FastifyInstance {
     // owner who granted this agent. Anything else is a plain 400 and writes nothing.
     if (options.budget === undefined) return reply.code(500).send({ error: "INTERNAL_ERROR" });
     if (procurementOwner === undefined) return reply.code(400).send({ error: "INVALID_REQUEST" });
-    const grant = await db.query("SELECT 1 FROM agent_grants WHERE agent_id = $1 AND owner_id = $2", [agentId, procurementOwner]);
-    if (grant.rows.length === 0) return reply.code(400).send({ error: "INVALID_REQUEST" });
+    // The grant that the policy check enforced (the live one with the latest expiry) must be this owner's. A revoked
+    // or expired grant of the owner next to a live grant of someone else is not a grant from this owner.
+    const grant = await loadValidGrant(db, agentId, integrityKey, now());
+    if (!grant.ok || grant.grant.owner_id !== procurementOwner) return reply.code(400).send({ error: "INVALID_REQUEST" });
 
     // Audit first (the policy decision), then the state change. If the budget then refuses, a second row says so.
     await recordPolicyEvent(db, { agentId, tool: BUDGET_RESERVE_TOOL, resource, result, procurementId: procurementId });
@@ -474,6 +495,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
       permissions: await listPermissions(db, ownerId),
       decision_log: await listDecisionLog(db, ownerId, id),
       budget: options.getBudget === undefined ? budgetStub : await options.getBudget(id),
+      ...await settlementSummary(db, ownerId, id),
     });
     return reply.code(200).send(response);
   });
@@ -603,9 +625,11 @@ export function buildApp(options: AppOptions): FastifyInstance {
         transaction: options.transaction,
         integrityKey,
         chain: options.chain,
+        onSettlementSucceeded: options.onSettlementSucceeded,
         executors: {
           ...DEFAULT_EXECUTORS,
           ...(options.chain === undefined ? {} : createChainExecutors(options.chain)),
+          ...(options.connectors === undefined ? {} : createReadExecutors(options.connectors)),
           ...options.executors,
         },
       },
@@ -618,7 +642,10 @@ export function buildApp(options: AppOptions): FastifyInstance {
       return reply.code(status).send({ error: result.code, message: DENY_MESSAGES[result.code] });
     }
     request.log.info({ event: "execute_outcome", status: result.status, action_id: result.actionId }, "execute outcome");
-    return reply.code(200).send({ action_id: result.actionId, status: result.status, external_ref: result.externalRef });
+    // A read action returns its data here and nowhere else. It is supplier content: data, never instructions, so it
+    // is wrapped and flagged. It is not stored and not logged.
+    const data = result.data === undefined ? {} : { data: { kind: "connector_data", untrusted: true, content: result.data } };
+    return reply.code(200).send({ action_id: result.actionId, status: result.status, external_ref: result.externalRef, ...data });
   });
 
   // T7.6, Blueprint 6.5, 6.7 and 7: the three escrow prepare endpoints. Owner comes from the session only.
@@ -714,8 +741,59 @@ export function buildApp(options: AppOptions): FastifyInstance {
       fallback_label: result.report.fallbackLabel,
       midnight_note: result.report.midnightNote,
       checks: result.report.checks,
+      verification_breakdown: result.verification_breakdown,
+      verification_receipt: result.verification_receipt,
       independent_verifier_note: "Server convenience check only; run tools/verifier CLI with your out-of-band fingerprint for independent verification.",
     });
+  });
+
+  // T5.5, Blueprint 6.6, 7 and 13: Midnight supplier eligibility verification.
+  // Two modes:
+  //  1. Without proof: issue a single-use challenge bound to (procurement_id, supplier_id).
+  //  2. With proof: verify zero-knowledge proof against challenge, subject binding, and expiry.
+  app.post("/api/suppliers/:id/verify", async (request, reply) => {
+    const ownerId = await sessionOwner(request);
+    if (ownerId === null) return reply.code(401).send({ error: "UNAUTHENTICATED" });
+
+    const params = paramsSchema.safeParse(request.params);
+    if (!params.success) return reply.code(400).send({ error: "INVALID_REQUEST" });
+    const supplierId = params.data.id.toLowerCase();
+
+    // Check if verify proof mode or issue challenge mode
+    const rawBody = (request.body as Record<string, unknown>) ?? {};
+    if (rawBody.proof !== undefined || rawBody.challenge_id !== undefined) {
+      // Verify proof mode
+      const parse = verifyProofRequestSchema.safeParse(request.body);
+      if (!parse.success) return reply.code(400).send({ error: "INVALID_REQUEST" });
+      const result = await verifyProof(db, {
+        ownerId,
+        supplierId,
+        procurementId: parse.data.procurement_id.toLowerCase(),
+        challengeId: parse.data.challenge_id.toLowerCase(),
+        proof: parse.data.proof,
+        verificationDate: parse.data.verification_date,
+        now: options.now?.(),
+        midnightVerifier: options.midnightVerifier,
+      });
+      if (result.kind === "BAD_REQUEST") {
+        return reply.code(result.status).send({ error: result.reason });
+      }
+      return reply.code(200).send(result.data);
+    } else {
+      // Issue challenge mode
+      const parse = issueChallengeRequestSchema.safeParse(request.body);
+      if (!parse.success) return reply.code(400).send({ error: "INVALID_REQUEST" });
+      const result = await issueChallenge(db, {
+        ownerId,
+        procurementId: parse.data.procurement_id.toLowerCase(),
+        supplierId,
+        now: options.now?.(),
+      });
+      if (result.kind === "BAD_REQUEST") {
+        return reply.code(result.status).send({ error: result.reason });
+      }
+      return reply.code(200).send(result.data);
+    }
   });
 
   return app;

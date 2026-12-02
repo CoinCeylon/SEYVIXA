@@ -7,7 +7,7 @@
 //   - reconcileAction and reconcileOpenActions (T1.3c): decide an EXECUTING or UNKNOWN action from the chain.
 //     Confirmed means SUCCEEDED (Blueprint 6.2). A retry may resubmit the identical signed transaction, never another.
 // Nothing here logs. Never log a signed transaction.
-import { cst } from "@meshsdk/core";
+import { SLOT_CONFIG_NETWORK, cst, slotToBeginUnixTime } from "@meshsdk/core";
 import { computeActionCommitment, inspectSignedTx, type InspectTxDataReader, type TxStatus } from "@seyvixa/chain";
 import { createBudgetGuard } from "@seyvixa/budget";
 import type { ReasonCode } from "@seyvixa/shared";
@@ -18,7 +18,9 @@ export const CHAIN_ACTION_TYPES: readonly string[] = ["ESCROW_LOCK", "ESCROW_REL
 export const isChainAction = (actionType: string): boolean => CHAIN_ACTION_TYPES.includes(actionType);
 
 // How long an unconfirmed transaction may stay unfound before reconciliation marks the action FAILED. A prototype
-// setting. It must be longer than the validity window of the transaction the wallet signs.
+// setting. It is longer than MAX_TX_TTL_MS, and inspection refuses a transaction whose own validity ends later than
+// that, so a transaction cannot still land after the window (Blueprint 6.2: FAILED only after the TTL has passed).
+export const MAX_TX_TTL_MS = 60 * 60 * 1000;
 export const RECONCILE_WINDOW_MS = 2 * 60 * 60 * 1000;
 
 // What execute needs from the chain. Production wraps the Mesh Blockfrost provider and `getTxStatus` (BB). Tests inject a fake.
@@ -83,11 +85,21 @@ export async function inspectForTransition(
   tx: Queryable,
   action: { id: string; action_type: string; action_hash: string; canonical_payload: string; procurement_id: string },
   signedTx: string | undefined,
+  now: Date,
 ): Promise<{ ok: true; prepared: PreparedChainTx } | { ok: false; code: ReasonCode }> {
   if (signedTx === undefined) return { ok: false, code: "TX_MISMATCH" };
   const reader = inspectionReader(tx);
   const inspected = await inspectSignedTx(signedTx, action.id, { db: reader });
   if (!inspected.ok) return { ok: false, code: "TX_MISMATCH" };
+
+  // DV4, Blueprint 6.2 and 6.7: refuse elapsed wallet transactions before consuming the approval.
+  // The transaction must also expire soon, so "not found after the window" really means it is dead.
+  const ttl = decodeSignedTx(signedTx)?.body().ttl();
+  if (ttl === undefined) return { ok: false, code: "TX_MISMATCH" };
+  const expiresAt = slotToBeginUnixTime(Number(ttl), SLOT_CONFIG_NETWORK.preprod);
+  if (!Number.isFinite(expiresAt) || expiresAt <= now.getTime() || expiresAt > now.getTime() + MAX_TX_TTL_MS) {
+    return { ok: false, code: "TX_MISMATCH" };
+  }
 
   const salt = (await tx.query("SELECT commitment_salt FROM actions WHERE id = $1", [action.id])).rows[0]?.commitment_salt;
   if (typeof salt !== "string") return { ok: false, code: "TX_MISMATCH" };
@@ -125,7 +137,20 @@ export function createChainExecutors(chain: ChainPort): Executors {
   return { ESCROW_LOCK: executor, ESCROW_RELEASE: executor, ESCROW_REFUND: executor };
 }
 
-export type ReconcileDeps = { transaction: ExecuteTransaction; chain: ChainPort; windowMs?: number };
+export type SettlementSucceededHook = (input: {
+  ownerId: string;
+  procurementId: string;
+  actionId: string;
+  actionType: "ESCROW_RELEASE" | "ESCROW_REFUND";
+}) => Promise<void>;
+
+export type ReconcileDeps = {
+  transaction: ExecuteTransaction;
+  chain: ChainPort;
+  windowMs?: number;
+  /** Optional idempotent post-confirmation hook (e.g., auto-generating signed receipts on settlement SUCCEEDED). */
+  onSettlementSucceeded?: SettlementSucceededHook;
+};
 export type ReconcileResult =
   | { ok: true; actionId: string; status: "SUCCEEDED" | "FAILED" | "UNKNOWN"; externalRef: string | null }
   | { ok: false; code: ReasonCode };
@@ -230,7 +255,11 @@ export async function reconcileAction(
         const stored = await tx.query("SELECT status FROM actions WHERE id = $1", [row.id]);
         return stored.rows[0]?.status as "SUCCEEDED" | "FAILED" | "UNKNOWN";
       }
-      await tx.query("UPDATE actions SET status = $2, last_error = $3 WHERE id = $1", [row.id, next, lastError]);
+      // A terminal decision stamps updated_at. UNKNOWN keeps it, because the not-found window above counts from it.
+      await tx.query(
+        "UPDATE actions SET status = $2, last_error = $3, updated_at = CASE WHEN $2::text = 'UNKNOWN' THEN updated_at ELSE $4::timestamptz END WHERE id = $1",
+        [row.id, next, lastError, now],
+      );
       await tx.query("UPDATE chain_transactions SET status = $2 WHERE tx_hash = $1 AND chain = 'cardano' AND network = 'preprod'", [
         txId,
         CHAIN_STATUS[next],
@@ -246,12 +275,20 @@ export async function reconcileAction(
             const committed = await guard.commit(row.reservation_id);
             if (!committed.ok) throw new Error("reservation could not be committed");
           }
-          // A confirmed lock commits the procurement's purchase reservation if it is still held (D47: the lock binds none).
+          // A confirmed lock commits the reservation of the purchase proposal it belongs to, if still held (D47: the lock
+          // binds none). The proposal is the approved or executed PROPOSE_PURCHASE of the same procurement with the same
+          // supplier and LKR total as the lock's payload. Other proposals keep their reservations.
           if (row.action_type === "ESCROW_LOCK") {
             const held = await tx.query(
-              `SELECT b.id FROM actions a JOIN budget_reservations b ON b.id = a.reservation_id
-                WHERE a.procurement_id = $1 AND a.action_type = 'PROPOSE_PURCHASE' AND b.status = 'RESERVED' FOR UPDATE OF b`,
-              [row.procurement_id],
+              `SELECT b.id
+                 FROM actions lock
+                 JOIN actions a ON a.procurement_id = lock.procurement_id AND a.action_type = 'PROPOSE_PURCHASE'
+                              AND a.status IN ('APPROVED', 'SUCCEEDED')
+                              AND a.canonical_payload::jsonb ->> 'supplier_id' = lock.canonical_payload::jsonb ->> 'supplier_id'
+                              AND a.canonical_payload::jsonb ->> 'total_lkr' = lock.canonical_payload::jsonb ->> 'total_lkr'
+                 JOIN budget_reservations b ON b.id = a.reservation_id AND b.status = 'RESERVED'
+                WHERE lock.id = $1 FOR UPDATE OF b`,
+              [row.id],
             );
             for (const reservation of held.rows) {
               const committed = await guard.commit(reservation.id as string);
@@ -267,6 +304,22 @@ export async function reconcileAction(
       }
       return next;
     });
+    if (
+      outcome === "SUCCEEDED" &&
+      (row.action_type === "ESCROW_RELEASE" || row.action_type === "ESCROW_REFUND") &&
+      deps.onSettlementSucceeded !== undefined
+    ) {
+      try {
+        await deps.onSettlementSucceeded({
+          ownerId: row.owner_id,
+          procurementId: row.procurement_id,
+          actionId: row.id,
+          actionType: row.action_type,
+        });
+      } catch {
+        // Never fail or roll back a confirmed on-chain settlement if optional receipt generation fails.
+      }
+    }
     return { ok: true, actionId: row.id, status: outcome, externalRef: txId };
   } catch {
     return { ok: false, code: "INTERNAL_ERROR" };

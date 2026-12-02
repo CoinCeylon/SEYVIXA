@@ -8,7 +8,7 @@ import pg from "pg";
 import { createBudgetGuard, type BudgetGuard } from "@seyvixa/budget";
 import { createAgent } from "./agent-auth.ts";
 import { buildApp, type AppOptions } from "./app.ts";
-import { createGrant } from "./grants.ts";
+import { createGrant, revokeGrant } from "./grants.ts";
 
 const databaseUrl = process.env.DATABASE_URL;
 assert.ok(databaseUrl, "DATABASE_URL is not set. Copy .env.example to .env and start the database.");
@@ -209,6 +209,19 @@ describe("refusals", () => {
     }
     assert.equal((await reservations()).length, 0);
     assert.equal((await events()).length, 0);
+  });
+
+  test("a revoked grant of the procurement's owner next to a live grant of another owner is not a grant from that owner", async () => {
+    const otherOwner = await insertId("INSERT INTO users (name, role) VALUES ('Other', 'owner') RETURNING id");
+    const otherProcurement = await insertId("INSERT INTO procurements (owner_id, description, budget, status) VALUES ($1, 'x', 1000.00, 'OPEN') RETURNING id", [otherOwner]);
+    const dead = await grantTo(financeId, FINANCE_SCOPES, { ownerId: otherOwner });
+    await revokeGrant(db, { grantId: dead.id, ownerId: otherOwner }, KEY, NOW);
+    const server = app();
+    const response = await reserve(server, body({ procurement_id: otherProcurement, amount_lkr: "100.00", idempotency_key: "k-x" }));
+    assert.equal(response.statusCode, 400);
+    assert.equal((await reservations()).length, 0);
+    // Its own procurement still works.
+    assert.equal((await reserve(server, body())).statusCode, 200);
   });
 
   test("another owner's procurement, an unknown procurement and a malformed body are 400 and write nothing", async () => {

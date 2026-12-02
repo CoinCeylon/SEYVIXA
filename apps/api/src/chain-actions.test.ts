@@ -5,7 +5,7 @@
 // approvals routes.
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
-import { cst, type MeshWallet } from "@meshsdk/core";
+import { SLOT_CONFIG_NETWORK, cst, unixTimeToEnclosingSlot, type MeshWallet } from "@meshsdk/core";
 import pg from "pg";
 import { createAgent } from "./agent-auth.ts";
 import { buildApp, type AppOptions } from "./app.ts";
@@ -21,7 +21,7 @@ import {
   signedSettlementTx,
   txIdOf,
   withoutWitnesses,
-} from "./chain-test-helpers.ts";
+} from "../test-support/chain-helpers.ts";
 import { savepointTransaction } from "./execute.ts";
 import { createGrant } from "./grants.ts";
 import { issueRegistrationChallenge, registerWallet } from "./wallet-registration.ts";
@@ -333,6 +333,18 @@ describe("T1.3c reconciliation", () => {
     assert.equal(await reservationStatus(), "COMMITTED");
   });
 
+  test("a terminal reconciliation stamps updated_at; an UNKNOWN one leaves it, so the not-found window still counts from the submit", async () => {
+    const { lock } = await unknownLock();
+    const submittedAt = (await row(lock.actionId)).updated_at as Date;
+    chain.status = { status: "found", confirmations: 1, blockHeight: 10 };
+    await reconcileAction(deps(), { actionId: lock.actionId }, new Date(clock.getTime() + 60_000));
+    assert.equal(((await row(lock.actionId)).updated_at as Date).getTime(), submittedAt.getTime());
+    const decidedAt = new Date(clock.getTime() + 5 * 60_000);
+    chain.status = { status: "confirmed", confirmations: 3, blockHeight: 10 };
+    await reconcileAction(deps(), { actionId: lock.actionId }, decidedAt);
+    assert.equal(((await row(lock.actionId)).updated_at as Date).getTime(), decidedAt.getTime());
+  });
+
   test("not found with the window open: the identical transaction is resubmitted; not found after the window: FAILED", async () => {
     const { lock } = await unknownLock();
     chain.status = { status: "not_found" };
@@ -363,7 +375,7 @@ describe("T1.3c reconciliation", () => {
     assert.deepEqual(await reconcileOpenActions(deps(), clock), { checked: 0, decided: 0 });
   });
 
-  test("two reconciliations of one action decide it once", async () => {
+  test("a second reconciliation of a decided action changes nothing and writes no second outcome", async () => {
     const { lock } = await unknownLock();
     chain.status = { status: "confirmed", confirmations: 3, blockHeight: 10 };
     await reconcileAction(deps(), { actionId: lock.actionId }, clock);
@@ -411,15 +423,17 @@ describe("release and refund", () => {
 
   test("a refund after a release started is refused (one settlement per lock)", async () => {
     const server = app();
-    const cookie = await ownerCookie(server);
+    let cookie = await ownerCookie(server);
     const lock = await confirmedLock(server, cookie);
     const trace = (await chainRows())[0]!;
     const utxo = scriptUtxoOf(lock.signedTx, trace.escrow_utxo_ref as string);
     const release = await settlementAction(server, cookie, "ESCROW_RELEASE", lock.actionId);
     const refund = await settlementAction(server, cookie, "ESCROW_REFUND", lock.actionId);
-    const signedRelease = await signedSettlementTx("ESCROW_RELEASE", db, lock.wallet, lock.address, release.actionId, utxo, T0.getTime());
+    const signedRelease = await signedSettlementTx("ESCROW_RELEASE", db, lock.wallet, lock.address, release.actionId, utxo, AFTER_DEADLINE_MS);
     const signedRefund = await signedSettlementTx("ESCROW_REFUND", db, lock.wallet, lock.address, refund.actionId, utxo, AFTER_DEADLINE_MS);
     chain.status = { status: "not_found" };
+    clock = new Date(AFTER_DEADLINE_MS);
+    cookie = await ownerCookie(server); // the session of the earlier time has expired
     assert.equal((await execute(server, cookie, { action_id: release.actionId, signed_tx: signedRelease })).json().status, "UNKNOWN");
     chain.submitted = [];
     const response = await execute(server, cookie, { action_id: refund.actionId, signed_tx: signedRefund });
@@ -430,15 +444,160 @@ describe("release and refund", () => {
 
   test("a refund of a confirmed lock is submitted", async () => {
     const server = app();
-    const cookie = await ownerCookie(server);
+    let cookie = await ownerCookie(server);
     const lock = await confirmedLock(server, cookie);
     const trace = (await chainRows())[0]!;
     const refund = await settlementAction(server, cookie, "ESCROW_REFUND", lock.actionId);
     const signed = await signedSettlementTx("ESCROW_REFUND", db, lock.wallet, lock.address, refund.actionId, scriptUtxoOf(lock.signedTx, trace.escrow_utxo_ref as string), AFTER_DEADLINE_MS);
+    clock = new Date(AFTER_DEADLINE_MS);
+    cookie = await ownerCookie(server); // the session of the earlier time has expired
     chain.submitted = [];
     chain.status = { status: "not_found" };
     const response = await execute(server, cookie, { action_id: refund.actionId, signed_tx: signed });
-    assert.equal(response.json().status, "UNKNOWN");
+    assert.equal(response.json().status, "UNKNOWN", response.body);
     assert.deepEqual(chain.submitted, [signed]);
+  });
+});
+
+describe("review fixes (PR #79)", () => {
+  test("a transaction id that is already recorded rolls the whole transition back (nothing is left EXECUTING)", async () => {
+    const server = app();
+    const cookie = await ownerCookie(server);
+    const lock = await approvedLock(server, cookie);
+    await db.query(
+      "INSERT INTO chain_transactions (chain, network, kind, tx_hash, status) VALUES ('cardano', 'preprod', 'ESCROW_LOCK', $1, 'SUBMITTED')",
+      [lock.txId],
+    );
+    const response = await execute(server, cookie, { action_id: lock.actionId, ticket: lock.ticket, signed_tx: lock.signedTx });
+    assert.equal(response.statusCode, 500);
+    const action = await row(lock.actionId);
+    assert.equal(action.status, "APPROVED");
+    assert.equal(action.external_ref, null);
+    assert.equal(await approvalUsed(), null);
+    assert.deepEqual(chain.submitted, []);
+  });
+
+  // DV4, Blueprint 6.2 and 6.7: stale wallet transactions must not consume an approval or enter UNKNOWN.
+  test("a transaction with missing, elapsed, or excessive expiry is TX_MISMATCH", async () => {
+    const server = app();
+    const cookie = await ownerCookie(server);
+    const lock = await approvedLock(server, cookie);
+    const noTtl = await mutateAndSign(lock.signedTx, lock.wallet, (body) => body.setTtl(undefined));
+    const lateTtl = await mutateAndSign(lock.signedTx, lock.wallet, (body) =>
+      body.setTtl(unixTimeToEnclosingSlot(T0.getTime() + 5 * 60 * 60 * 1000, SLOT_CONFIG_NETWORK.preprod) as never),
+    );
+    const expiredTtl = await mutateAndSign(lock.signedTx, lock.wallet, (body) =>
+      body.setTtl(unixTimeToEnclosingSlot(T0.getTime() - 1000, SLOT_CONFIG_NETWORK.preprod) as never),
+    );
+    const currentTtl = await mutateAndSign(lock.signedTx, lock.wallet, (body) =>
+      body.setTtl(unixTimeToEnclosingSlot(T0.getTime(), SLOT_CONFIG_NETWORK.preprod) as never),
+    );
+    for (const signedTx of [noTtl, lateTtl, expiredTtl, currentTtl]) {
+      const response = await execute(server, cookie, { action_id: lock.actionId, ticket: lock.ticket, signed_tx: signedTx });
+      assert.equal(response.json().error, "TX_MISMATCH");
+    }
+    assert.deepEqual(chain.submitted, []);
+    assert.equal((await row(lock.actionId)).status, "APPROVED");
+    assert.equal((await row(lock.actionId)).external_ref, null);
+    assert.equal(await approvalUsed(), null);
+    assert.equal((await chainRows()).length, 0);
+
+    // Refused attempts leave the original approval and ticket usable with a valid transaction.
+    const valid = await execute(server, cookie, { action_id: lock.actionId, ticket: lock.ticket, signed_tx: lock.signedTx });
+    assert.equal(valid.json().status, "UNKNOWN");
+    assert.deepEqual(chain.submitted, [lock.signedTx]);
+  });
+
+  test("a reconciliation that decides the action while the original call is in flight is not an error for that call", async () => {
+    const server = app();
+    const cookie = await ownerCookie(server);
+    const lock = await approvedLock(server, cookie);
+    chain.onSubmit = async () => {
+      chain.status = { status: "confirmed", confirmations: 3, blockHeight: 10 };
+      const decided = await reconcileAction({ transaction: savepointTransaction(db), chain }, { actionId: lock.actionId }, clock);
+      assert.equal(decided.ok && decided.status, "SUCCEEDED");
+    };
+    const response = await execute(server, cookie, { action_id: lock.actionId, ticket: lock.ticket, signed_tx: lock.signedTx });
+    assert.equal(response.statusCode, 200, response.body);
+    assert.equal(response.json().status, "SUCCEEDED");
+    assert.equal((await row(lock.actionId)).status, "SUCCEEDED");
+    assert.equal((await chainRows())[0]!.status, "CONFIRMED");
+  });
+
+  test("reconciliation asks the chain about the stored transaction id", async () => {
+    const server = app();
+    const cookie = await ownerCookie(server);
+    const lock = await approvedLock(server, cookie);
+    chain.submitError = new Error("timeout");
+    await execute(server, cookie, { action_id: lock.actionId, ticket: lock.ticket, signed_tx: lock.signedTx });
+    chain.status = { status: "found", confirmations: 1, blockHeight: 10 };
+    await reconcileAction({ transaction: savepointTransaction(db), chain }, { actionId: lock.actionId }, clock);
+    assert.deepEqual(chain.queried, [lock.txId]);
+  });
+
+  test("a settlement signed by another key is refused and the action stays PENDING_APPROVAL", async () => {
+    const server = app();
+    const cookie = await ownerCookie(server);
+    const lock = await confirmedLock(server, cookie);
+    const trace = (await chainRows())[0]!;
+    const release = await settlementAction(server, cookie, "ESCROW_RELEASE", lock.actionId);
+    const signed = await signedSettlementTx("ESCROW_RELEASE", db, lock.wallet, lock.address, release.actionId, scriptUtxoOf(lock.signedTx, trace.escrow_utxo_ref as string), T0.getTime());
+    const other = await newWallet();
+    const forged = await mutateAndSign(signed, other.wallet, () => {});
+    chain.submitted = [];
+    const response = await execute(server, cookie, { action_id: release.actionId, signed_tx: forged });
+    assert.equal(response.json().error, "TX_MISMATCH");
+    assert.deepEqual(chain.submitted, []);
+    assert.equal((await row(release.actionId)).status, "PENDING_APPROVAL");
+    assert.equal((await chainRows()).filter((r) => r.kind === "ESCROW_RELEASE").length, 0);
+  });
+
+  test("an agent cannot execute a release or refund", async () => {
+    const server = app();
+    const cookie = await ownerCookie(server);
+    const lock = await confirmedLock(server, cookie);
+    const release = await settlementAction(server, cookie, "ESCROW_RELEASE", lock.actionId);
+    const response = await server.inject({
+      method: "POST",
+      url: "/api/actions/execute",
+      payload: { action_id: release.actionId, ticket: "svt_" + "A".repeat(43), signed_tx: lock.signedTx },
+      headers: { authorization: `Bearer ${token}` },
+    });
+    assert.equal(response.statusCode, 403);
+    assert.equal((await row(release.actionId)).status, "PENDING_APPROVAL");
+    const noTicket = await server.inject({
+      method: "POST",
+      url: "/api/actions/execute",
+      payload: { action_id: release.actionId, signed_tx: lock.signedTx },
+      headers: { authorization: `Bearer ${token}` },
+    });
+    assert.equal(noTicket.statusCode, 400);
+  });
+
+  test("a confirmed lock commits only the reservation of the matching proposal", async () => {
+    const server = app();
+    const cookie = await ownerCookie(server);
+    const otherSupplier = await insertId("INSERT INTO suppliers (name, payee_address) VALUES ('Supplier B', $1) RETURNING id", [PAYEE]);
+    const otherQuote = await insertId(
+      "INSERT INTO supplier_quotes (procurement_id, supplier_id, amount, quote_data) VALUES ($1, $2, 50000.00, $3) RETURNING id",
+      [procurementId, otherSupplier, JSON.stringify({ item: "Towels", quantity: 5 })],
+    );
+    const otherReservation = await insertId(
+      "INSERT INTO budget_reservations (procurement_id, agent_id, amount, status, idempotency_key) VALUES ($1, $2, 50000.00, 'RESERVED', 'k2') RETURNING id",
+      [procurementId, agentId],
+    );
+    for (const [supplier, quote, total] of [[supplierId, quoteId, "70000.00"], [otherSupplier, otherQuote, "50000.00"]] as const) {
+      const proposed = await server.inject({
+        method: "POST",
+        url: "/api/actions/evaluate",
+        payload: { tool: "PROPOSE_PURCHASE", resource: `quotes/${supplier}`, parameters: { procurement_id: procurementId, quote_id: quote, total_lkr: total } },
+        headers: { authorization: `Bearer ${token}` },
+      });
+      assert.equal(proposed.statusCode, 200, proposed.body);
+    }
+    const lock = await confirmedLock(server, cookie);
+    assert.ok(lock.actionId);
+    assert.equal(await reservationStatus(), "COMMITTED");
+    assert.equal((await db.query("SELECT status FROM budget_reservations WHERE id = $1", [otherReservation])).rows[0]!.status, "RESERVED");
   });
 });

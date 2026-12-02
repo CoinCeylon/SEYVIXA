@@ -4,6 +4,8 @@
 import { z } from "zod";
 import {
   budgetReservationSchema,
+  actionSchema,
+  chainTransactionSchema,
   policyEventSchema,
   procurementSchema,
   supplierQuoteSchema,
@@ -84,5 +86,9 @@ export const procurementDetailResponseSchema = z.strictObject({
   permissions: z.array(permissionSchema),
   decision_log: z.array(policyEventSchema), // newest first, at most 100
   budget: z.union([budgetSummarySchema, budgetStubSchema]),
+  // DV5 A, Blueprint 4.3/7/13: summaries only; no action payloads, salts or tickets.
+  actions: z.array(actionSchema.pick({ id: true, action_type: true, status: true, external_ref: true })).default([]),
+  settlements: z.array(chainTransactionSchema).default([]),
+  receipt_id: idSchema.nullable().default(null),
 });
 export type ProcurementDetailResponse = z.infer<typeof procurementDetailResponseSchema>;

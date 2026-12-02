@@ -264,7 +264,8 @@ async function prepareEscrowSettlement(
   const action = await loadOwnedAction(db, ownerId, actionId);
   if (action === null) return { ok: false, status: 404, error: "NOT_FOUND" };
 
-  if (action.action_type !== expectedType || action.status !== "APPROVED") {
+  // D17: release and refund stay PENDING_APPROVAL until the owner signs the transaction this route prepares.
+  if (action.action_type !== expectedType || (action.status !== "APPROVED" && action.status !== "PENDING_APPROVAL")) {
     return { ok: false, status: 409, error: "ACTION_NOT_EXECUTABLE" };
   }
 

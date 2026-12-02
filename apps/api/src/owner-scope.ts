@@ -7,6 +7,27 @@ import type { Queryable } from "./agent-auth.ts";
 
 const iso = (value: unknown): string => (value as Date).toISOString();
 
+// DV5 A, Blueprint 4.3/7/9: each query independently binds the session owner and procurement.
+export async function settlementSummary(db: Queryable, ownerId: string, procurementId: string) {
+  const values = [ownerId, procurementId];
+  const actions = await db.query(
+    `SELECT a.id, a.action_type, a.status, a.external_ref FROM actions a
+       JOIN procurements p ON p.id = a.procurement_id
+      WHERE p.owner_id = $1 AND a.owner_id = $1 AND p.id = $2 ORDER BY a.updated_at, a.id`, values);
+  const settlements = await db.query(
+    `SELECT DISTINCT c.id, c.chain, c.network, c.kind, c.tx_hash, c.escrow_utxo_ref, c.action_commitment, c.status
+       FROM chain_transactions c JOIN actions a ON a.external_ref = c.tx_hash
+       JOIN procurements p ON p.id = a.procurement_id
+      WHERE p.owner_id = $1 AND a.owner_id = $1 AND p.id = $2
+        AND c.chain = 'cardano' AND c.network = 'preprod' AND c.kind = a.action_type
+      ORDER BY c.id`, values);
+  const receipt = await db.query(
+    `SELECT r.id FROM receipts r JOIN procurements p ON p.id = r.procurement_id
+      WHERE p.owner_id = $1 AND p.id = $2 AND r.view = 'verification'
+      ORDER BY r.created_at DESC, r.id DESC LIMIT 1`, values);
+  return { actions: actions.rows, settlements: settlements.rows, receipt_id: receipt.rows[0]?.id ?? null };
+}
+
 export async function getOwnedProcurement(db: Queryable, ownerId: string, procurementId: string): Promise<Procurement | null> {
   const result = await db.query(
     "SELECT id, owner_id, description, budget::text AS budget, status FROM procurements WHERE id = $1 AND owner_id = $2",
@@ -90,12 +111,15 @@ export async function insertQuote(
   };
 }
 
+// EXECUTE_OUTCOME rows carry decision SUCCEEDED, FAILED or UNKNOWN, which the decision schema rejects, so both reads
+// here keep only policy decisions.
 // Screen 2 decision log for one procurement of this owner, newest first, at most 100 rows (decision D1, D27).
 export async function listDecisionLog(db: Queryable, ownerId: string, procurementId: string) {
   const result = await db.query(
     `SELECT e.id, e.agent_id, e.action, e.decision, e.reason_code, e.created_at, e.procurement_id, e.action_id, e.resource
        FROM policy_events e JOIN procurements p ON p.id = e.procurement_id
       WHERE p.owner_id = $1 AND e.procurement_id = $2
+        AND e.decision IN ('ALLOW', 'DENY', 'APPROVAL_REQUIRED')
       ORDER BY e.created_at DESC, e.id DESC LIMIT 100`,
     [ownerId, procurementId],
   );
@@ -186,6 +210,54 @@ export async function completeWalletRegistration(
   const row = result.rows[0]!;
   if ((row.stored as number) === 1) return "OK";
   return row.registered === true ? "ALREADY_REGISTERED" : "CHALLENGE_NOT_USABLE";
+}
+
+// T5.5, Blueprint 6.6: midnight proof challenges bound to owner_id, procurement_id and supplier_id (D27).
+export async function insertMidnightChallenge(
+  db: Queryable,
+  input: { ownerId: string; procurementId: string; supplierId: string; nonce: string; expiresAt: Date },
+): Promise<string> {
+  const result = await db.query(
+    `INSERT INTO challenges (purpose, owner_id, procurement_id, supplier_id, nonce, expires_at)
+     VALUES ('midnight_proof', $1, $2, $3, $4, $5)
+     RETURNING id`,
+    [input.ownerId, input.procurementId, input.supplierId, input.nonce, input.expiresAt],
+  );
+  return result.rows[0]!.id as string;
+}
+
+export async function findMidnightChallenge(
+  db: Queryable,
+  input: { challengeId: string; ownerId: string },
+): Promise<{ id: string; nonce: string; procurement_id: string; supplier_id: string; expires_at: Date; used_at: Date | null } | null> {
+  const result = await db.query(
+    `SELECT id, nonce, procurement_id, supplier_id, expires_at, used_at FROM challenges
+      WHERE id = $1 AND owner_id = $2 AND purpose = 'midnight_proof'`,
+    [input.challengeId, input.ownerId],
+  );
+  const row = result.rows[0];
+  if (!row) return null;
+  return {
+    id: row.id as string,
+    nonce: row.nonce as string,
+    procurement_id: row.procurement_id as string,
+    supplier_id: row.supplier_id as string,
+    expires_at: row.expires_at as Date,
+    used_at: (row.used_at as Date | null) ?? null,
+  };
+}
+
+export async function consumeMidnightChallenge(
+  db: Queryable,
+  input: { challengeId: string; ownerId: string; now: Date },
+): Promise<boolean> {
+  const result = await db.query(
+    `UPDATE challenges SET used_at = $3
+      WHERE id = $1 AND owner_id = $2 AND purpose = 'midnight_proof' AND used_at IS NULL AND expires_at > $3
+      RETURNING id`,
+    [input.challengeId, input.ownerId, input.now],
+  );
+  return result.rows.length === 1;
 }
 
 // T2.3, Blueprint 6.2 and 6.5: approval of one exact action. actions carries owner_id (D27), so every query filters on it.
@@ -441,6 +513,7 @@ export async function loadReceiptGenerationRows(
        JOIN procurements p ON p.id = e.procurement_id
        LEFT JOIN agents a ON a.id = e.agent_id
       WHERE p.owner_id = $1 AND e.procurement_id = $2
+        AND e.decision IN ('ALLOW', 'DENY', 'APPROVAL_REQUIRED')
       ORDER BY e.created_at ASC, e.id ASC`,
     [ownerId, procurementId],
   );
@@ -537,6 +610,45 @@ export async function getOwnedReceipt(
        JOIN procurements p ON p.id = r.procurement_id
       WHERE r.id = $1 AND p.owner_id = $2`,
     [receiptId, ownerId],
+  );
+  const row = result.rows[0];
+  if (row === undefined) return null;
+  return {
+    id: row.id as string,
+    view: row.view as string,
+    payload: row.payload as string,
+    signature: row.signature as string,
+    key_id: row.key_id as string,
+    created_at: iso(row.created_at),
+    procurement_id: row.procurement_id as string,
+  };
+}
+
+/**
+ * Owner-scoped lookup for the latest stored receipt of a given view (`"full"` or `"verification"`)
+ * for a procurement (D27). Used by `ensureSettlementReceipts` to guarantee idempotent receipt generation.
+ */
+export async function findLatestOwnedReceiptByView(
+  db: Queryable,
+  ownerId: string,
+  procurementId: string,
+  view: "full" | "verification",
+): Promise<{
+  id: string;
+  view: string;
+  payload: string;
+  signature: string;
+  key_id: string;
+  created_at: string;
+  procurement_id: string;
+} | null> {
+  const result = await db.query(
+    `SELECT r.id, r.view, r.payload, r.signature, r.key_id, r.created_at, r.procurement_id
+       FROM receipts r
+       JOIN procurements p ON p.id = r.procurement_id
+      WHERE p.owner_id = $1 AND r.procurement_id = $2 AND r.view = $3
+      ORDER BY r.created_at DESC, r.id DESC LIMIT 1`,
+    [ownerId, procurementId, view],
   );
   const row = result.rows[0];
   if (row === undefined) return null;

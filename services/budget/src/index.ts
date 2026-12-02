@@ -11,3 +11,4 @@ export {
   type TxClient,
 } from "./guard.ts";
 export { closeBudgetPool, commit, release, reserve } from "./default.ts";
+export { getBudget, createGetBudget } from "./read.ts";

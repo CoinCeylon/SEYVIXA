@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import PersistentLabels from './components/PersistentLabels';
 import StageIndicator from './components/StageIndicator';
+import { OwnerSession } from './components/RequestForm';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -46,6 +47,7 @@ export default function RootLayout({
             </nav>
           </div>
         </header>
+        <OwnerSession />
 
         {/* Persistent Labels from Blueprint Section 4.3 */}
         <PersistentLabels />

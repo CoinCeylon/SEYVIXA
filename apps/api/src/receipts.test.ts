@@ -20,7 +20,7 @@ import { validateReceiptV0 } from "../../../schemas/validate-receipt-v0.mjs";
 import { tamperReceiptObject } from "../../../tools/verifier/tamper/tamper-receipt.ts";
 import { buildApp } from "./app.ts";
 import type { Queryable } from "./agent-auth.ts";
-import { ReceiptGenerationError, generateReceipt } from "./receipts.ts";
+import { ReceiptGenerationError, ensureSettlementReceipts, generateReceipt } from "./receipts.ts";
 import { publicKeyFromCoseKey } from "./wallet-registration.ts";
 
 const OWNER_A = "11111111-1111-4111-8111-111111111111";
@@ -271,6 +271,14 @@ function makeFakeDb(
           return { rows: [{ id }] };
         }
         return { rows: [] };
+      }
+      if (sql.includes("FROM receipts r") && sql.includes("r.view = $3")) {
+        const [oid, pid, view] = params as [string, string, string];
+        const matches = storedReceipts.filter(
+          (r) => r.owner_id === oid && r.procurement_id === pid && r.view === view,
+        );
+        const latest = matches.at(-1);
+        return { rows: latest ? [latest] : [] };
       }
       if (sql.includes("FROM receipts r")) {
         const [rid, oid] = params as [string, string];
@@ -618,7 +626,55 @@ describe("DV2 — T8.6 GET /api/receipts/:id/verify route", () => {
       headers: { cookie },
     });
     assert.equal(okRes.statusCode, 200);
-    assert.equal((okRes.json() as { verdict: string }).verdict, "VERIFIED");
+    const okJson = okRes.json() as {
+      verdict: string;
+      verification_receipt: Record<string, unknown> | null;
+      verification_breakdown: {
+        offline_checks: Array<{ check: number }>;
+        online_chain_checks: Array<{ check: number }>;
+        midnight_checks: Array<{ check: number }>;
+      };
+    };
+    assert.equal(okJson.verdict, "VERIFIED");
+    assert.ok(okJson.verification_receipt, "verification view returns downloadable signed receipt JSON");
+    assert.equal("approved_action" in okJson.verification_receipt, false);
+    assert.deepEqual(
+      okJson.verification_breakdown.offline_checks.map((c) => c.check),
+      [1, 2],
+    );
+    assert.deepEqual(
+      okJson.verification_breakdown.online_chain_checks.map((c) => c.check),
+      [3, 4, 5],
+    );
+    assert.deepEqual(
+      okJson.verification_breakdown.midnight_checks.map((c) => c.check),
+      [6],
+    );
+
+    // Idempotent ensureSettlementReceipts creates verification + full once and never duplicates on retry
+    const { db: idemDb, storedReceipts: idemRows } = makeFakeDb(ownerFix, { settled: "released" });
+    let nextId = 0;
+    const ids = [VERIF_RECEIPT_ID, FULL_RECEIPT_ID];
+    const first = await ensureSettlementReceipts(idemDb, OWNER_A, PROCUREMENT_A, {
+      receiptSigningPrivateKey: receiptKey.pkcs8Base64Url,
+      expectedFingerprint: receiptKey.fingerprint,
+      createReceiptId: () => ids[nextId++]!,
+      now: () => new Date("2026-12-01T12:00:00.000Z"),
+    });
+    assert.equal(first.verification.created, true);
+    assert.equal(first.full.created, true);
+    assert.equal(idemRows.length, 2);
+
+    const second = await ensureSettlementReceipts(idemDb, OWNER_A, PROCUREMENT_A, {
+      receiptSigningPrivateKey: receiptKey.pkcs8Base64Url,
+      expectedFingerprint: receiptKey.fingerprint,
+      now: () => new Date("2026-12-01T12:05:00.000Z"),
+    });
+    assert.equal(second.verification.created, false);
+    assert.equal(second.full.created, false);
+    assert.equal(second.verification.receipt_id, first.verification.receipt_id);
+    assert.equal(second.full.receipt_id, first.full.receipt_id);
+    assert.equal(idemRows.length, 2, "must never insert duplicate receipts on retry");
 
     // Reject query-string fingerprint override attempts -> 400
     const queryInjectRes = await appOk.inject({

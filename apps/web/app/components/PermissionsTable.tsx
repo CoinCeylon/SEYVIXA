@@ -4,17 +4,33 @@ import React from 'react';
 import defaultGrants from '../../mocks/grants.json';
 import defaultAgents from '../../mocks/agents.json';
 import { formatLkr } from '../../lib/format';
+import BudgetGauge from './BudgetGauge';
+import DecisionLog from './DecisionLog';
+import { procurementAgents, procurementSourceLabel, type ProcurementDetailResponse } from '../../lib/api';
+
+// DV5 C, Blueprint 4.3/13: use the existing procurement response for all read-only rows.
+export function TrustData({ detail, source }: { detail: ProcurementDetailResponse; source: 'api' | 'mock' }) {
+  const agents = procurementAgents(detail);
+  const grants = detail.permissions.map(p => ({ ...p, id: p.grant_id }));
+  return <div className="space-y-6"><p>{procurementSourceLabel(source)}</p>
+    <PermissionsTable grants={grants} agents={agents} />
+    <section aria-label="Budget Reservations">{'stub' in detail.budget && <p>Budget not available (gateway stub)</p>}<BudgetGauge budget={detail.budget} agents={agents} /></section>
+    <DecisionLog decisions={detail.decision_log} agents={agents} />
+  </div>;
+}
 
 export interface GrantItem {
   id: string;
   agent_id: string;
-  owner_id: string;
+  owner_id?: string;
   scopes: string[];
   spend_limit: string;
   expires_at: string;
   revoked_at: string | null;
-  issuer: string;
-  integrity_tag: string;
+  issuer?: string;
+  integrity_tag?: string;
+  agent_name?: string;
+  agent_status?: string;
 }
 
 export interface AgentItem {
@@ -33,7 +49,6 @@ export default function PermissionsTable({
   grants = defaultGrants as GrantItem[],
   agents = defaultAgents as AgentItem[],
 }: PermissionsTableProps) {
-  const [revokedIds, setRevokedIds] = React.useState<Set<string>>(new Set());
 
   const agentMap = React.useMemo(() => {
     const map = new Map<string, string>();
@@ -43,17 +58,6 @@ export default function PermissionsTable({
     return map;
   }, [agents]);
 
-  const handleRevoke = (id: string) => {
-    setRevokedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) {
-        next.delete(id);
-      } else {
-        next.add(id);
-      }
-      return next;
-    });
-  };
 
   return (
     <div className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
@@ -63,11 +67,11 @@ export default function PermissionsTable({
           <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
             Agent Authority &amp; Grants
             <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700 border border-indigo-100">
-              {grants.length} Active Grants
+              {grants.length} Grants
             </span>
           </h2>
           <p className="mt-0.5 text-xs text-slate-500">
-            Cryptographically signed permission grants, tool scopes, and spend limits for autonomous agents.
+            Stored permission grants, tool scopes, and spend limits. Read-only view.
           </p>
         </div>
 
@@ -100,9 +104,17 @@ export default function PermissionsTable({
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 bg-white">
-            {grants.map((grant) => {
-              const agentName = agentMap.get(grant.agent_id) || 'Autonomous Agent';
-              const isRevoked = grant.revoked_at !== null || revokedIds.has(grant.id);
+            {grants.length === 0 ? (
+              <tr>
+                <td colSpan={5} className="px-6 py-8 text-center text-sm text-slate-500">
+                  No delegated agent grants found for this owner.
+                </td>
+              </tr>
+            ) : (
+              grants.map((grant) => {
+                const agentName = grant.agent_name || agentMap.get(grant.agent_id) || 'Autonomous Agent';
+                const isRevoked = grant.revoked_at !== null;
+                const isExpired = Date.parse(grant.expires_at) <= Date.now();
 
               return (
                 <tr key={grant.id} className="hover:bg-slate-50/75 transition-colors">
@@ -113,7 +125,7 @@ export default function PermissionsTable({
                       ID: {grant.agent_id.slice(0, 8)}...
                     </div>
                     <div className="mt-1 font-mono text-[10px] text-slate-400">
-                      Tag: {grant.integrity_tag.slice(0, 12)}...
+                      Integrity is checked by the gateway at execution
                     </div>
                   </td>
 
@@ -148,9 +160,9 @@ export default function PermissionsTable({
 
                   {/* Expiry Column */}
                   <td className="px-6 py-4 text-xs text-slate-600">
-                    <div>{new Date(grant.expires_at).toLocaleDateString()}</div>
+                    <div>{new Date(grant.expires_at).toLocaleDateString([], { timeZone: 'UTC' })}</div>
                     <div className="text-slate-400 font-mono text-[10px]">
-                      {new Date(grant.expires_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} UTC
+                      {new Date(grant.expires_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' })} UTC
                     </div>
                   </td>
 
@@ -169,25 +181,16 @@ export default function PermissionsTable({
                             isRevoked ? 'bg-rose-500' : 'bg-emerald-500'
                           }`}
                         />
-                        {isRevoked ? 'REVOKED' : 'ACTIVE'}
+                        {isRevoked ? 'REVOKED' : isExpired ? 'EXPIRED' : 'ACTIVE'}
                       </span>
 
-                      <button
-                        type="button"
-                        onClick={() => handleRevoke(grant.id)}
-                        className={`rounded px-2 py-1 text-xs font-medium border transition-colors ${
-                          isRevoked
-                            ? 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'
-                            : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
-                        }`}
-                      >
-                        {isRevoked ? 'Re-activate' : 'Revoke'}
-                      </button>
+                      <span className="text-xs text-slate-500">Read-only</span>
                     </div>
                   </td>
                 </tr>
               );
-            })}
+            })
+          )}
           </tbody>
         </table>
       </div>

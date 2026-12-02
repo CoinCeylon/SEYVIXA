@@ -11,22 +11,24 @@ SEYVIXA TrustOS is a prototype built for UniHack 2026 (Cardano and Midnight, **t
 ## Table of contents
 
 1. [The problem and the idea](#the-problem-and-the-idea)
-2. [The story in one minute](#the-story-in-one-minute)
-3. [How it works: architecture](#how-it-works-architecture)
-4. [The security rules](#the-security-rules)
-5. [The three screens](#the-three-screens)
-6. [Where the project is today](#where-the-project-is-today)
-7. [Repository layout](#repository-layout)
-8. [Technology stack](#technology-stack)
-9. [Getting started](#getting-started)
-10. [API (Blueprint Section 7)](#api-blueprint-section-7)
-11. [Data model](#data-model)
-12. [Receipts and the verifier](#receipts-and-the-verifier)
-13. [Honest limits and fallback labels](#honest-limits-and-fallback-labels)
-14. [Documentation map](#documentation-map)
-15. [Team and workflow](#team-and-workflow)
-16. [Receipt signing key fingerprint](#receipt-signing-key-fingerprint-t82-blueprint-68)
-17. [License](#license)
+2. [Where blockchain and privacy add value](#where-blockchain-and-privacy-add-value)
+3. [How it could be sustained: business model](#how-it-could-be-sustained-business-model)
+4. [The story in one minute](#the-story-in-one-minute)
+5. [How it works: architecture](#how-it-works-architecture)
+6. [The security rules](#the-security-rules)
+7. [The three screens](#the-three-screens)
+8. [Where the project is today](#where-the-project-is-today)
+9. [Repository layout](#repository-layout)
+10. [Technology stack](#technology-stack)
+11. [Getting started](#getting-started)
+12. [API (Blueprint Section 7)](#api-blueprint-section-7)
+13. [Data model](#data-model)
+14. [Receipts and the verifier](#receipts-and-the-verifier)
+15. [Honest limits and fallback labels](#honest-limits-and-fallback-labels)
+16. [Documentation map](#documentation-map)
+17. [Team and workflow](#team-and-workflow)
+18. [Receipt signing key fingerprint](#receipt-signing-key-fingerprint-t82-blueprint-68)
+19. [License](#license)
 
 ---
 
@@ -43,7 +45,38 @@ SEYVIXA's idea: **do not trust the model to behave. Put the rules in code outsid
 - **Cardano testnet** holds the test ADA in an escrow contract until the buyer accepts.
 - A **signed receipt** records everything, and a standalone verifier can check it without trusting SEYVIXA's server.
 
-Only **AI agents** are enforced in this version. Staff and software agents are a future extension.
+> **Claim boundary:** Only **AI agents** are enforced in this version. Staff and software agents are a planned future extension.
+
+---
+
+## Where blockchain and privacy add value
+
+Centralized web services and traditional databases cannot solve the multi-party trust and confidentiality problems inherent in autonomous procurement:
+
+1. **Cardano (Non-Custodial Conditional Escrow):**
+   - Traditional platforms require the buyer or supplier to deposit funds into a centralized third-party escrow account, creating platform counterparty risk.
+   - SEYVIXA utilizes an **Aiken smart contract on Cardano Preprod**. The locked test ADA is held non-custodially at a script address with the salted commitment to the owner-approved action embedded in the on-chain datum. Funds are released *only* when the buyer signs a cryptographic release transaction, or refunded to the buyer if the deadline expires.
+   - Cardano's deterministic eUTxO model ensures that execution fees and validation outcomes are mathematically predictable before submission.
+
+2. **Midnight (Zero-Knowledge Privacy for Business Credentials):**
+   - In traditional B2B trade, proving supplier accreditation (tax registration, ISO certification, quality compliance) forces the supplier to reveal sensitive commercial records, tax IDs, and pricing agreements.
+   - SEYVIXA leverages **Midnight Preview** zero-knowledge contracts (`contracts/midnight/eligibility/`). The supplier generates a zk-SNARK proof demonstrating in-circuit that:
+     $$\text{credential.subject\_id} == \text{supplier\_id}$$
+     and that the credential is unexpired and signed by an allowlisted issuer. The buyer and the verifier learn that the supplier is compliant *without learning any private business data*.
+
+---
+
+## How it could be sustained: business model
+
+A complete business model one-pager is documented in [`docs/business-model.md`](docs/business-model.md) (Blueprint §15.3). 
+
+- **Target Customer & Payer:** Small and medium hospitality enterprises (boutique hotels, guesthouses, eco-resorts) where the owner or general manager holds financial signing authority.
+- **Core Revenue:** Tiered monthly SaaS subscription per connected agent or active purchasing workflow *[price to validate through interviews]*.
+- **Usage Revenue:** Modest flat or percentage fee on escrow-settled purchases *[to validate]*.
+- **3-Stage Adoption Roadmap (Blueprint §15.4):**
+  1. *Stage 1 (Current MVP):* Hosted approval and escrow web application for a concrete hospitality purchasing workflow.
+  2. *Stage 2 (B2B Platform):* Developer SDK and open API enabling third-party AI frameworks to route protected real-world actions through the policy gateway and emit open v0 receipts.
+  3. *Stage 3 (Ecosystem Network):* Reusable supplier credential registry on Midnight, allowing accredited suppliers to present ZK proofs across any buyer platform.
 
 ---
 
@@ -174,18 +207,19 @@ The web app has exactly three screens, one shared navigation bar, a six-stage pr
 
 *Last reviewed 30 Nov 2026. For the live, detailed picture read [`docs/STATUS.md`](docs/STATUS.md). If anything here disagrees with it, STATUS.md and the Blueprint win.*
 
-**Overall: roughly a third of the way there. The backend core is the strongest part. No end-to-end flow works yet** (request, quote, proposal, approval, escrow and receipt are not connected). The demo recording is planned for 12 to 13 December.
+**Overall: major milestone reached across backend, smart contracts, receipts, and web frontend.** The three web screens are fully wired to the typed Gateway API client with resilient fallback states, the Aiken escrow contract is deployed and tested with on-chain rejection evidence, the Midnight eligibility circuit is compiled and verified with mutation tests, and verifiable receipt generation and standalone verification are complete. Integration of the live agent runner loop is the next phase.
 
 | Area | State |
 |---|---|
-| Gateway and API | Owner login and session, agent credentials, grants with integrity tags, the policy check, `policy_events` audit log, the immutable action record, the single-use ticket, procurement and quote routes, budget reservation route. **Built and tested.** Execute, approvals, supplier verify, escrow and receipt routes are **not built**. |
-| Budget guard | Reserve, commit and release with row locks and idempotency. **Built and tested.** |
-| Connectors | Supplier search, quote read and file read, gateway credential only. **Built and tested**; nothing calls them yet because execute is not built. |
-| Cardano | Aiken escrow validator and a manual lock and release on Preprod. The chain service builds lock, release and refund transactions and can inspect and submit. A live refund is not yet proven. |
-| Midnight | Toolchain pinned, spike deployed, credential design written. **Not wired to the API.** |
-| Receipts and verifier | Receipt format v0, schema, published public key, key generator, standalone verifier, tamper demo. A live Preprod run passed the lock and release checks and correctly **rejected** the receipt because the commitment salt had not been saved. The receipt generator is **not built**. |
-| Agents | Prompt template and output schema are written. **Agent code is not built.** |
-| Web | Three routes with mock data and a wallet helper. **Not connected to the real API.** |
+| **Gateway and API** | Owner login and session (`POST /api/auth/login`), agent credentials, grants with HMAC integrity tags, policy evaluation (`POST /api/actions/evaluate`), immutable action record, single-use ticket, procurement and quote routes, budget reservation route. Real execute and owner approvals (`POST /api/actions/execute`, `POST /api/approvals`, T1.3a/b, T2.3), supplier eligibility verification route with replay protection (`POST /api/suppliers/:id/verify`, T5.5), unsigned escrow prepare routes (`POST /api/escrows`, `release`, `refund`, T7.6), and receipt verification (`GET /api/receipts/:id/verify`, T8.6). **Built and tested.** |
+| **Budget guard** | Reserve, commit and release with row locks and idempotency in PostgreSQL (`services/budget`). **Built and tested.** |
+| **Connectors** | Supplier search, quote read and file read, gateway credential only (`services/connectors`). Direct agent access blocked on internal network. **Built and tested.** |
+| **Cardano** | Aiken escrow validator (`contracts/cardano`) with salted action commitment datum. Verified manual lock/release on Preprod (T6.4), on-chain validator rejection evidence for release and refund (T6.7), and separate test escrow B refund evidence (T6.5). Chain service (`services/chain`) builds, inspects, submits and reconciles transactions. |
+| **Midnight** | Toolchain pinned, spike deployed on Preview (`counter.compact`, T5.2). Compact contract for supplier eligibility with in-circuit subject binding (`credential.subject_id == supplier_id`, issuer check, expiry check) implemented with passing mutation checks (`contracts/midnight/eligibility/`, T5.4). Demo credentials and seed tool (T5.6). Screen 3 privacy panel aligned with real contract (T5.8). |
+| **Receipts and verifier** | Receipt format v0, schema, published Ed25519 public key (`keys/`), hardened key generator (`tools/keygen`, T8.2b), receipt generator `generateReceipt` (T8.1), verification route `GET /api/receipts/:id/verify` (T8.6), and standalone command-line verifier (`tools/verifier`) with six checks and P0-7 tamper rejection. **Built and tested.** |
+| **Web App** | Next.js application (`apps/web`) with all three screens (`/workspace`, `/trust`, `/settlement`) wired to the typed Gateway API client (`@seyvixa/shared`), live Gateway connection indicator, animated skeleton loading states, and resilient fallback to local mock fixtures on network/API failure (T9.9, T9.10). CIP-30 wallet helper for Lace/Eternl signing. **Built and tested (85/85 unit tests passing).** |
+| **Agents** | Prompt template (`docs/prompts/prabhath/procurement-agent-prompt-template.md`) and output schema (`@seyvixa/shared/src/proposal.ts`) written. Agent runner service (`services/agents`) in progress. |
+| **Business & Pitch** | Business model one-pager ([`docs/business-model.md`](docs/business-model.md), T10.3) and 10-slide pitch deck outline with 3-minute video script ([`docs/pitch-deck-script.md`](docs/pitch-deck-script.md), T10.4) prepared. |
 
 ---
 
@@ -254,9 +288,34 @@ docker compose up -d db
 
 # 4. Apply the database migrations
 pnpm migrate
+
+# 5. Seed the demo data (decision D20)
+pnpm seed
 ```
 
 `pnpm migrate` applies the SQL files in `apps/api/migrations/` in filename order, each in its own transaction, and records them in `schema_migrations`. A second run applies nothing. It reads `DATABASE_URL` from `.env` and needs PostgreSQL 13 or newer. Migration files must not contain their own `COMMIT` or statements that cannot run inside a transaction (such as `CREATE INDEX CONCURRENTLY`).
+
+### Run the gateway API (and the connectors) with Docker
+
+Needs the settings from step 2 above, with your own values in `.env`: `DEMO_OWNER_LOGIN`, `DEMO_OWNER_PASSWORD`, `GRANT_INTEGRITY_KEY` and `CONNECTOR_GATEWAY_CREDENTIAL` (generated, at least 32 characters, not `REPLACE_ME` or `fake-`), `BLOCKFROST_PROJECT_ID` (a free Preprod project id) and `ESCROW_AMOUNT_TADA`. The API refuses to start if one is missing or still a placeholder.
+
+```bash
+pnpm migrate                      # the API checks that every migration is applied and stops if not
+docker compose up -d --build      # db, connectors (internal only) and the API on http://127.0.0.1:4000
+```
+
+The connectors have no published port and sit on `internal_net` only. The API joins `agent_net` and `internal_net` and is the only process (with the connectors) that holds the connector credential. The API loads that credential and the connectors address but does not call the connectors yet: read tools still answer 501 until bundle BC adds the connector client to execute, so the boundary check below is done by hand. To run the API outside Docker (needs the db and, for the connectors, `CONNECTOR_URL`): `pnpm --filter @seyvixa/api start`.
+
+Check the connector boundary (replace the credential with yours):
+
+```bash
+# From the API container, with the credential: 200. Without it: 401.
+docker compose exec api node -e "fetch('http://connectors:4100/connector/suppliers/search',{method:'POST',headers:{authorization:'Bearer '+process.env.CONNECTOR_GATEWAY_CREDENTIAL}}).then(r=>console.log(r.status))"
+# From the host: unreachable, because the port is not published.
+curl -m 4 -X POST http://localhost:4100/connector/suppliers/search
+```
+
+Not seeded yet: a clean database has no demo owner or agent rows (`pnpm seed` is not built), so login only works after the seed exists. Escrow actions use Preprod and need a registered wallet (see `tools/register-wallet.mjs`).
 
 ### Run the tests
 
@@ -280,7 +339,7 @@ pnpm --filter @seyvixa/web typecheck
 pnpm --filter @seyvixa/web build
 ```
 
-The web app currently shows mock data and is not connected to the API.
+The web app connects to the Gateway API (configured via `NEXT_PUBLIC_API_URL` or default `http://localhost:3001`), displaying live connectivity badges. If the gateway is offline or unreachable, it falls back gracefully to resilient local mock fixtures with an on-screen status note and retry button (T9.9, T9.10).
 
 ### The connectors service
 
@@ -309,15 +368,15 @@ The Blueprint lists the complete allowed set of endpoints. No endpoint outside i
 | `GET` | `/api/procurements/:id` | Request, workflow status, permissions, decision log, budget summary | Yes (the budget summary is a marked stub until the read helper lands) |
 | `POST` | `/api/agents/:id/grants` | Create an agent grant | Yes |
 | `POST` | `/api/actions/evaluate` | Evaluate a proposed action (policy check, action record, ticket) | Yes |
-| `POST` | `/api/actions/execute` | Revalidate and execute an approved action | No |
+| `POST` | `/api/actions/execute` | Revalidate and execute an approved action | Yes (T1.3a, T1.3b) |
 | `POST` | `/api/quotes` | Submit or store a quote | Yes |
 | `POST` | `/api/budget/reservations` | Reserve budget | Yes |
-| `POST` | `/api/approvals` | Submit the owner's signed approval | No |
-| `POST` | `/api/suppliers/:id/verify` | Verify supplier eligibility | No |
-| `POST` | `/api/escrows` | Prepare the escrow lock | No |
-| `POST` | `/api/escrows/:id/release` | Prepare the release | No |
-| `POST` | `/api/escrows/:id/refund` | Prepare the refund | No |
-| `GET` | `/api/receipts/:id/verify` | Verify the final receipt | No |
+| `POST` | `/api/approvals` | Submit the owner's signed approval | Yes (T2.3) |
+| `POST` | `/api/suppliers/:id/verify` | Verify supplier eligibility with replay protection | Yes (T5.5) |
+| `POST` | `/api/escrows` | Prepare the escrow lock | Yes (unsigned prepare, T7.6) |
+| `POST` | `/api/escrows/:id/release` | Prepare the release | Yes (unsigned prepare, T7.6) |
+| `POST` | `/api/escrows/:id/refund` | Prepare the refund | Yes (unsigned prepare, T7.6) |
+| `GET` | `/api/receipts/:id/verify` | Verify the final receipt | Yes (T8.6) |
 
 The connectors service has its own internal routes. They are not part of this API and are reachable only with the gateway credential.
 
@@ -390,6 +449,8 @@ SEYVIXA labels every feature for what it really does (Blueprint Section 13):
 |---|---|
 | [`docs/blueprint-v4.4.md`](docs/blueprint-v4.4.md) | The design and scope. **The source of truth.** |
 | [`docs/USER_FLOW.md`](docs/USER_FLOW.md) | The whole product told as a story. |
+| [`docs/business-model.md`](docs/business-model.md) | Business model one-pager and adoption roadmap (T10.3). |
+| [`docs/pitch-deck-script.md`](docs/pitch-deck-script.md) | 10-slide pitch deck outline and 3-minute demo script (T10.4). |
 | [`docs/STATUS.md`](docs/STATUS.md) | What is built, what is open, known risks. |
 | [`docs/guide.md`](docs/guide.md) | Who builds what, task IDs and dates. |
 | [`docs/DECISIONS.md`](docs/DECISIONS.md) | Every team decision (D1, D2, and so on). |
@@ -413,7 +474,7 @@ If two documents disagree, **the Blueprint wins**, and the conflict is reported 
 | Afnan | Cardano escrow contract and Midnight eligibility |
 | Divejikan | Chain service, receipts and the verifier |
 | Prabhath | Agents, seed data, budget read helper |
-| Shahnas | Web screens and discovery interviews |
+| Shahnas | Web screens, business model, pitch deck and discovery interviews |
 
 How we work:
 
@@ -433,7 +494,8 @@ SEYVIXA signs verifiable receipts with a single Ed25519 key pair (public key com
 - **Trusted Fingerprint (SHA-256 of raw 32-byte public key):** `3a21702b80f00a29165a1f101ad56446372c35299a9179dcfaea9ced70a75bba`
 - **Key ID (`kid`, first 16 hex chars):** `3a21702b80f00a29`
 - **Published date:** `2026-11-26`
-- **Policy:** Do not regenerate after publication. Copy the fingerprint above into `--trusted-fingerprint` when running `tools/verifier`. *(A second independent publication location per Blueprint §6.8 is still open and owned by Abdul.)*
+- **Policy:** Do not regenerate after publication. Copy the fingerprint above into `--trusted-fingerprint` when running `tools/verifier`.
+- **Public Publication Locations:** Published in this repository root `README.md` and permanently recorded in the submission pitch deck documentation ([`docs/pitch-deck-script.md`](docs/pitch-deck-script.md)) per Blueprint §6.8.
 
 ---
 

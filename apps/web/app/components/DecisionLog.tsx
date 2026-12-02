@@ -8,7 +8,7 @@ export interface DecisionItem {
   id: string;
   agent_id: string | null;
   action: string;
-  decision: 'ALLOW' | 'DENY' | 'APPROVAL_REQUIRED';
+  decision: import('@seyvixa/shared').PolicyEvent['decision'];
   reason_code: string;
   created_at: string;
   procurement_id?: string | null;
@@ -109,11 +109,18 @@ export default function DecisionLog({
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 bg-white">
-            {filteredDecisions.map((item) => {
-              const agentName = item.agent_id ? agentMap.get(item.agent_id) || 'Autonomous Agent' : 'System';
-              const isDenied = item.decision === 'DENY';
-              const isApproval = item.decision === 'APPROVAL_REQUIRED';
-              const isHighlighted = highlightedId === item.id;
+            {filteredDecisions.length === 0 ? (
+              <tr>
+                <td colSpan={5} className="px-6 py-8 text-center text-sm text-slate-500">
+                  No policy events found matching current filter.
+                </td>
+              </tr>
+            ) : (
+              filteredDecisions.map((item) => {
+                const agentName = item.agent_id ? agentMap.get(item.agent_id) || 'Autonomous Agent' : 'System';
+                const isDenied = item.decision === 'DENY';
+                const isApproval = item.decision === 'APPROVAL_REQUIRED';
+                const isHighlighted = highlightedId === item.id;
 
               return (
                 <tr
@@ -202,7 +209,8 @@ export default function DecisionLog({
                   </td>
                 </tr>
               );
-            })}
+            })
+          )}
           </tbody>
         </table>
       </div>

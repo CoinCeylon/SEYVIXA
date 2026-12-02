@@ -29,6 +29,17 @@ describe("createQuoteRequestSchema", () => {
 });
 
 describe("procurementDetailResponseSchema", () => {
+  test("DV5: additive summary fields default for old responses and reject private action fields", () => {
+    const old = { procurement: { id: ID, owner_id: ID, description: 'Stored request', budget: '10.00', status: 'open' }, quotes: [], permissions: [], decision_log: [], budget: { stub: true, message: 'not connected' } };
+    const parsed = procurementDetailResponseSchema.parse(old);
+    assert.deepEqual(parsed.actions, []);
+    assert.deepEqual(parsed.settlements, []);
+    assert.equal(parsed.receipt_id, null);
+    const action = { id: ID, action_type: 'ESCROW_LOCK', status: 'UNKNOWN', external_ref: null };
+    assert.equal(procurementDetailResponseSchema.parse({ ...old, actions: [action], receipt_id: ID }).actions.length, 1);
+    assert.equal(procurementDetailResponseSchema.safeParse({ ...old, actions: [{ ...action, commitment_salt: 'private' }] }).success, false);
+    assert.equal(procurementDetailResponseSchema.safeParse({ ...old, receipt_id: 'bad' }).success, false);
+  });
   test("the budget is either a summary or the marked stub", () => {
     assert.equal(budgetStubSchema.safeParse({ stub: true, message: "not connected" }).success, true);
     assert.equal(budgetStubSchema.safeParse({ stub: false, message: "x" }).success, false);

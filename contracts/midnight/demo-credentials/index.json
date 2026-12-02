@@ -1,0 +1,39 @@
+{
+  "title": "SEYVIXA Midnight Simulated Supplier Credentials Manifest",
+  "purpose": "Prototype demo credentials for Midnight supplier eligibility verification (T5.6, Blueprint §6.6)",
+  "allowlisted_issuer_ref": "SEYVIXA Demo Supplier Registry (simulated)",
+  "fallback_label": "Midnight eligibility proof (simulated issuer)",
+  "generated_at": "2026-11-30T06:00:27.425Z",
+  "suppliers": [
+    {
+      "supplier_letter": "A",
+      "supplier_name": "Supplier A",
+      "supplier_id": "50000000-0000-4000-8000-00000000000a",
+      "credential_file": "supplier-a.json",
+      "status": "valid",
+      "expected_verification": true,
+      "issuer": "SEYVIXA Demo Supplier Registry (simulated)",
+      "expiry_date": "2027-12-31T23:59:59.000Z"
+    },
+    {
+      "supplier_letter": "B",
+      "supplier_name": "Supplier B",
+      "supplier_id": "50000000-0000-4000-8000-00000000000b",
+      "credential_file": "supplier-b.json",
+      "status": "expired",
+      "expected_verification": false,
+      "issuer": "SEYVIXA Demo Supplier Registry (simulated)",
+      "expiry_date": "2025-01-01T00:00:00.000Z"
+    },
+    {
+      "supplier_letter": "C",
+      "supplier_name": "Supplier C",
+      "supplier_id": "50000000-0000-4000-8000-00000000000c",
+      "credential_file": "supplier-c.json",
+      "status": "unauthorized_issuer",
+      "expected_verification": false,
+      "issuer": "Rogue Supplier Registry (simulated)",
+      "expiry_date": "2027-12-31T23:59:59.000Z"
+    }
+  ]
+}

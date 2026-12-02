@@ -3,7 +3,7 @@
 # agent_net:    the only network the agent runtime may join.
 # internal_net: internal: true. The gateway, the connector services and the database share it.
 #               It has no route to the host or the internet. The connectors service
-#               arrives in T1.4 and joins this network; do not publish its port.
+#               (T1.4) and the gateway API (B4) join this network; never publish the connectors port.
 #
 # The database is not on agent_net. It sits on internal_net for the gateway and connectors,
 # and on the implicit default network so the host can reach it on POSTGRES_PORT during local
@@ -25,15 +25,44 @@ services:
 
   connectors:
     # T1.4: internal_net only, no published port. Agents are on agent_net and cannot reach it.
-    # Runs the repo source read-only (pnpm workspace layout); the gateway credential comes from .env.
-    image: node:26.13.1-alpine
+    # Built from the repo Dockerfile (B4); the gateway credential comes from .env.
+    build: .
     working_dir: /app/services/connectors
     command: ["node", "src/main.ts"]
     environment:
       CONNECTOR_GATEWAY_CREDENTIAL: ${CONNECTOR_GATEWAY_CREDENTIAL:?set CONNECTOR_GATEWAY_CREDENTIAL in .env}
-    volumes:
-      - .:/app:ro
     networks:
+      - internal_net
+
+  api:
+    # B4: the gateway. On agent_net (agents and the web app reach it) and on internal_net (it alone reaches the
+    # connectors and the database). Its port is published on 127.0.0.1 only. Only the values it needs are passed
+    # in, not the whole .env, so the wallet mnemonic and the receipt key never enter this container.
+    build: .
+    working_dir: /app/apps/api
+    command: ["node", "src/main.ts"]
+    depends_on:
+      - db
+      - connectors
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      DEMO_OWNER_LOGIN: ${DEMO_OWNER_LOGIN:?set DEMO_OWNER_LOGIN in .env}
+      DEMO_OWNER_PASSWORD: ${DEMO_OWNER_PASSWORD:?set DEMO_OWNER_PASSWORD in .env}
+      GRANT_INTEGRITY_KEY: ${GRANT_INTEGRITY_KEY:?set GRANT_INTEGRITY_KEY in .env}
+      CONNECTOR_GATEWAY_CREDENTIAL: ${CONNECTOR_GATEWAY_CREDENTIAL:?set CONNECTOR_GATEWAY_CREDENTIAL in .env}
+      CONNECTOR_URL: http://connectors:4100
+      ESCROW_AMOUNT_TADA: ${ESCROW_AMOUNT_TADA:?set ESCROW_AMOUNT_TADA in .env}
+      CARDANO_NETWORK: ${CARDANO_NETWORK:?set CARDANO_NETWORK in .env}
+      BLOCKFROST_PROJECT_ID: ${BLOCKFROST_PROJECT_ID:?set BLOCKFROST_PROJECT_ID in .env}
+      CONFIRMATION_DEPTH: ${CONFIRMATION_DEPTH:-3}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-true}
+      NODE_ENV: production
+      API_HOST: 0.0.0.0
+      API_PORT: "4000"
+    ports:
+      - "127.0.0.1:${API_PORT:-4000}:4000"
+    networks:
+      - agent_net
       - internal_net
 
 networks:

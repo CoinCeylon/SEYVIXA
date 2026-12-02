@@ -1,0 +1,24 @@
+{
+  "name": "@seyvixa/midnight-eligibility",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "compile": "compact compile supplier_eligibility.compact managed",
+    "seed:credentials": "node ../scripts/seed-credentials.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@midnight-ntwrk/compact-js": "3.0.0",
+    "@midnight-ntwrk/compact-runtime": "0.21.0",
+    "@midnight-ntwrk/midnight-js-contracts": "5.0.0",
+    "@midnight-ntwrk/midnight-js-http-client-proof-provider": "5.0.0",
+    "@midnight-ntwrk/midnight-js-indexer-public-data-provider": "5.0.0",
+    "@midnight-ntwrk/midnight-js-level-private-state-provider": "5.0.0",
+    "@midnight-ntwrk/midnight-js-network-id": "4.1.1",
+    "@midnight-ntwrk/midnight-js-node-zk-config-provider": "5.0.0",
+    "@midnight-ntwrk/wallet-sdk": "2.0.0"
+  },
+  "overrides": {
+    "@midnightntwrk/ledger-v9": "1.0.0"
+  }
+}

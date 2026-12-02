@@ -12,9 +12,11 @@
 // The caller sends only the action id and the ticket. The stored payload is the only thing that is ever executed.
 // Nothing here logs. Never log a ticket.
 import { createBudgetGuard } from "@seyvixa/budget";
-import { sha256Hex, type ReasonCode } from "@seyvixa/shared";
+import { sha256Hex, type ActionType, type ReasonCode } from "@seyvixa/shared";
 import type { Queryable } from "./agent-auth.ts";
-import { isChainAction, inspectForTransition, reconcileAction, type ChainPort, type PreparedChainTx } from "./chain-actions.ts";
+import { isChainAction, inspectForTransition, reconcileAction, type ChainPort, type PreparedChainTx, type SettlementSucceededHook } from "./chain-actions.ts";
+import { READ_ACTION_TYPES } from "./actions.ts";
+import { loadValidGrant } from "./grants.ts";
 import { POLICY_VERSION, checkPolicy, toCents, type PolicyCaller } from "./policy.ts";
 import { validateTicket } from "./tickets.ts";
 
@@ -52,7 +54,7 @@ export type ExecutableAction = {
 // known (timeout, crash, lost response): the action becomes UNKNOWN and its reservation stays held.
 // PENDING: submitted, not confirmed. The action becomes UNKNOWN with its reservation held until reconciliation decides.
 export type ExecutorResult =
-  | { outcome: "SUCCEEDED"; externalRef?: string }
+  | { outcome: "SUCCEEDED"; externalRef?: string; data?: unknown } // data: a read action's result, returned and never stored
   | { outcome: "FAILED"; error: string }
   | { outcome: "PENDING"; externalRef: string };
 export type Executor = (call: {
@@ -70,13 +72,19 @@ export const DEFAULT_EXECUTORS: Executors = {
 };
 
 export type ExecuteResult =
-  | { ok: true; actionId: string; status: "SUCCEEDED" | "FAILED" | "UNKNOWN"; externalRef: string | null }
+  | { ok: true; actionId: string; status: "SUCCEEDED" | "FAILED" | "UNKNOWN"; externalRef: string | null; data?: unknown }
   | { ok: false; code: ReasonCode };
 
 type Denied = { denied: ReasonCode };
 
 export async function executeAction(
-  deps: { transaction: ExecuteTransaction; integrityKey: string; executors: Executors; chain?: ChainPort },
+  deps: {
+    transaction: ExecuteTransaction;
+    integrityKey: string;
+    executors: Executors;
+    chain?: ChainPort;
+    onSettlementSucceeded?: SettlementSucceededHook;
+  },
   input: { caller: PolicyCaller; actionId: string; ticket: string; signedTx?: string },
   now: Date,
 ): Promise<ExecuteResult> {
@@ -96,7 +104,11 @@ export async function executeAction(
         isChainAction(peek.action_type as string) &&
         (peek.status === "EXECUTING" || peek.status === "UNKNOWN")
       ) {
-        return await reconcileAction({ transaction, chain: deps.chain }, { actionId, signedTx: input.signedTx }, now);
+        return await reconcileAction(
+          { transaction, chain: deps.chain, onSettlementSucceeded: deps.onSettlementSucceeded },
+          { actionId, signedTx: input.signedTx },
+          now,
+        );
       }
     } catch {
       return { ok: false, code: "INTERNAL_ERROR" };
@@ -143,7 +155,7 @@ export async function executeAction(
       // Policy version (D16), then the stored payload still hashes to the stored action hash (D43).
       if (row.policy_version !== POLICY_VERSION) return { denied: "POLICY_VERSION_STALE" };
       if (sha256Hex(action.canonical_payload) !== action.action_hash) return { denied: "PAYLOAD_HASH_MISMATCH" };
-      let payload: { total_lkr?: unknown; nonce?: unknown };
+      let payload: { total_lkr?: unknown; nonce?: unknown; resource?: unknown };
       try {
         payload = JSON.parse(action.canonical_payload) as typeof payload;
       } catch {
@@ -162,6 +174,10 @@ export async function executeAction(
         );
         const resource = evaluated.rows[0]?.resource;
         if (typeof resource !== "string") return { denied: "OWNER_MISMATCH" };
+        // A read action stores its resource. It must have one, and it must still be the one that was evaluated.
+        const isRead = (READ_ACTION_TYPES as readonly string[]).includes(action.action_type);
+        if (isRead && typeof payload.resource !== "string") return { denied: "PAYLOAD_HASH_MISMATCH" };
+        if (payload.resource !== undefined && payload.resource !== resource) return { denied: "PAYLOAD_HASH_MISMATCH" };
         const grant = await tx.query("SELECT 1 FROM agent_grants WHERE agent_id = $1 AND owner_id = $2 FOR UPDATE", [
           caller.agentId,
           action.owner_id,
@@ -171,7 +187,7 @@ export async function executeAction(
           tx,
           {
             caller,
-            tool: action.action_type as "PROPOSE_PURCHASE",
+            tool: action.action_type as ActionType,
             resource,
             parameters: { total_lkr: payload.total_lkr },
           },
@@ -179,6 +195,10 @@ export async function executeAction(
           now,
         );
         if (policy.decision !== "ALLOW") return { denied: policy.decision === "DENY" ? policy.reasonCode : "INTERNAL_ERROR" };
+        // The grant the policy check enforced (the live one with the latest expiry) must belong to the action's owner.
+        // The query above only proves that some grant of this owner exists, even a revoked one.
+        const enforced = await loadValidGrant(tx, caller.agentId, integrityKey, now);
+        if (!enforced.ok || enforced.grant.owner_id !== action.owner_id) return { denied: "OWNER_MISMATCH" };
       }
 
       // Item 5: where the purchase needs approval (ESCROW_LOCK), the approval must exist for this exact action,
@@ -226,13 +246,18 @@ export async function executeAction(
         // Inspection expects an APPROVED action. For a settlement this is the same transaction, so a mismatch rolls
         // it back to PENDING_APPROVAL.
         if (isSettlement) {
+          // One settlement per lock, also under concurrency: release and refund are separate rows, so both lock the
+          // lock action's row and the second one sees the first one's status when it inspects.
+          await tx.query("SELECT 1 FROM actions WHERE procurement_id = $1 AND action_type = 'ESCROW_LOCK' FOR UPDATE", [
+            action.procurement_id,
+          ]);
           const approved = await tx.query(
             "UPDATE actions SET status = 'APPROVED' WHERE id = $1 AND status = 'PENDING_APPROVAL' RETURNING id",
             [action.id],
           );
           if (approved.rows.length !== 1) throw new Error("settlement was not PENDING_APPROVAL");
         }
-        const inspected = await inspectForTransition(tx, action, input.signedTx);
+        const inspected = await inspectForTransition(tx, action, input.signedTx, now);
         if (!inspected.ok) {
           if (isSettlement) await tx.query("UPDATE actions SET status = 'PENDING_APPROVAL' WHERE id = $1", [action.id]);
           return { denied: inspected.code };
@@ -259,7 +284,8 @@ export async function executeAction(
            VALUES ('cardano', 'preprod', $1, $2, $3, $4, 'SUBMITTING') ON CONFLICT DO NOTHING RETURNING id`,
           [action.action_type, chainTx.txHash, chainTx.escrowRef, chainTx.commitment],
         );
-        if (written.rows.length !== 1) return { denied: "TX_MISMATCH" };
+        // A throw, not a return: the whole transition (status, approval, settlement flip) must roll back.
+        if (written.rows.length !== 1) throw new Error("transaction id is already recorded");
       }
       await tx.query(
         `INSERT INTO policy_events (agent_id, action, decision, reason_code, resource, procurement_id, action_id)
@@ -295,13 +321,23 @@ export async function executeAction(
           : null;
 
   // Phase 3: the outcome. If this transaction cannot commit, the action stays EXECUTING for reconciliation (T1.3c).
+  let finalStatus: "SUCCEEDED" | "FAILED" | "UNKNOWN";
   try {
-    await transaction(async (tx) => {
+    finalStatus = await transaction(async (tx): Promise<"SUCCEEDED" | "FAILED" | "UNKNOWN"> => {
       const updated = await tx.query(
         "UPDATE actions SET status = $2, external_ref = COALESCE($3, external_ref), last_error = $4, updated_at = $5 WHERE id = $1 AND status = 'EXECUTING' RETURNING id",
         [action.id, status, externalRef, lastError, now],
       );
-      if (updated.rows.length !== 1) throw new Error("action was not EXECUTING");
+      if (updated.rows.length !== 1) {
+        // A reconciliation (the owner's retry) decided this action while the call was in flight. It moved the
+        // reservation and wrote the audit row, so there is nothing left to do here; report what is stored.
+        const stored = await tx.query("SELECT status FROM actions WHERE id = $1", [action.id]);
+        const current = stored.rows[0]?.status;
+        if (chainTx === null || (current !== "SUCCEEDED" && current !== "FAILED" && current !== "UNKNOWN")) {
+          throw new Error("action was not EXECUTING");
+        }
+        return current;
+      }
       if (chainTx !== null) {
         const chainStatus = status === "FAILED" ? "FAILED" : status === "SUCCEEDED" ? "CONFIRMED" : "SUBMITTED";
         await tx.query("UPDATE chain_transactions SET status = $2 WHERE tx_hash = $1 AND chain = 'cardano' AND network = 'preprod'", [
@@ -320,9 +356,11 @@ export async function executeAction(
          VALUES ($1, 'EXECUTE_OUTCOME', $2, $2, $3, $4, $5)`,
         [caller.kind === "agent" ? caller.agentId : null, status, `actions/${action.id}`, action.procurement_id, action.id],
       );
+      return status;
     });
   } catch {
     return { ok: false, code: "INTERNAL_ERROR" };
   }
-  return { ok: true, actionId: action.id, status, externalRef: externalRef ?? chainTx?.txHash ?? null };
+  const data = result !== null && result.outcome === "SUCCEEDED" && finalStatus === "SUCCEEDED" ? result.data : undefined;
+  return { ok: true, actionId: action.id, status: finalStatus, externalRef: externalRef ?? chainTx?.txHash ?? null, data };
 }

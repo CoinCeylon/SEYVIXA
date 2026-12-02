@@ -2,7 +2,7 @@
 // POST /api/actions/evaluate uses it now, and POST /api/budget/reservations will use it (D2).
 // It decides from database state and the request only, fails closed, and never reads identity from the
 // request: the caller is passed in from the credential or the session. Nothing here logs.
-import { positiveLkrAmountSchema, type ActionType, type Decision, type ReasonCode } from "@seyvixa/shared";
+import { idSchema, positiveLkrAmountSchema, type ActionType, type Decision, type ReasonCode } from "@seyvixa/shared";
 import type { Queryable } from "./agent-auth.ts";
 import { PROTECTED_RESOURCE, loadValidGrant, resourceScopeMatches } from "./grants.ts";
 
@@ -120,8 +120,33 @@ export async function checkPolicy(
   }
 }
 
+// T1.5, Blueprint 6.2 and 7, D27 and D65: the procurement that a DENY row may point at, so Screen 2 can show it.
+// parameters.procurement_id is caller-chosen data. It is used only when the procurement exists and belongs to the owner
+// of the grant that the policy check enforced, so an agent can never write a row into another owner's decision log.
+// Anything else, including a failed lookup, gives null: the row is still written, only unlinked.
+export async function procurementForEvent(
+  db: Queryable,
+  agentId: string,
+  parameters: Record<string, unknown>,
+  key: string,
+  now: Date,
+): Promise<string | null> {
+  const parsed = idSchema.safeParse(parameters.procurement_id);
+  if (!parsed.success) return null;
+  const procurementId = parsed.data.toLowerCase();
+  try {
+    const procurement = await db.query("SELECT owner_id FROM procurements WHERE id = $1", [procurementId]);
+    const owner = procurement.rows[0]?.owner_id as string | undefined;
+    if (owner === undefined) return null;
+    const grant = await loadValidGrant(db, agentId, key, now);
+    return grant.ok && grant.grant.owner_id === owner ? procurementId : null;
+  } catch {
+    return null;
+  }
+}
+
 // One row per decision. A DENY stores its D4 code; ALLOW and APPROVAL_REQUIRED store the decision name (D36).
-// action_id is NULL here: the action record arrives in T1.2b. procurement_id is NULL until T1.5.
+// action_id is NULL here: the action record arrives in T1.2b. procurement_id is set by the caller (see above).
 export async function recordPolicyEvent(
   db: Queryable,
   event: { agentId: string | null; tool: string; resource: string; result: PolicyResult; procurementId?: string | null },

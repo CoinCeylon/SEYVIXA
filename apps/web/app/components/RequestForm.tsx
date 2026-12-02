@@ -2,6 +2,11 @@
 
 import React, { useState } from 'react';
 import procurementMock from '../../mocks/procurement.json' with { type: 'json' };
+import {
+  createProcurementWithFallback,
+  type ApiClient,
+  type Procurement,
+} from '../../lib/api';
 
 export interface ProcurementRequestData {
   items: string;
@@ -10,7 +15,35 @@ export interface ProcurementRequestData {
   budgetLkr: string;
 }
 
-export default function RequestForm() {
+export interface RequestFormProps {
+  onProcurementCreated?: (procurement: Procurement, isLive: boolean) => void;
+  apiClient?: ApiClient;
+}
+
+// DV5, Blueprint 7: use the existing owner-session endpoint; never persist passwords in browser storage.
+export function OwnerSession() {
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+  return <details className="mx-auto max-w-5xl px-4 py-3"><summary>Owner sign-in</summary>
+    <form className="flex flex-wrap gap-3 p-3" onSubmit={async event => {
+      event.preventDefault(); setBusy(true); setMessage('');
+      const fields = new FormData(event.currentTarget);
+      try {
+        const response = await fetch('/api/auth/login', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ login: fields.get('login'), password: fields.get('password') }) });
+        if (response.ok) window.location.reload();
+        else setMessage('Owner sign-in failed. Check your login details.');
+      } catch { setMessage('Gateway unavailable. Please retry.'); }
+      finally { setBusy(false); }
+    }}>
+      <label>Owner login <input name="login" autoComplete="username" autoCorrect="off" autoCapitalize="none" spellCheck={false} required /></label>
+      <label>Password <input name="password" type="password" autoComplete="current-password" required /></label>
+      <button type="submit" disabled={busy}>Sign in</button>
+      <p role="status">{message}</p>
+    </form>
+  </details>;
+}
+
+export default function RequestForm({ onProcurementCreated, apiClient }: RequestFormProps = {}) {
   // Pre-fill from procurement mock
   const [items, setItems] = useState<string>('Guest kits for hotel (soap, shampoo, towel, slippers)');
   const [quantity, setQuantity] = useState<number>(100);
@@ -19,9 +52,12 @@ export default function RequestForm() {
 
   // Validation and submit state
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [submittedData, setSubmittedData] = useState<ProcurementRequestData | null>(null);
+  const [createdProcurement, setCreatedProcurement] = useState<Procurement | null>(null);
+  const [creationSource, setCreationSource] = useState<'api' | 'mock' | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
 
@@ -51,13 +87,38 @@ export default function RequestForm() {
       return;
     }
 
-    // Store submitted data for mock display
-    setSubmittedData({
-      items: items.trim(),
-      quantity: q,
-      deadline: deadline.trim(),
-      budgetLkr: b.toFixed(2),
-    });
+    setIsSubmitting(true);
+
+    try {
+      const budgetFormatted = b.toFixed(2);
+      const res = await createProcurementWithFallback(
+        {
+          items: items.trim(),
+          quantity: q,
+          deadline: deadline.trim(),
+          budget_lkr: budgetFormatted,
+        },
+        apiClient
+      );
+
+      setSubmittedData({
+        items: items.trim(),
+        quantity: q,
+        deadline: deadline.trim(),
+        budgetLkr: budgetFormatted,
+      });
+      setCreatedProcurement(res.data);
+      setCreationSource(res.source);
+
+      if (onProcurementCreated) {
+        onProcurementCreated(res.data, res.source === 'api');
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setErrorMessage(`Failed to create procurement: ${msg}`);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleReset = () => {
@@ -67,6 +128,8 @@ export default function RequestForm() {
     setBudgetLkr('120000.00');
     setErrorMessage(null);
     setSubmittedData(null);
+    setCreatedProcurement(null);
+    setCreationSource(null);
   };
 
   return (
@@ -85,7 +148,7 @@ export default function RequestForm() {
             role="alert"
             className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
           >
-            <div className="font-medium">Validation Error:</div>
+            <div className="font-medium">Error:</div>
             <div>{errorMessage}</div>
           </div>
         )}
@@ -102,7 +165,8 @@ export default function RequestForm() {
               value={items}
               onChange={(e) => setItems(e.target.value)}
               placeholder="e.g. 100 Guest kits for hotel"
-              className="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+              disabled={isSubmitting}
+              className="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 disabled:bg-slate-100 disabled:text-slate-500"
             />
           </div>
 
@@ -119,7 +183,8 @@ export default function RequestForm() {
                 step="1"
                 value={quantity}
                 onChange={(e) => setQuantity(Number.parseInt(e.target.value, 10) || 0)}
-                className="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                disabled={isSubmitting}
+                className="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 disabled:bg-slate-100 disabled:text-slate-500"
               />
               <p className="mt-1 text-xs text-slate-500">Positive whole integer.</p>
             </div>
@@ -134,7 +199,8 @@ export default function RequestForm() {
                 type="date"
                 value={deadline}
                 onChange={(e) => setDeadline(e.target.value)}
-                className="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                disabled={isSubmitting}
+                className="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 disabled:bg-slate-100 disabled:text-slate-500"
               />
             </div>
           </div>
@@ -160,7 +226,8 @@ export default function RequestForm() {
                 value={budgetLkr}
                 onChange={(e) => setBudgetLkr(e.target.value)}
                 placeholder="120000.00"
-                className="block w-full rounded-md border border-slate-300 pl-12 pr-3 py-2 text-sm shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                disabled={isSubmitting}
+                className="block w-full rounded-md border border-slate-300 pl-12 pr-3 py-2 text-sm shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 disabled:bg-slate-100 disabled:text-slate-500"
               />
             </div>
             <p className="mt-1 text-xs text-slate-500">
@@ -173,33 +240,77 @@ export default function RequestForm() {
             <button
               type="button"
               onClick={handleReset}
-              className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+              disabled={isSubmitting}
+              className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:opacity-50"
             >
               Reset to Mock
             </button>
             <button
               type="submit"
-              className="rounded-md bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+              disabled={isSubmitting}
+              className="inline-flex items-center gap-2 rounded-md bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:bg-indigo-400"
             >
-              Submit Procurement Request
+              {isSubmitting ? (
+                <>
+                  <svg
+                    className="h-4 w-4 animate-spin text-white"
+                    xmlns="http://www.w3.org/2000/svg"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    aria-hidden="true"
+                  >
+                    <circle
+                      className="opacity-25"
+                      cx="12"
+                      cy="12"
+                      r="10"
+                      stroke="currentColor"
+                      strokeWidth="4"
+                    />
+                    <path
+                      className="opacity-75"
+                      fill="currentColor"
+                      d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                    />
+                  </svg>
+                  <span>Submitting to Gateway...</span>
+                </>
+              ) : (
+                'Submit Procurement Request'
+              )}
             </button>
           </div>
         </form>
       </div>
 
-      {/* Submitted Request Confirmation Panel (Mock State) */}
+      {/* Submitted Request Confirmation Panel */}
       {submittedData && (
         <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-6 shadow-sm">
-          <div className="flex items-center justify-between border-b border-emerald-200 pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-200 pb-3">
             <div className="flex items-center gap-2">
               <span className="flex h-6 w-6 items-center justify-center rounded-full bg-emerald-600 text-xs font-bold text-white">
                 ✓
               </span>
               <h3 className="text-base font-semibold text-emerald-900">Active Procurement Request</h3>
             </div>
-            <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-medium text-emerald-800">
-              Open (Mock State)
-            </span>
+            <div className="flex items-center gap-2">
+              {creationSource === 'api' ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-medium text-emerald-800">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" />
+                  Live Gateway API (201 Created)
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-800">
+                  <span className="h-1.5 w-1.5 rounded-full bg-amber-600" />
+                  Mock State (Offline Fallback)
+                </span>
+              )}
+              {createdProcurement?.id && (
+                <span className="font-mono text-xs text-slate-500">
+                  ID: {createdProcurement.id.slice(0, 8)}...
+                </span>
+              )}
+            </div>
           </div>
 
           <dl className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -224,7 +335,9 @@ export default function RequestForm() {
           </dl>
 
           <p className="mt-4 text-xs text-emerald-800">
-            Procurement request is active in local mock memory. Ready for quote comparison (T9.5b) and agent activity feed (T9.5c).
+            {creationSource === 'api'
+              ? 'Procurement stored on the gateway. Stored quotes and activity will appear when available.'
+              : 'Procurement request is active in resilient mock memory. Ready for quote comparison and agent activity feed.'}
           </p>
         </div>
       )}
