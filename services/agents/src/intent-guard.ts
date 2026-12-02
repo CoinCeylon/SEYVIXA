@@ -6,7 +6,8 @@
 
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { mkdirSync } from "node:fs";
-import { open } from "node:fs/promises";
+import { open, readdir, readFile, unlink } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { canonicalize } from "@seyvixa/shared";
 import { z } from "zod";
@@ -46,32 +47,115 @@ export type NonceConsumer = (
   now?: Date
 ) => boolean | Promise<boolean>;
 
+export const CONFIRMATION_NONCE_DIR_ENV = "CONFIRMATION_NONCE_DIR";
+export const DEFAULT_CONFIRMATION_NONCE_DIR = join(tmpdir(), "seyvixa-confirmation-nonces");
+
+/**
+ * Resolves the confirmation nonce directory from CONFIRMATION_NONCE_DIR or the documented default.
+ */
+export function resolveConfirmationNonceDir(
+  env: Record<string, string | undefined> = process.env
+): string {
+  const configured = env[CONFIRMATION_NONCE_DIR_ENV]?.trim();
+  return configured && configured.length > 0 ? configured : DEFAULT_CONFIRMATION_NONCE_DIR;
+}
+
+export interface AtomicNonceFsOps {
+  openFn?: typeof open;
+  unlinkFn?: typeof unlink;
+  readdirFn?: typeof readdir;
+  readFileFn?: typeof readFile;
+}
+
+/**
+ * Best-effort pruning of expired `.nonce` files in nonceDir whose expires_at <= now.
+ * Never removes active (unexpired) nonce files and tolerates ENOENT races from concurrent pruners.
+ */
+export async function pruneExpiredNonceFiles(
+  nonceDir: string,
+  now: Date = new Date(),
+  fsOps?: Pick<AtomicNonceFsOps, "readdirFn" | "readFileFn" | "unlinkFn">
+): Promise<number> {
+  const doReaddir = fsOps?.readdirFn ?? readdir;
+  const doReadFile = fsOps?.readFileFn ?? readFile;
+  const doUnlink = fsOps?.unlinkFn ?? unlink;
+  const nowMs = now.getTime();
+  let pruned = 0;
+
+  let entries: string[];
+  try {
+    entries = (await doReaddir(nonceDir)) as string[];
+  } catch {
+    return 0;
+  }
+
+  for (const name of entries) {
+    if (!name.endsWith(".nonce")) continue;
+    const fullPath = join(nonceDir, name);
+    try {
+      const raw = await doReadFile(fullPath, "utf8");
+      const parsed = JSON.parse(raw) as { expires_at?: unknown };
+      if (typeof parsed.expires_at === "string") {
+        const expMs = Date.parse(parsed.expires_at);
+        if (Number.isFinite(expMs) && expMs <= nowMs) {
+          await doUnlink(fullPath).catch(() => {});
+          pruned += 1;
+        }
+      }
+    } catch {
+      // Ignore concurrent ENOENT or unreadable in-flight writes
+    }
+  }
+  return pruned;
+}
+
 /**
  * Atomic, restart-safe persistent replay guard backed by kernel-atomic file creation (O_CREAT | O_EXCL / "wx").
  * Concurrent requests (within one process or across processes) race on the OS inode lock:
  * strictly one caller succeeds and all others receive EEXIST -> false. Survives server restarts.
+ * If writeFile fails after open(..., "wx"), the empty nonce file is unlinked before rethrowing.
  */
-export function createAtomicFileReplayGuard(nonceDir: string): {
+export function createAtomicFileReplayGuard(
+  nonceDir: string = resolveConfirmationNonceDir(),
+  fsOps?: AtomicNonceFsOps
+): {
+  readonly nonceDir: string;
   consumeNonce: (nonce: string, expiresAtIso: string, now?: Date) => Promise<boolean>;
 } {
   mkdirSync(nonceDir, { recursive: true, mode: 0o700 });
+  const doOpen = fsOps?.openFn ?? open;
+  const doUnlink = fsOps?.unlinkFn ?? unlink;
+
   return {
-    async consumeNonce(nonce: string, expiresAtIso: string): Promise<boolean> {
+    nonceDir,
+    async consumeNonce(nonce: string, expiresAtIso: string, now: Date = new Date()): Promise<boolean> {
       if (!CONFIRMATION_NONCE_RE.test(nonce)) return false;
+
+      // Best-effort prune expired nonce files without affecting the atomic check for the target nonce.
+      await pruneExpiredNonceFiles(nonceDir, now, fsOps).catch(() => {});
+
       const target = join(nonceDir, `${nonce}.nonce`);
+      let fh: Awaited<ReturnType<typeof open>>;
       try {
-        const fh = await open(target, "wx", 0o600);
-        try {
-          await fh.writeFile(JSON.stringify({ nonce, expires_at: expiresAtIso, consumed_at: new Date().toISOString() }), "utf8");
-        } finally {
-          await fh.close();
-        }
-        return true;
+        fh = await doOpen(target, "wx", 0o600);
       } catch (err) {
         if ((err as NodeJS.ErrnoException)?.code === "EEXIST") {
           return false;
         }
         throw err;
+      }
+
+      try {
+        await fh.writeFile(
+          JSON.stringify({ nonce, expires_at: expiresAtIso, consumed_at: now.toISOString() }),
+          "utf8"
+        );
+        await fh.close();
+        return true;
+      } catch (writeErr) {
+        await fh.close().catch(() => {});
+        await doUnlink(target).catch(() => {});
+        throw writeErr;
       }
     },
   };
@@ -123,16 +207,19 @@ export function computeRequirementsConfirmationHmac(
   const budgetCents = parseLkrToCents(serverProcurement.budget);
   const reqBudgetCents = parseLkrToCents(requirements.max_budget_lkr);
   const canonical = canonicalize({
-    domain: "SEYVIXA_OWNER_CONFIRMATION_V2",
+    domain: "SEYVIXA_OWNER_CONFIRMATION_V3",
     procurement_id: serverProcurement.id.toLowerCase(),
     owner_id: serverProcurement.owner_id.toLowerCase(),
     nonce,
     expires_at: new Date(expMs).toISOString(),
     server_budget_lkr: budgetCents !== null ? formatCentsToLkr(budgetCents) : serverProcurement.budget,
+    item_description: requirements.item_description,
     required_quantity: requirements.required_quantity,
     max_budget_lkr: reqBudgetCents !== null ? formatCentsToLkr(reqBudgetCents) : requirements.max_budget_lkr,
     max_delivery_days: requirements.max_delivery_days,
+    specifications: requirements.specifications,
     eligibility_required: requirements.eligibility_required,
+    owner_restrictions: requirements.owner_restrictions,
   });
   return createHmac("sha256", serverConfirmationKey).update(canonical, "utf8").digest("hex");
 }

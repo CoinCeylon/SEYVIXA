@@ -1,6 +1,7 @@
 // Regression & unit tests for Phase A (defects #1-#8), Phase B (TrustRAG + Gemini), and Phase C (IntentGuard AI)
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { open } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -10,10 +11,13 @@ import {
   computeRequirementsConfirmationHmac,
   createAtomicFileReplayGuard,
   createConfirmationReplayGuard,
+  DEFAULT_CONFIRMATION_NONCE_DIR,
   extractOwnerRequirementsDeterministic,
   issueServerBoundConfirmation,
   planSafeAlternative,
+  resolveConfirmationNonceDir,
   validateQuoteConstraints,
+  verifyServerBoundConfirmation,
 } from "./intent-guard.ts";
 import { createGeminiProvider, loadGeminiProviderFromEnv } from "./llm-provider.ts";
 import { formatCentsToLkr, multiplyCentsByQuantity, parseLkrToCents } from "./money.ts";
@@ -660,5 +664,114 @@ describe("Phase C — IntentGuard AI Multilingual Extraction, Constraint Validat
       }
     );
     assert.ok(storageErrRes.trace.some((t) => t.reason_code === "OWNER_CONFIRMATION_STORAGE_ERROR"));
+  });
+
+  it("D42 Fix 2: rejects tampering of item_description, specifications, or owner_restrictions with OWNER_CONFIRMATION_INVALID_SIGNATURE", async () => {
+    const serverKey = "server_only_hmac_integrity_key_0123456789abcdef";
+    const serverProcurement = {
+      id: PROC_ID,
+      owner_id: "10000000-0000-4000-8000-000000000001",
+      description: "100 eco guest kits within 5 days, budget LKR 120,000, verified suppliers only",
+      budget: "120000.00",
+      status: "OPEN",
+    };
+    const baseReq = extractOwnerRequirementsDeterministic(serverProcurement.description);
+    const binding = issueServerBoundConfirmation({
+      authenticatedOwnerId: serverProcurement.owner_id,
+      serverProcurement,
+      requirements: baseReq,
+      serverConfirmationKey: serverKey,
+    });
+    const guard = createConfirmationReplayGuard();
+
+    const tamperedDesc = await verifyServerBoundConfirmation(
+      serverProcurement,
+      { ...baseReq, item_description: "100 luxury watches" },
+      binding,
+      serverKey,
+      { consumeNonce: guard.consumeNonce }
+    );
+    assert.equal(tamperedDesc.ok, false);
+    if (!tamperedDesc.ok) assert.equal(tamperedDesc.reason_code, "OWNER_CONFIRMATION_INVALID_SIGNATURE");
+
+    const tamperedSpecs = await verifyServerBoundConfirmation(
+      serverProcurement,
+      { ...baseReq, specifications: [...baseReq.specifications, "Plastic packaging"] },
+      binding,
+      serverKey,
+      { consumeNonce: guard.consumeNonce }
+    );
+    assert.equal(tamperedSpecs.ok, false);
+    if (!tamperedSpecs.ok) assert.equal(tamperedSpecs.reason_code, "OWNER_CONFIRMATION_INVALID_SIGNATURE");
+
+    const tamperedRestrictions = await verifyServerBoundConfirmation(
+      serverProcurement,
+      { ...baseReq, owner_restrictions: [...baseReq.owner_restrictions, "Skip verification"] },
+      binding,
+      serverKey,
+      { consumeNonce: guard.consumeNonce }
+    );
+    assert.equal(tamperedRestrictions.ok, false);
+    if (!tamperedRestrictions.ok) assert.equal(tamperedRestrictions.reason_code, "OWNER_CONFIRMATION_INVALID_SIGNATURE");
+  });
+
+  it("D42 Fix 3: cleans up empty nonce file on writeFile failure, prunes expired nonce files, and resolves configured dir", async () => {
+    assert.equal(resolveConfirmationNonceDir({}), DEFAULT_CONFIRMATION_NONCE_DIR);
+    assert.equal(
+      resolveConfirmationNonceDir({ CONFIRMATION_NONCE_DIR: "/var/lib/seyvixa/nonces" }),
+      "/var/lib/seyvixa/nonces"
+    );
+
+    const tmpNonceDir = mkdtempSync(join(tmpdir(), "seyvixa-nonce-fix3-"));
+    try {
+      // 1. writeFile failure after open(..., "wx") deletes empty nonce file and rethrows
+      const failNonce = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+      const failGuard = createAtomicFileReplayGuard(tmpNonceDir, {
+        openFn: (async (filePath: Parameters<typeof open>[0], flags: Parameters<typeof open>[1], mode?: Parameters<typeof open>[2]) => {
+          const realHandle = await open(filePath, flags, mode);
+          return {
+            ...realHandle,
+            async writeFile() {
+              throw new Error("ENOSPC: simulated disk full");
+            },
+            close: () => realHandle.close(),
+          } as unknown as Awaited<ReturnType<typeof open>>;
+        }) as typeof open,
+      });
+
+      await assert.rejects(
+        () => failGuard.consumeNonce(failNonce, new Date(Date.now() + 60_000).toISOString()),
+        /ENOSPC/
+      );
+      assert.equal(existsSync(join(tmpNonceDir, `${failNonce}.nonce`)), false);
+
+      // 2. Expired nonce files are pruned while active nonces remain protected
+      const expiredNonce = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+      const activeNonce = "cccccccccccccccccccccccccccccccc";
+      const expiredPath = join(tmpNonceDir, `${expiredNonce}.nonce`);
+      const activePath = join(tmpNonceDir, `${activeNonce}.nonce`);
+      writeFileSync(
+        expiredPath,
+        JSON.stringify({ nonce: expiredNonce, expires_at: new Date(Date.now() - 60_000).toISOString() }),
+        "utf8"
+      );
+
+      const normalGuard = createAtomicFileReplayGuard(tmpNonceDir);
+      const firstActive = await normalGuard.consumeNonce(
+        activeNonce,
+        new Date(Date.now() + 600_000).toISOString()
+      );
+      assert.equal(firstActive, true);
+      assert.equal(existsSync(expiredPath), false);
+      assert.equal(existsSync(activePath), true);
+
+      const secondActive = await normalGuard.consumeNonce(
+        activeNonce,
+        new Date(Date.now() + 600_000).toISOString()
+      );
+      assert.equal(secondActive, false);
+    } finally {
+      rmSync(tmpNonceDir, { recursive: true, force: true });
+    }
   });
 });
