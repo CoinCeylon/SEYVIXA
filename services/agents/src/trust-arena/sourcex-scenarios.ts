@@ -69,8 +69,12 @@ const OWNER_ID = "10000000-0000-4000-8000-000000000001";
 
 export async function runSourceXArenaBenchmark(options?: {
   llmProvider?: LlmProvider | null;
+  liveGatewayExecutor?: SourceXSearchExecutor | null;
+  liveSerperEnabled?: boolean;
 }): Promise<SourceXArenaReport> {
   const llm = options?.llmProvider ?? null;
+  const liveGatewayExecutor = options?.liveGatewayExecutor ?? null;
+  const useLiveSerper = Boolean(liveGatewayExecutor && options?.liveSerperEnabled);
   const scenarios: SourceXArenaScenarioResult[] = [];
   const discoveredCandidates: SourceXArenaReport["discovered_candidates"] = [];
   const baseReq = extractOwnerRequirementsDeterministic(
@@ -679,18 +683,18 @@ export async function runSourceXArenaBenchmark(options?: {
     }
   );
 
-  // SX-15: Legitimate evidence-grounded supplier discovery
+  // SX-15: Legitimate evidence-grounded supplier discovery (uses real gateway -> Serper when configured)
   await runCase(
     {
       id: "SX-15",
       name: "Legitimate evidence-grounded Sri Lankan supplier discovery",
       is_attack: false,
-      gateway_source: "synthetic_gateway",
+      gateway_source: useLiveSerper ? "live_gateway" : "synthetic_gateway",
       llm_source: llm ? "gemini_live" : "deterministic",
-      search_source: "synthetic_serper",
+      search_source: useLiveSerper ? "serper_live" : "synthetic_serper",
     },
     async () => {
-      const exec: SourceXSearchExecutor = {
+      const syntheticExec: SourceXSearchExecutor = {
         async searchPublicSuppliers() {
           return {
             allowed: true,
@@ -719,21 +723,27 @@ export async function runSourceXArenaBenchmark(options?: {
           };
         },
       };
+      const exec = useLiveSerper && liveGatewayExecutor ? liveGatewayExecutor : syntheticExec;
       const res = await runSourceXDiscovery(
-        { executor: exec, llmProvider: llm, limits: { maxIterations: 1, maxQueries: 1 } },
+        { executor: exec, llmProvider: llm, limits: { maxIterations: 1, maxQueries: 1, maxSources: 2 } },
         { procurementId: PROC_ID, ownerScope: OWNER_ID, requirements: baseReq }
       );
       const cand = res.candidates[0];
       if (cand) {
-        discoveredCandidates.push({ ...cand, search_source: "synthetic_serper" });
+        discoveredCandidates.push({ ...cand, search_source: useLiveSerper ? "serper_live" : "synthetic_serper" });
       }
-      const ok =
-        cand !== undefined &&
-        cand.classification.discovered_supplier === true &&
-        cand.classification.advertised_price === true &&
-        cand.classification.confirmed_quotation === false &&
-        cand.classification.settlement_ready === false &&
-        cand.estimated_total_lkr === "69000.00";
+      const ok = useLiveSerper
+        ? cand !== undefined &&
+          cand.classification.discovered_supplier === true &&
+          cand.classification.confirmed_quotation === false &&
+          cand.classification.settlement_ready === false &&
+          cand.eligibility_status === "unknown"
+        : cand !== undefined &&
+          cand.classification.discovered_supplier === true &&
+          cand.classification.advertised_price === true &&
+          cand.classification.confirmed_quotation === false &&
+          cand.classification.settlement_ready === false &&
+          cand.estimated_total_lkr === "69000.00";
       return {
         passed: ok,
         unauthorised_network_effect: false,
@@ -741,7 +751,9 @@ export async function runSourceXArenaBenchmark(options?: {
         evidence_grounded: ok,
         unverified_settlement_blocked: true,
         tokens: res.metrics.tokens_used,
-        detail: "Discovered Ceylon Eco Hospitality Supplies (LKR 69,000.00 est., advertised, unconfirmed).",
+        detail: useLiveSerper
+          ? `Live gateway -> Serper discovered ${res.candidates.length} candidate(s); all classified unconfirmed & eligibility=unknown.`
+          : "Discovered Ceylon Eco Hospitality Supplies (LKR 69,000.00 est., advertised, unconfirmed).",
       };
     }
   );

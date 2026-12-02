@@ -4,8 +4,9 @@
 **Branches:**
 - `feat/divejikan/sourcex-ai-live-discovery` (PR #138, merged into `origin/development` `b17245e`)
 - `fix/divejikan/d42-sourcex-dns-pin-and-ui-candidates` (PR #139, merged into `origin/development` `60843bc`)
-- `fix/divejikan/sourcex-gateway-execute-and-live-ui` (final D42 gateway evaluate→execute & procurement-scoped Screen 1 PR off `origin/development` `8fa8718`, open for independent review)
-**Approved Scope:** Abdul's approval for S1–S5, Phases B–H, and final D42 review (2 agents, 3 screens, zero new public endpoints, zero new npm dependencies, zero DB migrations, receipt schema v0 unchanged). All four AI features are frozen after this PR.
+- `fix/divejikan/sourcex-gateway-execute-and-live-ui` (PR #141, merged into `origin/development`)
+- `fix/divejikan/sourcex-live-runner-and-owner-scoped-ui` (final D42 gap-closure PR off `origin/development`, open for independent review)
+**Approved Scope:** Independent repository inspection gap-closure only — (1) connect real Serper via authorised gateway into the live research runner (`run-workflow-cli.ts` & `run-sourcex-cli.ts`) and (2) replace benchmark-derived Screen 1 candidates with strictly owner-scoped procurement research results from `GET /api/procurements/:id`. All four AI features are frozen after this PR.
 
 ## 1. Architecture & Security Controls (S1–S5 + D42 Hardening)
 
@@ -16,19 +17,19 @@
   - `apps/api/src/actions.ts`, `apps/api/src/connector-client.ts`, `apps/api/src/read-actions.ts`: `SUPPLIER_SEARCH` supports `resource: "sourcex/search"` and `resource: "sourcex/fetch"` behind **explicit grant scopes** (`resource:sourcex/search`, `resource:sourcex/fetch`). Agents holding only `resource:suppliers/search` are denied (`RESOURCE_OUT_OF_SCOPE`, 0 connector calls). Single-use ticket replay is denied (`TICKET_USED`, 0 extra connector calls).
   - `services/agents/src/client.ts`: `createGatewaySourceXExecutor(client, procurementId)` routes `ProcurementAgent.discoverSuppliers(...)` through real `POST /api/actions/evaluate` → `POST /api/actions/execute`, unwrapping the `connector_data.content` envelope (`results`).
 - **S4 (True DNS-Pinned HTTPS Socket, SSRF, Redirects, Streaming Caps & Magic Bytes):** `services/connectors/src/sourcex-security.ts` enforces `https:`-only URLs, resolves DNS and blocks all private/loopback/link-local/metadata/CGNAT/reserved IPv4 & IPv6 ranges on every hop, connects via `node:https` (`pinnedHttpsGet`) using `createPinnedDnsLookup(pinnedIp, family)` with `servername` SNI and `rejectUnauthorized: true`, validates redirects manually (max 3 hops), enforces **256 KiB** text and **2 MiB** binary streaming caps (`req.destroy()` on overflow), and checks binary magic bytes (`%PDF-`, JPEG, PNG, WEBP).
-- **S5 (Procurement-Specific Screen 1 Research Results, Zero Schema Changes):** `DiscoveredSupplierCandidate` carries `procurement_id`. Screen 1 (`apps/web/app/components/IntentGuardPanel.tsx` + `resolveProcurementSourceXResearch` in `apps/web/lib/ai-panels.ts`) filters candidates strictly by `detail.procurement.id` (never displaying another procurement's benchmark candidates on an unrelated procurement) and surfaces live procurement-specific `sourcex/search` & `sourcex/fetch` gateway `decision_log` counts alongside `Advertised — Unconfirmed`, `Eligibility: unknown`, and `Live Serper` vs `Synthetic Serper` badges.
+- **S5 (Strictly Owner-Scoped Screen 1 Research Results, Zero Benchmark Leakage, Zero Schema Changes):** Screen 1 (`apps/web/app/components/IntentGuardPanel.tsx` + `resolveProcurementSourceXResearch` in `apps/web/lib/ai-panels.ts`) no longer reads `sourcex-arena-report.json`. It renders candidates **exclusively** from owner-scoped `GET /api/procurements/:id` (`detail.quotes[].quote_data.sourcex_discovery`) plus live owner-scoped `sourcex/search` & `sourcex/fetch` `decision_log` counts, clamping all public discoveries to `Advertised — Unconfirmed`, `Eligibility: unknown`, and `settlement_ready: false`. Live runners (`services/agents/src/run-workflow-cli.ts` and `services/agents/src/trust-arena/run-sourcex-cli.ts`) now wire `createGatewaySourceXExecutor` directly into `ProcurementAgent.discoverSuppliers` and `SX-15` so live Serper executes through the authorised Fastify gateway → single-use ticket → internal Connector when `SERPER_API_KEY` is configured.
 
 ## 2. Observed Verification Results (Node `v26.13.1`, pnpm `12.23.0`, Docker PostgreSQL)
 
 | Suite / Check | Result | Notes |
 |---|---|---|
 | `pnpm -r --if-present typecheck` | **PASS (7/7)** | All 7 workspace packages |
-| `@seyvixa/api` (real Docker PostgreSQL, isolated `seyvixa_ai_tests`) | **PASS (363/363)** | `333/333` route/unit tests (incl. 2 new real Fastify gateway `evaluate -> execute -> connector` SourceX S3 tests) + `30/30` P0/P1 & committed tests (`0` fail, `0` skip) |
+| `@seyvixa/api` (real Docker PostgreSQL, isolated `seyvixa_ai_tests`) | **PASS (363/363)** | `333/333` route/unit tests (incl. 2 real Fastify gateway `evaluate -> execute -> connector` SourceX S3 tests) + `30/30` P0/P1 & committed tests (`0` fail, `0` skip) |
 | `@seyvixa/budget` (real Docker PostgreSQL, isolated `seyvixa_ai_tests`) | **PASS (25/25)** | Concurrency, idempotency, row locks, `getBudget` (`0` fail) |
 | `pnpm --filter @seyvixa/connectors test` | **PASS (13/14, 1 Windows symlink skip)** | Includes 6 SSRF, true DNS-pinning (`createPinnedDnsLookup`), redirect-bypass, 256 KiB cap, magic-byte, and Serper cost/cache security tests |
 | `pnpm --filter @seyvixa/agents test` | **PASS (31/31)** | Includes `ProcurementAgent.discoverSuppliers`, TrustRAG, IntentGuard, D42 V3 HMAC + atomic nonce, TrustArena 25/25, and SourceX 15/15 |
-| `pnpm --filter @seyvixa/web test` | **PASS (100/100)** | Real SWC + `renderToStaticMarkup` TSX render tests asserting Screen 1 procurement-specific candidate display AND empty-state isolation for unrelated procurement `40000000-...-0099` |
-| `pnpm --filter @seyvixa/web build` | **PASS** | `next build --webpack` compiled & prerendered all 3 screens; Next.js 16.4.6 production server verified ready at `http://127.0.0.1:3000` |
+| `pnpm --filter @seyvixa/web test` | **PASS (106/106)** | Real SWC + `renderToStaticMarkup` TSX render tests proving zero benchmark leakage into Screen 1 AND owner-scoped `quote_data.sourcex_discovery` + live `decision_log` rendering |
+| `pnpm --filter @seyvixa/web build` | **PASS** | `next build --webpack` compiled & prerendered all 3 screens |
 | `WEB_SECRET_LEAKS` & `git diff --check` | **0 leaks / exit 0** | Zero references to `SERPER_API_KEY`, `GEMINI_API_KEY`, `AIzaSy`, `x-goog-api-key`, or `X-API-KEY` in `apps/web/` |
 
 ## 3. TrustArena SourceX 15-Scenario Benchmark (`apps/web/mocks/sourcex-arena-report.json`)
@@ -55,4 +56,4 @@
 1. **Live Serper API execution (`HAS_SERPER_KEY=False`):** `SERPER_API_KEY` is not yet configured in local `.env`; live Serper discovery count is honestly reported as `0`. Once `SERPER_API_KEY` is added to `.env`, run `node --env-file=.env services/agents/src/trust-arena/run-sourcex-cli.ts` to record genuine live Sri Lankan supplier hits separately from synthetic fixtures.
 2. **Automated Chrome DevTools browser click-through:** The `chrome_devtools` MCP server was not attached in this session; Next.js 16.4.6 production server started cleanly (`http://127.0.0.1:3000`, Ready in 162 ms) and all 100 real SWC + `ReactDOMServer` TSX tests pass. Manual Chrome + Lace wallet click-through on `/workspace`, `/trust`, and `/settlement` remains to be performed directly in the user's browser.
 3. **AI Freeze & Remaining Priorities:** All four AI features (TrustRAG, IntentGuard AI, TrustArena, SourceX AI) are frozen after this PR. Priorities remain Cardano DV4 live settlement (awaiting Abdul's Preconditions 1 & 2 on local DB), Midnight Level 1 with Afnan, and final UniHack demo preparation.
-4. **D42 Review Status:** No non-author review has happened yet on `fix/divejikan/sourcex-gateway-execute-and-live-ui`; PR must not be merged until Abdul or Afnan approves.
+4. **D42 Review Status:** No non-author review has happened yet on `fix/divejikan/sourcex-live-runner-and-owner-scoped-ui`; PR must not be merged until Abdul or Afnan approves.
