@@ -78,44 +78,78 @@ const sampleDetail: ProcurementDetailResponse = {
 };
 
 describe('Phase F — Real Rendered TSX Component Tests (IntentGuardPanel & TrustArenaSummary)', () => {
-  it('renders IntentGuardPanel TSX to HTML with extracted requirements, confirmation checkbox, and safe no_proposal state', async () => {
+  it('renders IntentGuardPanel TSX strictly from owner-scoped procurement data (zero benchmark leakage)', async () => {
     const IntentGuardPanel = await loadTsxComponent<
       React.ComponentType<{ detail: ProcurementDetailResponse; source: 'api' | 'mock' }>
     >('../app/components/IntentGuardPanel.tsx');
-    const html = renderToStaticMarkup(
+
+    // 1. When owner-scoped procurement has NO sourcex_discovery quotes, Screen 1 MUST NOT show benchmark candidates
+    const emptyHtml = renderToStaticMarkup(
       React.createElement(IntentGuardPanel, { detail: sampleDetail, source: 'api' })
     );
-    assert.ok(html.includes('IntentGuard AI'));
-    assert.ok(html.includes('100 units'));
-    assert.ok(html.includes('5 days'));
-    assert.ok(html.includes('LKR 120000.00'));
-    assert.ok(html.includes('Owner confirms extracted constraints'));
-    assert.ok(html.includes('SourceX AI Discovered Suppliers'));
-    assert.ok(html.includes('Ceylon Eco Hospitality Supplies'));
-    assert.ok(html.includes('69000.00'));
-    assert.ok(html.includes('https://ceyloneco.example/guest-kits'));
-    assert.ok(html.includes('Advertised — Unconfirmed'));
-    assert.ok(html.includes('Synthetic Serper'));
-    assert.ok(html.includes('scope="col"'));
-    assert.ok(html.includes('no_proposal'));
+    assert.ok(emptyHtml.includes('IntentGuard AI'));
+    assert.ok(emptyHtml.includes('100 units'));
+    assert.ok(emptyHtml.includes('5 days'));
+    assert.ok(emptyHtml.includes('LKR 120000.00'));
+    assert.ok(emptyHtml.includes('Owner confirms extracted constraints'));
+    assert.ok(emptyHtml.includes('SourceX AI Discovered Suppliers'));
+    assert.equal(emptyHtml.includes('Ceylon Eco Hospitality Supplies'), false);
+    assert.ok(emptyHtml.includes('No SourceX supplier discovery results recorded for procurement 40000000-0000-4000-8000-000000000001 yet.'));
+    assert.ok(emptyHtml.includes('no_proposal'));
     assert.equal(aiPanelsLib.detectLanguageLabel('100 தொகுப்பு 5 நாட்களில்'), 'Tamil (ta)');
     assert.equal(aiPanelsLib.detectLanguageLabel('කට්ටල 100 දින 5'), 'Sinhala (si)');
 
-    // Procurement isolation: an unrelated procurement ID must NOT display another procurement's benchmark candidates
-    const otherHtml = renderToStaticMarkup(
-      React.createElement(IntentGuardPanel, {
-        detail: {
-          ...sampleDetail,
-          procurement: {
-            ...sampleDetail.procurement,
-            id: '40000000-0000-4000-8000-000000000099',
+    // 2. When owner-scoped procurement HAS sourcex_discovery quotes + live gateway sourcex/search trace, Screen 1 renders them
+    const liveOwnerScopedDetail: ProcurementDetailResponse = {
+      ...sampleDetail,
+      quotes: [
+        {
+          id: '60000000-0000-4000-8000-000000000099',
+          procurement_id: sampleDetail.procurement.id,
+          supplier_id: '50000000-0000-4000-8000-00000000000a',
+          amount: '71000.00',
+          quote_data: {
+            sourcex_discovery: {
+              candidate_id: 'sx-live-001',
+              supplier_name: 'Kandy Green Amenities Pvt Ltd',
+              product_name: 'Eco Hotel Guest Kits (100 units)',
+              advertised_unit_price: '710.00',
+              currency: 'LKR',
+              estimated_total_lkr: '71000.00',
+              delivery_days: 4,
+              source_urls: ['https://kandygreen.example/eco-guest-kits'],
+              retrieved_at: '2026-12-03T01:00:00Z',
+              search_source: 'serper_live',
+            },
           },
         },
-        source: 'api',
-      })
+      ],
+      decision_log: [
+        ...sampleDetail.decision_log,
+        {
+          id: 'evt-sx-1',
+          procurement_id: sampleDetail.procurement.id,
+          agent_id: '20000000-0000-4000-8000-000000000001',
+          action_id: '70000000-0000-4000-8000-000000000001',
+          action: 'SUPPLIER_SEARCH',
+          resource: 'sourcex/search',
+          decision: 'ALLOW',
+          reason_code: 'ALLOW',
+          created_at: '2026-12-03T01:00:00Z',
+        },
+      ],
+    };
+    const ownerScopedHtml = renderToStaticMarkup(
+      React.createElement(IntentGuardPanel, { detail: liveOwnerScopedDetail, source: 'api' })
     );
-    assert.equal(otherHtml.includes('Ceylon Eco Hospitality Supplies'), false);
-    assert.ok(otherHtml.includes('No SourceX supplier discovery results recorded for procurement 40000000-0000-4000-8000-000000000099 yet.'));
+    assert.ok(ownerScopedHtml.includes('Kandy Green Amenities Pvt Ltd'));
+    assert.ok(ownerScopedHtml.includes('71000.00'));
+    assert.ok(ownerScopedHtml.includes('https://kandygreen.example/eco-guest-kits'));
+    assert.ok(ownerScopedHtml.includes('Live Serper'));
+    assert.ok(ownerScopedHtml.includes('Advertised — Unconfirmed'));
+    assert.ok(ownerScopedHtml.includes('Gateway SourceX trace for this procurement:'));
+    assert.ok(ownerScopedHtml.includes('1 ALLOW'));
+    assert.ok(ownerScopedHtml.includes('scope="col"'));
   });
 
   it('renders TrustArenaSummary TSX to HTML dynamically from generated trust-arena-report.json', async () => {
