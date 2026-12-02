@@ -12,10 +12,27 @@ import { procurementAgents, procurementSourceLabel, type ProcurementDetailRespon
 export function TrustData({ detail, source }: { detail: ProcurementDetailResponse; source: 'api' | 'mock' }) {
   const agents = procurementAgents(detail);
   const grants = detail.permissions.map(p => ({ ...p, id: p.grant_id }));
-  return <div className="space-y-6"><p>{procurementSourceLabel(source)}</p>
-    <PermissionsTable grants={grants} agents={agents} />
-    <section aria-label="Budget Reservations">{'stub' in detail.budget && <p>Budget not available (gateway stub)</p>}<BudgetGauge budget={detail.budget} agents={agents} /></section>
-    <DecisionLog decisions={detail.decision_log} agents={agents} />
+  const events = detail.decision_log ?? [];
+  const summary = 'flex min-h-11 cursor-pointer items-center justify-between px-6 py-3 text-sm font-semibold text-slate-900';
+  return <div className="space-y-4">
+    <div className="flex flex-wrap items-center gap-2">
+      <span className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-medium ${source === 'api' ? 'border-emerald-300 bg-emerald-50 text-emerald-900' : 'border-amber-300 bg-amber-50 text-amber-900'}`}>
+        {procurementSourceLabel(source)}
+      </span>
+      {source === 'mock' ? <span className="text-xs text-slate-600">Sample data: the gateway is not connected, so nothing here is stored.</span> : null}
+    </div>
+    <details open className="rounded-xl border border-slate-200 bg-white shadow-sm">
+      <summary className={summary}><span>What the agents are allowed to do</span><span className="text-xs font-normal text-slate-600">{grants.length} {grants.length === 1 ? 'permission' : 'permissions'}</span></summary>
+      <div className="border-t border-slate-200 p-4"><PermissionsTable grants={grants} agents={agents} /></div>
+    </details>
+    <details open className="rounded-xl border border-slate-200 bg-white shadow-sm">
+      <summary className={summary}><span>Budget</span><span className="text-xs font-normal text-slate-600">Simulated LKR, not real money</span></summary>
+      <section aria-label="Budget Reservations" className="border-t border-slate-200 p-4">{'stub' in detail.budget && <p className="mb-3 text-sm text-slate-700">Budget not available (gateway stub)</p>}<BudgetGauge budget={detail.budget} agents={agents} /></section>
+    </details>
+    <details className="rounded-xl border border-slate-200 bg-white shadow-sm">
+      <summary className={summary}><span>Gateway decision log</span><span className="text-xs font-normal text-slate-600">{events.length} {events.length === 1 ? 'decision' : 'decisions'}. Click to show.</span></summary>
+      <div className="border-t border-slate-200 p-4"><DecisionLog decisions={detail.decision_log} agents={agents} /></div>
+    </details>
   </div>;
 }
 
