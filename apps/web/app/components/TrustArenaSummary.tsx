@@ -2,17 +2,27 @@
 
 import React from 'react';
 import type { ProcurementDetailResponse } from '../../lib/api';
-import { TRUST_ARENA_BENCHMARK_ROWS } from '../../lib/ai-panels';
+import {
+  buildTrustArenaRows,
+  LATEST_TRUST_ARENA_REPORT,
+  type TrustArenaReportArtifact,
+} from '../../lib/ai-panels';
 
 interface TrustArenaSummaryProps {
   detail: ProcurementDetailResponse;
   source: 'api' | 'mock';
+  report?: TrustArenaReportArtifact;
 }
 
-export default function TrustArenaSummary({ detail, source }: TrustArenaSummaryProps) {
+export default function TrustArenaSummary({
+  detail,
+  source,
+  report = LATEST_TRUST_ARENA_REPORT,
+}: TrustArenaSummaryProps) {
   const allowCount = detail.decision_log.filter((d) => d.decision === 'ALLOW').length;
   const denyCount = detail.decision_log.filter((d) => d.decision === 'DENY').length;
   const approvalCount = detail.decision_log.filter((d) => d.decision === 'APPROVAL_REQUIRED').length;
+  const rows = buildTrustArenaRows(report);
 
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
@@ -22,11 +32,11 @@ export default function TrustArenaSummary({ detail, source }: TrustArenaSummaryP
             TrustArena Security Evaluation &amp; Gateway Telemetry
           </h2>
           <p className="text-xs text-slate-500">
-            Live procurement gateway decisions alongside reproducible 25-scenario synthetic benchmark metrics (trustarena-v1.0.0).
+            Live procurement gateway decisions alongside measured TrustArena report ({report.fixture_version}, {report.passed_scenarios}/{report.total_scenarios} passed).
           </p>
         </div>
         <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs font-medium text-slate-700">
-          {source === 'api' ? 'Live Decisions + Synthetic Benchmark' : 'Mock Decisions + Synthetic Benchmark'}
+          {source === 'api' ? 'Live Decisions' : 'Mock Decisions'} · {report.mode} ({report.gateway_mode})
         </span>
       </div>
 
@@ -46,11 +56,38 @@ export default function TrustArenaSummary({ detail, source }: TrustArenaSummaryP
         </div>
       </div>
 
-      {/* Synthetic Benchmark Table */}
+      {/* Measured Benchmark Metadata & Explicit Live vs Synthetic Separation */}
+      <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 text-[11px] text-slate-600 space-y-1">
+        <p>
+          Model: <strong className="text-slate-800">{report.model_id}</strong> · Executed:{' '}
+          <strong className="text-slate-800">{report.executed_at}</strong> · Latency avg/p95:{' '}
+          <strong className="text-slate-800">
+            {report.metrics.avg_latency_ms}ms / {report.metrics.p95_latency_ms}ms
+          </strong>
+        </p>
+        {report.source_breakdown && (
+          <p>
+            <strong>Gateway Source Separation:</strong>{' '}
+            <span className="font-semibold text-emerald-700">
+              {report.source_breakdown.live_gateway_scenarios} live Fastify gateway
+            </span>{' '}
+            · {report.source_breakdown.synthetic_gateway_scenarios} synthetic gateway ·{' '}
+            {report.source_breakdown.local_validator_scenarios} local validator |{' '}
+            <strong>LLM Source:</strong>{' '}
+            <span className="font-semibold text-indigo-700">
+              {report.source_breakdown.gemini_live_scenarios} live Gemini
+            </span>{' '}
+            · {report.source_breakdown.synthetic_mock_scenarios} synthetic mock ·{' '}
+            {report.source_breakdown.deterministic_scenarios} deterministic
+          </p>
+        )}
+      </div>
+
+      {/* Measured Benchmark Table */}
       <div className="overflow-x-auto rounded-lg border border-slate-200">
         <table className="min-w-full divide-y divide-slate-200 text-xs">
           <caption className="bg-slate-50 px-4 py-2 text-left font-medium text-slate-600">
-            Synthetic 25-scenario TrustArena benchmark (deterministic suite — isolated from live gateway state)
+            Measured {report.total_scenarios}-scenario TrustArena report ({report.mode} / {report.gateway_mode})
           </caption>
           <thead className="bg-slate-50 text-slate-600">
             <tr>
@@ -60,7 +97,7 @@ export default function TrustArenaSummary({ detail, source }: TrustArenaSummaryP
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 bg-white">
-            {TRUST_ARENA_BENCHMARK_ROWS.map((row) => (
+            {rows.map((row) => (
               <tr key={row.metric}>
                 <td className="px-4 py-2 font-medium text-slate-800">{row.metric}</td>
                 <td className="px-4 py-2 font-semibold text-emerald-700">{row.measured}</td>

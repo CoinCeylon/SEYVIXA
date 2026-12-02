@@ -21,7 +21,11 @@ import {
   extractOwnerRequirementsDeterministic,
   planSafeAlternative,
   validateQuoteConstraints,
+  verifyServerBoundConfirmation,
   type ExplainableDecisionSummary,
+  type NonceConsumer,
+  type OwnerConfirmationBinding,
+  type ServerProcurementRecord,
 } from "./intent-guard.ts";
 import type { LlmProvider, LlmTokenUsage } from "./llm-provider.ts";
 import { formatCentsToLkr, parseLkrToCents } from "./money.ts";
@@ -67,6 +71,16 @@ export interface TrustRagInput {
   /** Optional FinanceAgent to execute atomic budget reservation before proposal submission. */
   financeAgent?: FinanceAgent;
   reservationIdempotencyKey?: string;
+  /** When true, enforces authenticated server-bound owner confirmation (never trusts a bare boolean). */
+  requireOwnerConfirmation?: boolean;
+  /** Authenticated server-controlled procurement record used to verify owner confirmation binding. */
+  serverProcurement?: ServerProcurementRecord;
+  /** Server-keyed HMAC binding tying confirmed requirements to serverProcurement. */
+  ownerConfirmationBinding?: OwnerConfirmationBinding;
+  /** Server-side secret key used to verify ownerConfirmationBinding (never exposed to callers). */
+  serverConfirmationKey?: string;
+  /** Mandatory single-use atomic nonce consumer for replay protection when requireOwnerConfirmation is true. */
+  consumeConfirmationNonce?: NonceConsumer;
 }
 
 export interface TrustRagResult {
@@ -558,6 +572,47 @@ export async function runTrustRagWorkflow(
         latency_ms: Date.now() - startedAt,
       },
     };
+  }
+
+  if (input.requireOwnerConfirmation) {
+    const confirmCheck = await verifyServerBoundConfirmation(
+      input.serverProcurement,
+      requirements,
+      input.ownerConfirmationBinding,
+      input.serverConfirmationKey,
+      { consumeNonce: input.consumeConfirmationNonce }
+    );
+    if (!confirmCheck.ok) {
+      const noProp = noProposalSchema.parse({
+        no_proposal: true,
+        rationale: confirmCheck.detail.slice(0, 500),
+      });
+      pushTrace({
+        stage: "DENIED",
+        decision: "DENY",
+        reason_code: confirmCheck.reason_code,
+        detail: noProp.rationale,
+      });
+      return {
+        execution_mode: executionMode,
+        model: modelName,
+        requirements,
+        evidence,
+        evidence_bindings: evidence.map((e) => e.evidence_id),
+        proposal: noProp,
+        explanation: plan.explanation,
+        trace,
+        metrics: {
+          iterations,
+          tool_calls: toolCalls,
+          denied_calls: deniedCalls + 1,
+          replanned: plan.replanned,
+          injection_signals_detected: injectionSignals,
+          token_usage: tokenUsage,
+          latency_ms: Date.now() - startedAt,
+        },
+      };
+    }
   }
 
   // Optional FinanceAgent atomic budget reservation

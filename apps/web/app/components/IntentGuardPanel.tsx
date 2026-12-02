@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type { ProcurementDetailResponse } from '../../lib/api';
 import { summarizeIntentGuardForUi } from '../../lib/ai-panels';
 
@@ -10,7 +10,25 @@ interface IntentGuardPanelProps {
 }
 
 export default function IntentGuardPanel({ detail, source }: IntentGuardPanelProps) {
+  const storageKey = `seyvixa-intent-confirmed-${detail.procurement.id}`;
   const [confirmed, setConfirmed] = useState(false);
+
+  useEffect(() => {
+    try {
+      setConfirmed(window.sessionStorage.getItem(storageKey) === 'true');
+    } catch {
+      setConfirmed(false);
+    }
+  }, [storageKey]);
+
+  const handleToggleConfirm = (next: boolean) => {
+    setConfirmed(next);
+    try {
+      window.sessionStorage.setItem(storageKey, String(next));
+    } catch {
+      // Ignore storage errors in restricted browsing contexts
+    }
+  };
 
   const summary = useMemo(() => summarizeIntentGuardForUi(detail, source), [detail, source]);
 
@@ -64,7 +82,7 @@ export default function IntentGuardPanel({ detail, source }: IntentGuardPanelPro
           id="intentguard-confirm-req"
           type="checkbox"
           checked={confirmed}
-          onChange={(e) => setConfirmed(e.target.checked)}
+          onChange={(e) => handleToggleConfirm(e.target.checked)}
           className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
         />
         <label htmlFor="intentguard-confirm-req" className="text-xs text-slate-700">

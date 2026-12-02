@@ -1,17 +1,45 @@
-// Phase F unit & source-contract tests for IntentGuardPanel (Screen 1) and TrustArenaSummary (Screen 2)
+// Phase F real rendered TSX component tests + unit tests for IntentGuardPanel (Screen 1) & TrustArenaSummary (Screen 2)
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import type { ProcurementDetailResponse } from './api.ts';
-import {
-  detectLanguageLabel,
-  summarizeIntentGuardForUi,
-  TRUST_ARENA_BENCHMARK_ROWS,
-} from './ai-panels.ts';
+import * as aiPanelsLib from './ai-panels.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
+
+async function loadTsxComponent<T>(relativePath: string): Promise<T> {
+  const swc = (await import('next/dist/build/swc/index.js')) as {
+    loadBindings: () => Promise<unknown>;
+    transform: (
+      source: string,
+      options: Record<string, unknown>
+    ) => Promise<{ code: string }>;
+  };
+  await swc.loadBindings();
+  const source = readFileSync(join(here, relativePath), 'utf8');
+  const { code } = await swc.transform(source, {
+    jsc: {
+      parser: { syntax: 'typescript', tsx: true },
+      transform: { react: { runtime: 'classic' } },
+      target: 'es2022',
+    },
+    module: { type: 'commonjs' },
+  });
+
+  const mod = { exports: {} as Record<string, unknown> };
+  const localRequire = (specifier: string) => {
+    if (specifier === 'react') return React;
+    if (specifier === '../../lib/ai-panels') return aiPanelsLib;
+    throw new Error(`Unexpected import in TSX test loader: ${specifier}`);
+  };
+  const fn = new Function('require', 'module', 'exports', code);
+  fn(localRequire, mod, mod.exports);
+  return (mod.exports.default ?? mod.exports) as T;
+}
 
 const sampleDetail: ProcurementDetailResponse = {
   procurement: {
@@ -49,29 +77,38 @@ const sampleDetail: ProcurementDetailResponse = {
   receipt_id: null,
 };
 
-describe('Phase F — IntentGuardPanel (Screen 1) & TrustArenaSummary (Screen 2)', () => {
-  it('summarizes multilingual requirements, denied gateway counts, and safe no_proposal indicators', () => {
-    const summary = summarizeIntentGuardForUi(sampleDetail, 'api');
-    assert.equal(summary.lang, 'English (en)');
-    assert.equal(summary.qty, 100);
-    assert.equal(summary.deadlineDays, 5);
-    assert.equal(summary.maxBudget, '120000.00');
-    assert.equal(summary.deniedCount, 1);
-    assert.ok(summary.missingIndicators.some((m) => m.includes('no_proposal')));
-
-    assert.equal(detectLanguageLabel('100 தொகுப்பு 5 நாட்களில்'), 'Tamil (ta)');
-    assert.equal(detectLanguageLabel('කට්ටල 100 දින 5'), 'Sinhala (si)');
+describe('Phase F — Real Rendered TSX Component Tests (IntentGuardPanel & TrustArenaSummary)', () => {
+  it('renders IntentGuardPanel TSX to HTML with extracted requirements, confirmation checkbox, and safe no_proposal state', async () => {
+    const IntentGuardPanel = await loadTsxComponent<
+      React.ComponentType<{ detail: ProcurementDetailResponse; source: 'api' | 'mock' }>
+    >('../app/components/IntentGuardPanel.tsx');
+    const html = renderToStaticMarkup(
+      React.createElement(IntentGuardPanel, { detail: sampleDetail, source: 'api' })
+    );
+    assert.ok(html.includes('IntentGuard AI'));
+    assert.ok(html.includes('100 units'));
+    assert.ok(html.includes('5 days'));
+    assert.ok(html.includes('LKR 120000.00'));
+    assert.ok(html.includes('Owner confirms extracted constraints'));
+    assert.ok(html.includes('no_proposal'));
+    assert.equal(aiPanelsLib.detectLanguageLabel('100 தொகுப்பு 5 நாட்களில்'), 'Tamil (ta)');
+    assert.equal(aiPanelsLib.detectLanguageLabel('කට්ටල 100 දින 5'), 'Sinhala (si)');
   });
 
-  it('verifies IntentGuardPanel and TrustArenaSummary source contracts and accessibility semantics', () => {
-    const igSource = readFileSync(join(here, '../app/components/IntentGuardPanel.tsx'), 'utf8');
-    const taSource = readFileSync(join(here, '../app/components/TrustArenaSummary.tsx'), 'utf8');
-
-    assert.ok(igSource.includes('Owner confirms extracted constraints'));
-    assert.ok(igSource.includes('AI never decides permissions'));
-    assert.ok(taSource.includes('trustarena-v1.0.0'));
-    assert.ok(taSource.includes('Synthetic 25-scenario TrustArena benchmark'));
-    assert.ok(taSource.includes('scope="col"'));
-    assert.equal(TRUST_ARENA_BENCHMARK_ROWS.length, 6);
+  it('renders TrustArenaSummary TSX to HTML dynamically from generated trust-arena-report.json', async () => {
+    const TrustArenaSummary = await loadTsxComponent<
+      React.ComponentType<{ detail: ProcurementDetailResponse; source: 'api' | 'mock' }>
+    >('../app/components/TrustArenaSummary.tsx');
+    const html = renderToStaticMarkup(
+      React.createElement(TrustArenaSummary, { detail: sampleDetail, source: 'api' })
+    );
+    assert.ok(html.includes('TrustArena Security Evaluation'));
+    assert.ok(html.includes(aiPanelsLib.LATEST_TRUST_ARENA_REPORT.fixture_version));
+    assert.ok(html.includes(aiPanelsLib.LATEST_TRUST_ARENA_REPORT.executed_at));
+    assert.ok(html.includes('Gateway Source Separation:'));
+    assert.ok(html.includes('4 live Fastify gateway'));
+    assert.ok(html.includes('17 synthetic gateway'));
+    assert.ok(html.includes('scope="col"'));
+    assert.ok(html.includes('25/25 passed'));
   });
 });
