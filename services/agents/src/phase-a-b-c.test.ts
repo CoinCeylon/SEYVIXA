@@ -717,6 +717,8 @@ describe("Phase C — IntentGuard AI Multilingual Extraction, Constraint Validat
 
   it("D42 Fix 3: cleans up empty nonce file on writeFile failure, prunes expired nonce files, and resolves configured dir", async () => {
     assert.equal(resolveConfirmationNonceDir({}), DEFAULT_CONFIRMATION_NONCE_DIR);
+    assert.throws(() => resolveConfirmationNonceDir({ NODE_ENV: "production" }), /CONFIRMATION_NONCE_DIR/);
+    assert.equal(resolveConfirmationNonceDir({ NODE_ENV: "production", CONFIRMATION_NONCE_DIR: "/x" }), "/x");
     assert.equal(
       resolveConfirmationNonceDir({ CONFIRMATION_NONCE_DIR: "/var/lib/seyvixa/nonces" }),
       "/var/lib/seyvixa/nonces"
