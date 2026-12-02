@@ -7,7 +7,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { open, readdir, readFile, unlink } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { canonicalize } from "@seyvixa/shared";
 import { z } from "zod";
@@ -48,16 +48,24 @@ export type NonceConsumer = (
 ) => boolean | Promise<boolean>;
 
 export const CONFIRMATION_NONCE_DIR_ENV = "CONFIRMATION_NONCE_DIR";
-export const DEFAULT_CONFIRMATION_NONCE_DIR = join(tmpdir(), "seyvixa-confirmation-nonces");
+/** Persistent default (not os.tmpdir(), which many systems clear on reboot and which would undo restart safety). */
+export const DEFAULT_CONFIRMATION_NONCE_DIR = join(homedir(), ".seyvixa", "confirmation-nonces");
+/** Minimum gap between directory prune scans, so consumeNonce does not scan the directory on every call. */
+export const NONCE_PRUNE_INTERVAL_MS = 60_000;
 
 /**
  * Resolves the confirmation nonce directory from CONFIRMATION_NONCE_DIR or the documented default.
+ * In production (NODE_ENV=production) CONFIRMATION_NONCE_DIR is required: no silent default.
  */
 export function resolveConfirmationNonceDir(
   env: Record<string, string | undefined> = process.env
 ): string {
   const configured = env[CONFIRMATION_NONCE_DIR_ENV]?.trim();
-  return configured && configured.length > 0 ? configured : DEFAULT_CONFIRMATION_NONCE_DIR;
+  if (configured && configured.length > 0) return configured;
+  if (env.NODE_ENV === "production") {
+    throw new Error("CONFIRMATION_NONCE_DIR must be set in production");
+  }
+  return DEFAULT_CONFIRMATION_NONCE_DIR;
 }
 
 export interface AtomicNonceFsOps {
@@ -125,6 +133,7 @@ export function createAtomicFileReplayGuard(
   mkdirSync(nonceDir, { recursive: true, mode: 0o700 });
   const doOpen = fsOps?.openFn ?? open;
   const doUnlink = fsOps?.unlinkFn ?? unlink;
+  let lastPruneMs = 0;
 
   return {
     nonceDir,
@@ -132,7 +141,10 @@ export function createAtomicFileReplayGuard(
       if (!CONFIRMATION_NONCE_RE.test(nonce)) return false;
 
       // Best-effort prune expired nonce files without affecting the atomic check for the target nonce.
-      await pruneExpiredNonceFiles(nonceDir, now, fsOps).catch(() => {});
+      if (now.getTime() - lastPruneMs >= NONCE_PRUNE_INTERVAL_MS) {
+        lastPruneMs = now.getTime();
+        await pruneExpiredNonceFiles(nonceDir, now, fsOps).catch(() => {});
+      }
 
       const target = join(nonceDir, `${nonce}.nonce`);
       let fh: Awaited<ReturnType<typeof open>>;
