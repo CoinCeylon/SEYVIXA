@@ -40,7 +40,7 @@ export default function MidnightCard({
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="flex h-3 w-3 rounded-full bg-indigo-500" />
-            <h2 className="text-xl font-bold text-foreground">Midnight Zero-Knowledge Verification</h2>
+            <h2 className="text-xl font-bold text-foreground">Supplier eligibility check</h2>
             {isMockData && (
               <span className="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-amber-100 text-amber-900 border border-amber-300">
                 MOCK FIXTURE (SIMULATED ISSUER)
@@ -48,7 +48,9 @@ export default function MidnightCard({
             )}
           </div>
           <p className="text-sm text-muted-foreground mt-1">
-            Privacy-preserving supplier eligibility verification via Compact zero-knowledge proof.
+            {data.level === 1
+              ? 'Privacy-preserving supplier eligibility verification via Compact zero-knowledge proof.'
+              : 'Midnight toolchain demo (example contract). Supplier eligibility is simulated; no real proof is verified here.'}
           </p>
         </div>
         <div>
@@ -57,7 +59,7 @@ export default function MidnightCard({
               <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
               </svg>
-              PROOF VERIFIED
+              {data.level === 1 ? 'PROOF VERIFIED' : 'ELIGIBLE (SIMULATED)'}
             </span>
           ) : (
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-red-500/10 text-red-500 border border-red-500/20">
@@ -76,7 +78,7 @@ export default function MidnightCard({
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-semibold text-foreground uppercase tracking-wider">
-            Zero-Knowledge Privacy Disclosure
+            {data.level === 1 ? 'Zero-Knowledge Privacy Disclosure' : 'Privacy design (intended, not enforced in this demo)'}
           </h3>
           <span className="text-xs text-muted-foreground">Blueprint §6.6 Classification</span>
         </div>

@@ -58,7 +58,7 @@ export default function SettlementPage() {
               Settlement &amp; Proof Centre
             </h1>
             <p className="mt-1 text-sm text-slate-500">
-              Screen 3: Inspect independent cryptographic evidence, zero-knowledge supplier eligibility proofs, on-chain Cardano escrow settlement, and verifiable receipts.
+              Step 3: hold test ADA in escrow on Cardano testnet, then check the signed receipt. Supplier eligibility is shown last and is simulated.
             </p>
           </div>
 
@@ -66,12 +66,12 @@ export default function SettlementPage() {
             {dataSource === 'api' ? (
               <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800 shadow-sm">
                 <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-                Live Gateway API Connected
+                Live data from the gateway
               </span>
             ) : (
               <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-xs font-medium text-amber-800 shadow-sm">
                 <span className="h-2 w-2 rounded-full bg-amber-500" />
-                Mock settlement preview
+                Sample data (gateway not connected)
               </span>
             )}
             <button
@@ -143,21 +143,28 @@ export default function SettlementPage() {
           </div>
         ) : detail ? (
           <>
-            <section aria-label="Midnight Verification"><p>Midnight eligibility not available from the stored procurement response. Issuer is simulated.</p></section>
-            <StoredSettlementSummary detail={detail} />
-            <section aria-label="Verifiable Receipt">
-              {detail.receipt_id ? <ReceiptCard key={detail.receipt_id} receipt={{ receipt_id: detail.receipt_id, verified: false, tampered: false, key_fingerprint: '' }} isMockData={false} /> : <p>No stored verification receipt available.</p>}
+            <section aria-label="Cardano Escrow Settlement" className="space-y-2">
+              <h2 className="text-lg font-bold text-slate-900">1. Escrow on Cardano testnet</h2>
+              <p className="text-sm text-slate-700">Cardano testnet escrow (buyer-controlled prototype). Test ADA has no monetary value.</p>
+              <StoredSettlementSummary detail={detail} />
             </section>
+            <section aria-label="Verifiable Receipt" className="space-y-2">
+              <h2 className="text-lg font-bold text-slate-900">2. Signed receipt</h2>
+              {detail.receipt_id ? <ReceiptCard key={detail.receipt_id} receipt={{ receipt_id: detail.receipt_id, verified: false, tampered: false, key_fingerprint: '' }} isMockData={false} /> : <p className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-700 shadow-sm">No stored verification receipt available.</p>}
+            </section>
+            <details className="rounded-xl border border-slate-200 bg-white shadow-sm">
+              <summary className="flex min-h-11 cursor-pointer items-center justify-between px-6 py-3 text-sm font-semibold text-slate-900">
+                <span>Supplier eligibility check</span>
+                <span className="text-xs font-normal text-slate-600">Simulated. Click to show.</span>
+              </summary>
+              <section aria-label="Midnight Verification" className="border-t border-slate-200 p-4"><p className="text-sm text-slate-800">Midnight eligibility not available from the stored procurement response. Issuer is simulated.</p></section>
+            </details>
           </>
         ) : (
           <>
-            {/* Screen 3 Component 1: Midnight Zero-Knowledge Verification (T9.7, T9.7b, T9.9, T9.3) */}
-            <section aria-label="Midnight Verification">
-              <MidnightCard data={settlementData?.midnight} isMockData={true} />
-            </section>
-
-            {/* Screen 3 Component 2: Cardano Preprod Escrow Settlement (T9.7, T9.9, T9.3) */}
-            <section aria-label="Cardano Escrow Settlement">
+            {/* Escrow first, then receipt; eligibility last and collapsed (UI step 4, Blueprint 4.3, T9.7, T9.9, T9.3) */}
+            <section aria-label="Cardano Escrow Settlement" className="space-y-2">
+              <h2 className="text-lg font-bold text-slate-900">1. Escrow on Cardano testnet</h2>
               <CardanoEscrowCard
                 cardano={settlementData?.cardano}
                 procurementId={activeProcurementId}
@@ -165,10 +172,20 @@ export default function SettlementPage() {
               />
             </section>
 
-            {/* Screen 3 Component 3: Cryptographic Verifiable Receipt & Tamper Test (T9.7, T9.9, T9.3) */}
-            <section aria-label="Verifiable Receipt">
+            <section aria-label="Verifiable Receipt" className="space-y-2">
+              <h2 className="text-lg font-bold text-slate-900">2. Signed receipt</h2>
               <ReceiptCard receipt={settlementData?.receipt} isMockData={true} />
             </section>
+
+            <details className="rounded-xl border border-slate-200 bg-white shadow-sm">
+              <summary className="flex min-h-11 cursor-pointer items-center justify-between px-6 py-3 text-sm font-semibold text-slate-900">
+                <span>Supplier eligibility check</span>
+                <span className="text-xs font-normal text-slate-600">Simulated. Click to show.</span>
+              </summary>
+              <section aria-label="Midnight Verification" className="border-t border-slate-200 p-4">
+                <MidnightCard data={settlementData?.midnight} isMockData={true} />
+              </section>
+            </details>
           </>
         )}
       </div>

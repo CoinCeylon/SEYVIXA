@@ -38,6 +38,7 @@ const { WorkspaceData } = await import('./QuoteTable.tsx');
 const { TrustData } = await import('./PermissionsTable.tsx');
 const { StoredSettlementSummary, default: CardanoEscrowCard } = await import('./CardanoEscrowCard.tsx');
 const { default: ReceiptCard } = await import('./ReceiptCard.tsx');
+const { default: MidnightCard } = await import('./MidnightCard.tsx');
 const render = (component: React.ElementType, props: object) => renderToStaticMarkup(React.createElement(component, props));
 
 test('DV5 Screen 1 renders stored rows without a mock label, marks fallback and preserves empty lists', () => {
@@ -78,6 +79,8 @@ test('DV5 Screen 3 renders actual summary rows and unverified receipt without mo
   assert.match(live, /SUBMITTED/);
   assert.match(live, /https:\/\/preprod.cardanoscan.io\/transaction\/b{64}/);
   assert.doesNotMatch(live, /MOCK SETTLEMENT FIXTURE/);
+  assert.doesNotMatch(render(MidnightCard, { isMockData: true }), /Zero-Knowledge Verification|PROOF VERIFIED/);
+  assert.match(render(MidnightCard, { isMockData: true }), /simulated/i);
   const receipt = render(ReceiptCard, { receipt: { receipt_id: id, verified: false, tampered: false, key_fingerprint: '' }, isMockData: false });
   assert.match(receipt, /Not checked/);
   assert.doesNotMatch(receipt, /MOCK RECEIPT|70000|70,000/);
