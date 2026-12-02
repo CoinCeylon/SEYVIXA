@@ -30,7 +30,21 @@ function readExecutor(
 
 export function createReadExecutors(connectors: ConnectorClient): Executors {
   return {
-    SUPPLIER_SEARCH: readExecutor("SUPPLIER_SEARCH", () => connectors.searchSuppliers()),
+    SUPPLIER_SEARCH: readExecutor("SUPPLIER_SEARCH", (payload) => {
+      if (payload.resource === "sourcex/search") {
+        if (!payload.query || typeof connectors.sourcexSearch !== "function") {
+          throw new Error("SOURCEX_SEARCH_UNAVAILABLE");
+        }
+        return connectors.sourcexSearch(payload.query);
+      }
+      if (payload.resource === "sourcex/fetch") {
+        if (!payload.url || typeof connectors.sourcexFetch !== "function") {
+          throw new Error("SOURCEX_FETCH_UNAVAILABLE");
+        }
+        return connectors.sourcexFetch(payload.url);
+      }
+      return connectors.searchSuppliers();
+    }),
     QUOTE_READ: readExecutor("QUOTE_READ", (payload) =>
       connectors.readQuote(payload.resource.slice(QUOTE_RESOURCE_PREFIX.length)),
     ),

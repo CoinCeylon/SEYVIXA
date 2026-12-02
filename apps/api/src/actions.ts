@@ -95,6 +95,8 @@ export async function prepareAction(
 // shape its tool reads (suppliers/search, quotes/<supplier id>, or a file path). It becomes the only connector
 // argument at execute. No reservation, no approval and no salt: nothing is spent and nothing goes on-chain.
 const SUPPLIER_SEARCH_RESOURCE = "suppliers/search";
+const SOURCEX_SEARCH_RESOURCE = "sourcex/search";
+const SOURCEX_FETCH_RESOURCE = "sourcex/fetch";
 const QUOTE_RESOURCE_PREFIX = "quotes/";
 
 async function prepareRead(db: Queryable, input: PrepareInput, now: Date): Promise<PreparedAction> {
@@ -108,19 +110,42 @@ async function prepareRead(db: Queryable, input: PrepareInput, now: Date): Promi
   const grant = await loadValidGrant(db, input.caller.agentId, input.integrityKey, now);
   if (!grant.ok || grant.grant.owner_id !== ownerId) throw new InvalidActionRequest();
 
-  if (input.tool === "SUPPLIER_SEARCH" && input.resource !== SUPPLIER_SEARCH_RESOURCE) throw new InvalidActionRequest();
+  let sourcexQuery: string | undefined;
+  let sourcexUrl: string | undefined;
+
+  if (input.tool === "SUPPLIER_SEARCH") {
+    if (input.resource === SUPPLIER_SEARCH_RESOURCE) {
+      // Standard local supplier catalogue search.
+    } else if (input.resource === SOURCEX_SEARCH_RESOURCE) {
+      if (typeof input.parameters.query !== "string" || input.parameters.query.trim().length === 0 || input.parameters.query.length > 300) {
+        throw new InvalidActionRequest();
+      }
+      sourcexQuery = input.parameters.query.trim();
+    } else if (input.resource === SOURCEX_FETCH_RESOURCE) {
+      if (typeof input.parameters.url !== "string" || !input.parameters.url.startsWith("https://") || input.parameters.url.length > 2048) {
+        throw new InvalidActionRequest();
+      }
+      sourcexUrl = input.parameters.url;
+    } else {
+      throw new InvalidActionRequest();
+    }
+  }
   if (input.tool === "QUOTE_READ") {
     if (!input.resource.startsWith(QUOTE_RESOURCE_PREFIX)) throw new InvalidActionRequest();
     asId(input.resource.slice(QUOTE_RESOURCE_PREFIX.length));
   }
 
-  const payload = readActionPayloadSchema.safeParse({
+  const rawPayload: Record<string, unknown> = {
     procurement_id: procurementId,
     owner_id: ownerId,
     tool: input.tool,
     resource: input.resource,
     nonce: randomBytes(16).toString("hex"),
-  });
+  };
+  if (sourcexQuery !== undefined) rawPayload.query = sourcexQuery;
+  if (sourcexUrl !== undefined) rawPayload.url = sourcexUrl;
+
+  const payload = readActionPayloadSchema.safeParse(rawPayload);
   if (!payload.success) throw new InvalidActionRequest();
   return {
     actionType: input.tool,
