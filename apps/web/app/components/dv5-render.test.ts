@@ -61,6 +61,8 @@ test('DV5 Screen 2 renders permission identities, stub and stored status without
   const live = render(TrustData, { detail, source: 'api' });
   assert.match(live, /Stored Finance identity/);
   assert.match(live, /Budget not available/);
+  assert.match(live, /What the agents are allowed to do/);
+  assert.match(live, /Gateway decision log/);
   assert.doesNotMatch(live, /Mock fixture|Re-activate|>Revoke</);
   assert.match(render(TrustData, { detail, source: 'mock' }), /Mock fixture/);
   assert.match(render(TrustData, { detail: { ...detail, permissions: [] }, source: 'api' }), /No delegated agent grants/);
