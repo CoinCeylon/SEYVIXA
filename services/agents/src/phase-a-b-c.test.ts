@@ -635,5 +635,30 @@ describe("Phase C — IntentGuard AI Multilingual Extraction, Constraint Validat
     } finally {
       rmSync(tmpNonceDir, { recursive: true, force: true });
     }
+
+    // 8. Storage error in consumeConfirmationNonce fails closed (OWNER_CONFIRMATION_STORAGE_ERROR)
+    const freshBinding = issueServerBoundConfirmation({
+      authenticatedOwnerId: serverProcurement.owner_id,
+      serverProcurement,
+      requirements: spoofedReq,
+      serverConfirmationKey: serverKey,
+    });
+    const storageErrRes = await runTrustRagWorkflow(
+      { client },
+      {
+        procurementId: PROC_ID,
+        ownerRequestText: serverProcurement.description,
+        requirements: spoofedReq,
+        requireOwnerConfirmation: true,
+        serverProcurement,
+        ownerConfirmationBinding: freshBinding,
+        serverConfirmationKey: serverKey,
+        consumeConfirmationNonce: async () => {
+          throw new Error("EIO: simulated disk failure");
+        },
+        preloadedQuotes: [quoteA],
+      }
+    );
+    assert.ok(storageErrRes.trace.some((t) => t.reason_code === "OWNER_CONFIRMATION_STORAGE_ERROR"));
   });
 });
