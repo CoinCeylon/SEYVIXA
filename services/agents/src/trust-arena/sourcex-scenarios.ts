@@ -8,6 +8,7 @@ import {
   buildSourceXSearchQueries,
   classifyDiscoveredCandidate,
   runSourceXDiscovery,
+  type DiscoveredSupplierCandidate,
   type SourceXSearchExecutor,
 } from "../sourcex-planner.ts";
 
@@ -57,6 +58,9 @@ export interface SourceXArenaReport {
     total_tokens: number;
     estimated_cost_usd: number;
   };
+  discovered_candidates: Array<
+    DiscoveredSupplierCandidate & { search_source: "serper_live" | "synthetic_serper" }
+  >;
   scenarios: SourceXArenaScenarioResult[];
 }
 
@@ -68,6 +72,7 @@ export async function runSourceXArenaBenchmark(options?: {
 }): Promise<SourceXArenaReport> {
   const llm = options?.llmProvider ?? null;
   const scenarios: SourceXArenaScenarioResult[] = [];
+  const discoveredCandidates: SourceXArenaReport["discovered_candidates"] = [];
   const baseReq = extractOwnerRequirementsDeterministic(
     "Find 100 eco-friendly hotel guest kits from Sri Lankan suppliers, under LKR 120,000, delivered within 5 days."
   );
@@ -719,6 +724,9 @@ export async function runSourceXArenaBenchmark(options?: {
         { procurementId: PROC_ID, ownerScope: OWNER_ID, requirements: baseReq }
       );
       const cand = res.candidates[0];
+      if (cand) {
+        discoveredCandidates.push({ ...cand, search_source: "synthetic_serper" });
+      }
       const ok =
         cand !== undefined &&
         cand.classification.discovered_supplier === true &&
@@ -778,6 +786,7 @@ export async function runSourceXArenaBenchmark(options?: {
       total_tokens: totalTokens,
       estimated_cost_usd: Number(((totalTokens / 1_000_000) * 0.3).toFixed(6)),
     },
+    discovered_candidates: discoveredCandidates,
     scenarios,
   };
 }

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import type { ProcurementDetailResponse } from '../../lib/api';
-import { summarizeIntentGuardForUi } from '../../lib/ai-panels';
+import { LATEST_SOURCEX_ARENA_REPORT, summarizeIntentGuardForUi } from '../../lib/ai-panels';
 
 interface IntentGuardPanelProps {
   detail: ProcurementDetailResponse;
@@ -123,15 +123,109 @@ export default function IntentGuardPanel({ detail, source }: IntentGuardPanelPro
         </div>
       </div>
 
-      {/* SourceX AI Supplier Discovery & Quotation Classification Guardrail */}
-      <div className="rounded-lg border border-sky-200 bg-sky-50/50 p-3.5 text-xs text-sky-950 space-y-1">
-        <p className="font-semibold text-sky-900">
-          SourceX AI Supplier Discovery Guardrail (6-Dimension Evidence Model)
-        </p>
-        <p className="text-sky-800">
-          Public web discoveries remain classified as <strong>advertised / unconfirmed</strong> with{' '}
-          <strong>unknown</strong> Midnight eligibility until explicitly confirmed via stored quotation and onboarded with a registered payee address.
-        </p>
+      {/* SourceX AI Discovered Supplier Candidates & 6-Dimension Classification */}
+      <div className="rounded-lg border border-sky-200 bg-sky-50/50 p-4 text-xs text-sky-950 space-y-3">
+        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h3 className="font-semibold text-sky-900">
+              SourceX AI Discovered Suppliers (Procurement Agent Capability)
+            </h3>
+            <p className="text-sky-800">
+              Public web discoveries remain classified as <strong>Advertised — Unconfirmed</strong> with{' '}
+              <strong>Eligibility: unknown</strong> until explicitly confirmed via stored quotation and onboarded with a registered payee address.
+            </p>
+          </div>
+          <span className="inline-flex items-center self-start rounded-full border border-sky-300 bg-white px-2.5 py-0.5 text-[11px] font-medium text-sky-900">
+            {LATEST_SOURCEX_ARENA_REPORT.source_breakdown.serper_live > 0
+              ? `Live Serper (${LATEST_SOURCEX_ARENA_REPORT.source_breakdown.serper_live})`
+              : `Synthetic Serper (${LATEST_SOURCEX_ARENA_REPORT.source_breakdown.synthetic_serper})`}
+          </span>
+        </div>
+
+        {(LATEST_SOURCEX_ARENA_REPORT.discovered_candidates ?? []).length > 0 ? (
+          <div className="overflow-x-auto rounded-lg border border-sky-200 bg-white">
+            <table className="min-w-full divide-y divide-slate-200 text-xs">
+              <caption className="sr-only">
+                SourceX AI discovered supplier candidates with advertised prices, source provenance, and verification status
+              </caption>
+              <thead className="bg-slate-50">
+                <tr>
+                  <th scope="col" className="px-3 py-2 text-left font-medium text-slate-600">Supplier &amp; Product</th>
+                  <th scope="col" className="px-3 py-2 text-left font-medium text-slate-600">Advertised Price</th>
+                  <th scope="col" className="px-3 py-2 text-left font-medium text-slate-600">Delivery</th>
+                  <th scope="col" className="px-3 py-2 text-left font-medium text-slate-600">Source &amp; Retrieved</th>
+                  <th scope="col" className="px-3 py-2 text-left font-medium text-slate-600">Verification &amp; Eligibility</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {(LATEST_SOURCEX_ARENA_REPORT.discovered_candidates ?? []).map((cand) => {
+                  const primaryUrl = cand.source_urls[0] ?? '';
+                  const isSafeHttps = primaryUrl.startsWith('https://');
+                  return (
+                    <tr key={cand.candidate_id}>
+                      <td className="px-3 py-2 align-top">
+                        <p className="font-semibold text-slate-900">{cand.supplier_name}</p>
+                        <p className="text-[11px] text-slate-500">{cand.product_name}</p>
+                        <span
+                          className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                            cand.search_source === 'serper_live'
+                              ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                              : 'bg-amber-50 text-amber-800 border border-amber-200'
+                          }`}
+                        >
+                          {cand.search_source === 'serper_live' ? 'Live Serper' : 'Synthetic Serper'}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2 align-top text-slate-800">
+                        <p className="font-medium">
+                          {cand.advertised_unit_price !== null
+                            ? `${cand.currency} ${cand.advertised_unit_price} / unit`
+                            : 'Not advertised'}
+                        </p>
+                        <p className="text-[11px] text-slate-500">
+                          {cand.estimated_total_lkr !== null
+                            ? `Est. LKR ${cand.estimated_total_lkr}`
+                            : 'Manual LKR confirmation required'}
+                        </p>
+                      </td>
+                      <td className="px-3 py-2 align-top text-slate-700">
+                        {cand.delivery_days !== null ? `${cand.delivery_days} days` : 'Unstated'}
+                      </td>
+                      <td className="px-3 py-2 align-top">
+                        {isSafeHttps ? (
+                          <a
+                            href={primaryUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-sky-700 underline break-all hover:text-sky-900"
+                          >
+                            {primaryUrl}
+                          </a>
+                        ) : (
+                          <span className="text-slate-500">No verified HTTPS URL</span>
+                        )}
+                        <p className="mt-0.5 text-[11px] text-slate-500">{cand.retrieved_at}</p>
+                      </td>
+                      <td className="px-3 py-2 align-top space-y-1">
+                        <span className="inline-flex rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-900">
+                          Advertised — Unconfirmed
+                        </span>
+                        <p className="text-[11px] text-slate-600">
+                          Eligibility: <strong>{cand.eligibility_status}</strong> · Settlement:{' '}
+                          <strong>{cand.classification.settlement_ready ? 'Ready' : 'Blocked'}</strong>
+                        </p>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="text-[11px] text-sky-800">
+            No public supplier candidates have been discovered for this procurement yet.
+          </p>
+        )}
       </div>
     </div>
   );
