@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
+import GatewayNotice from '../components/GatewayNotice';
 import RequestForm from '../components/RequestForm';
 import IntentGuardPanel from '../components/IntentGuardPanel';
 import { WorkspaceData } from '../components/QuoteTable';
@@ -116,27 +117,7 @@ export default function WorkspacePage() {
         </div>
 
         {/* Error / Resilient Fallback Notice Banner */}
-        {error && (
-          <div
-            role="status"
-            className="flex items-start justify-between rounded-lg border border-amber-200 bg-amber-50/90 p-4 text-sm text-amber-800 shadow-sm"
-          >
-            <div className="flex items-start gap-3">
-              <span className="mt-0.5 text-amber-500">ℹ</span>
-              <div>
-                <p className="font-semibold text-amber-900">Gateway Status Note</p>
-                <p className="mt-0.5 text-xs text-amber-700">{error}</p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => loadProcurement(activeProcurementId)}
-              className="text-xs font-semibold text-amber-900 underline hover:text-amber-700"
-            >
-              Retry Connection
-            </button>
-          </div>
-        )}
+        {error && <GatewayNotice message={error} onRetry={() => loadProcurement(activeProcurementId)} />}
 
         {/* Screen 1 Component 1: Request Form (T9.5a, T9.9) */}
         <section aria-label="Procurement Request">
@@ -145,7 +126,8 @@ export default function WorkspacePage() {
 
         {/* Loading State Skeleton (T9.10) */}
         {isLoading && !procurementDetail ? (
-          <div aria-label="Loading workspace data" className="space-y-8 animate-pulse">
+          <div aria-label="Loading workspace data" className="space-y-8 animate-pulse" aria-busy="true">
+            <p className="text-sm font-medium text-slate-700">Loading from the gateway. This gives up after 8 seconds.</p>
             <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
               <div className="h-5 w-48 rounded bg-slate-200" />
               <div className="h-4 w-72 rounded bg-slate-100" />
