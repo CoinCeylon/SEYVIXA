@@ -46,6 +46,7 @@ export interface EvidenceClassification {
 
 export interface DiscoveredSupplierCandidate {
   candidate_id: string;
+  procurement_id: string;
   supplier_name: string;
   product_name: string;
   source_urls: string[];
@@ -168,6 +169,7 @@ export function classifyDiscoveredCandidate(params: {
 
   return {
     candidate_id: `sx-cand-${primary.evidence_id}`,
+    procurement_id: primary.procurement_id,
     supplier_name: extracted.supplier_name,
     product_name: extracted.product_name,
     source_urls: Array.from(new Set(params.evidenceRecords.map((r) => r.final_url))),

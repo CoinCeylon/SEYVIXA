@@ -100,6 +100,22 @@ describe('Phase F — Real Rendered TSX Component Tests (IntentGuardPanel & Trus
     assert.ok(html.includes('no_proposal'));
     assert.equal(aiPanelsLib.detectLanguageLabel('100 தொகுப்பு 5 நாட்களில்'), 'Tamil (ta)');
     assert.equal(aiPanelsLib.detectLanguageLabel('කට්ටල 100 දින 5'), 'Sinhala (si)');
+
+    // Procurement isolation: an unrelated procurement ID must NOT display another procurement's benchmark candidates
+    const otherHtml = renderToStaticMarkup(
+      React.createElement(IntentGuardPanel, {
+        detail: {
+          ...sampleDetail,
+          procurement: {
+            ...sampleDetail.procurement,
+            id: '40000000-0000-4000-8000-000000000099',
+          },
+        },
+        source: 'api',
+      })
+    );
+    assert.equal(otherHtml.includes('Ceylon Eco Hospitality Supplies'), false);
+    assert.ok(otherHtml.includes('No SourceX supplier discovery results recorded for procurement 40000000-0000-4000-8000-000000000099 yet.'));
   });
 
   it('renders TrustArenaSummary TSX to HTML dynamically from generated trust-arena-report.json', async () => {

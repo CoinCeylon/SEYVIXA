@@ -43,5 +43,7 @@ export const readActionPayloadSchema = z.strictObject({
   tool: z.enum(READ_ACTION_TOOLS),
   resource: textSchema,
   nonce: textSchema,
+  query: textSchema.max(300).optional(),
+  url: textSchema.max(2048).optional(),
 });
 export type ReadActionPayload = z.infer<typeof readActionPayloadSchema>;

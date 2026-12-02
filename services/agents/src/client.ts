@@ -3,6 +3,7 @@
 // A search of agent code must find zero connector credentials or connector bypass paths.
 
 import type { ActionType, GatewayRequest } from "@seyvixa/shared";
+import type { SourceXSearchExecutor } from "./sourcex-planner.ts";
 
 export interface AgentClientOptions {
   baseUrl: string;
@@ -352,4 +353,90 @@ export async function proposePurchase(
     quote_id: params.quoteId,
     total_lkr: params.totalLkr,
   });
+}
+
+/**
+ * Real gateway evaluate -> single-use ticket -> execute adapter for SourceX AI (S3).
+ * Every public supplier search and source fetch passes through POST /api/actions/evaluate
+ * and POST /api/actions/execute with explicit resource:sourcex/search and resource:sourcex/fetch grants.
+ * The agent never holds connector credentials or SERPER_API_KEY.
+ */
+export function createGatewaySourceXExecutor(
+  client: AgentGatewayClient,
+  procurementId: string
+): SourceXSearchExecutor {
+  return {
+    async searchPublicSuppliers(query: string) {
+      const res = await client.evaluateAndExecuteRead("SUPPLIER_SEARCH", "sourcex/search", {
+        procurement_id: procurementId,
+        query,
+      });
+      if (res.decision !== "ALLOW" || !res.executed || !res.data || typeof res.data !== "object") {
+        return {
+          allowed: false,
+          reason_code: res.reason_code ?? "DENIED",
+          hits: [],
+          retrieved_at: new Date().toISOString(),
+          cached: false,
+        };
+      }
+      const envelope = res.data as Record<string, unknown>;
+      const data = (
+        envelope.kind === "connector_data" && envelope.content && typeof envelope.content === "object"
+          ? envelope.content
+          : envelope
+      ) as {
+        results?: Array<{ title: string; link: string; snippet: string }>;
+        hits?: Array<{ title: string; link: string; snippet: string }>;
+        retrieved_at?: string;
+        cached?: boolean;
+      };
+      const items = Array.isArray(data.results) ? data.results : Array.isArray(data.hits) ? data.hits : [];
+      return {
+        allowed: true,
+        reason_code: res.reason_code ?? "ALLOW",
+        hits: items,
+        retrieved_at: typeof data.retrieved_at === "string" ? data.retrieved_at : new Date().toISOString(),
+        cached: Boolean(data.cached),
+      };
+    },
+
+    async fetchPublicSource(url: string) {
+      const res = await client.evaluateAndExecuteRead("SUPPLIER_SEARCH", "sourcex/fetch", {
+        procurement_id: procurementId,
+        url,
+      });
+      if (res.decision !== "ALLOW" || !res.executed || !res.data || typeof res.data !== "object") {
+        return {
+          allowed: false,
+          reason_code: res.reason_code ?? "DENIED",
+        };
+      }
+      const envelope = res.data as Record<string, unknown>;
+      const data = (
+        envelope.kind === "connector_data" && envelope.content && typeof envelope.content === "object"
+          ? envelope.content
+          : envelope
+      ) as {
+        original_url?: string;
+        final_url?: string;
+        mime_type?: string;
+        retrieved_at?: string;
+        text?: string;
+        binary_base64?: string;
+      };
+      return {
+        allowed: true,
+        reason_code: res.reason_code ?? "ALLOW",
+        source: {
+          original_url: data.original_url ?? url,
+          final_url: data.final_url ?? url,
+          mime_type: data.mime_type ?? "text/html",
+          retrieved_at: data.retrieved_at ?? new Date().toISOString(),
+          text: data.text,
+          binary_base64: data.binary_base64,
+        },
+      };
+    },
+  };
 }

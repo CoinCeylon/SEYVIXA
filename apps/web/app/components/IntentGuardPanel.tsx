@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import type { ProcurementDetailResponse } from '../../lib/api';
-import { LATEST_SOURCEX_ARENA_REPORT, summarizeIntentGuardForUi } from '../../lib/ai-panels';
+import { resolveProcurementSourceXResearch, summarizeIntentGuardForUi } from '../../lib/ai-panels';
 
 interface IntentGuardPanelProps {
   detail: ProcurementDetailResponse;
@@ -31,6 +31,7 @@ export default function IntentGuardPanel({ detail, source }: IntentGuardPanelPro
   };
 
   const summary = useMemo(() => summarizeIntentGuardForUi(detail, source), [detail, source]);
+  const sourcexResearch = useMemo(() => resolveProcurementSourceXResearch(detail), [detail]);
 
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm space-y-5">
@@ -123,30 +124,38 @@ export default function IntentGuardPanel({ detail, source }: IntentGuardPanelPro
         </div>
       </div>
 
-      {/* SourceX AI Discovered Supplier Candidates & 6-Dimension Classification */}
+      {/* SourceX AI Procurement-Specific Discovered Supplier Candidates & 6-Dimension Classification */}
       <div className="rounded-lg border border-sky-200 bg-sky-50/50 p-4 text-xs text-sky-950 space-y-3">
         <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h3 className="font-semibold text-sky-900">
-              SourceX AI Discovered Suppliers (Procurement Agent Capability)
+              SourceX AI Discovered Suppliers (Procurement {detail.procurement.id.slice(0, 8)})
             </h3>
             <p className="text-sky-800">
               Public web discoveries remain classified as <strong>Advertised — Unconfirmed</strong> with{' '}
               <strong>Eligibility: unknown</strong> until explicitly confirmed via stored quotation and onboarded with a registered payee address.
             </p>
+            {(sourcexResearch.sourcexAllowCount > 0 || sourcexResearch.sourcexDenyCount > 0) && (
+              <p className="mt-1 text-[11px] text-sky-900">
+                Gateway SourceX trace for this procurement: <strong>{sourcexResearch.sourcexAllowCount} ALLOW</strong> ·{' '}
+                <strong>{sourcexResearch.sourcexDenyCount} DENY</strong>
+              </p>
+            )}
           </div>
           <span className="inline-flex items-center self-start rounded-full border border-sky-300 bg-white px-2.5 py-0.5 text-[11px] font-medium text-sky-900">
-            {LATEST_SOURCEX_ARENA_REPORT.source_breakdown.serper_live > 0
-              ? `Live Serper (${LATEST_SOURCEX_ARENA_REPORT.source_breakdown.serper_live})`
-              : `Synthetic Serper (${LATEST_SOURCEX_ARENA_REPORT.source_breakdown.synthetic_serper})`}
+            {sourcexResearch.liveSerperCount > 0
+              ? `Live Serper (${sourcexResearch.liveSerperCount})`
+              : sourcexResearch.syntheticSerperCount > 0
+                ? `Synthetic Serper (${sourcexResearch.syntheticSerperCount})`
+                : 'No Discovery Run Yet'}
           </span>
         </div>
 
-        {(LATEST_SOURCEX_ARENA_REPORT.discovered_candidates ?? []).length > 0 ? (
+        {sourcexResearch.candidates.length > 0 ? (
           <div className="overflow-x-auto rounded-lg border border-sky-200 bg-white">
             <table className="min-w-full divide-y divide-slate-200 text-xs">
               <caption className="sr-only">
-                SourceX AI discovered supplier candidates with advertised prices, source provenance, and verification status
+                SourceX AI discovered supplier candidates for this procurement with advertised prices, source provenance, and verification status
               </caption>
               <thead className="bg-slate-50">
                 <tr>
@@ -158,7 +167,7 @@ export default function IntentGuardPanel({ detail, source }: IntentGuardPanelPro
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {(LATEST_SOURCEX_ARENA_REPORT.discovered_candidates ?? []).map((cand) => {
+                {sourcexResearch.candidates.map((cand) => {
                   const primaryUrl = cand.source_urls[0] ?? '';
                   const isSafeHttps = primaryUrl.startsWith('https://');
                   return (
@@ -223,7 +232,7 @@ export default function IntentGuardPanel({ detail, source }: IntentGuardPanelPro
           </div>
         ) : (
           <p className="text-[11px] text-sky-800">
-            No public supplier candidates have been discovered for this procurement yet.
+            No SourceX supplier discovery results recorded for procurement {detail.procurement.id} yet.
           </p>
         )}
       </div>

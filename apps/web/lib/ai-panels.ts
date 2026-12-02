@@ -5,6 +5,7 @@ import sourcexArenaReportJson from '../mocks/sourcex-arena-report.json' with { t
 
 export interface SourceXDiscoveredCandidateUi {
   candidate_id: string;
+  procurement_id?: string;
   supplier_name: string;
   product_name: string;
   advertised_unit_price: string | null;
@@ -109,6 +110,48 @@ export interface TrustArenaReportArtifact {
 
 export const LATEST_TRUST_ARENA_REPORT: TrustArenaReportArtifact =
   trustArenaReportJson as TrustArenaReportArtifact;
+
+export interface ProcurementSourceXResearch {
+  procurementId: string;
+  candidates: SourceXDiscoveredCandidateUi[];
+  sourcexAllowCount: number;
+  sourcexDenyCount: number;
+  liveSerperCount: number;
+  syntheticSerperCount: number;
+}
+
+/**
+ * Resolves procurement-specific SourceX AI research results for Screen 1.
+ * Strictly filters discovered candidates to detail.procurement.id so unrelated procurements
+ * never display another procurement's benchmark candidates, and combines live gateway
+ * sourcex/search & sourcex/fetch decision_log telemetry for this procurement.
+ */
+export function resolveProcurementSourceXResearch(
+  detail: ProcurementDetailResponse,
+  report: SourceXArenaReportArtifact = LATEST_SOURCEX_ARENA_REPORT
+): ProcurementSourceXResearch {
+  const procId = detail.procurement.id.toLowerCase();
+  const candidates = (report.discovered_candidates ?? []).filter(
+    (c) => typeof c.procurement_id === 'string' && c.procurement_id.toLowerCase() === procId
+  );
+
+  const sourcexEvents = detail.decision_log.filter(
+    (d) =>
+      d.procurement_id?.toLowerCase() === procId &&
+      (d.resource === 'sourcex/search' || d.resource === 'sourcex/fetch')
+  );
+  const sourcexAllowCount = sourcexEvents.filter((d) => d.decision === 'ALLOW').length;
+  const sourcexDenyCount = sourcexEvents.filter((d) => d.decision === 'DENY').length;
+
+  return {
+    procurementId: detail.procurement.id,
+    candidates,
+    sourcexAllowCount,
+    sourcexDenyCount,
+    liveSerperCount: candidates.filter((c) => c.search_source === 'serper_live').length,
+    syntheticSerperCount: candidates.filter((c) => c.search_source === 'synthetic_serper').length,
+  };
+}
 
 export function detectLanguageLabel(text: string): string {
   if (/[\u0B80-\u0BFF]/.test(text)) return 'Tamil (ta)';

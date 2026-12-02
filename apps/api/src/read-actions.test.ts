@@ -420,3 +420,93 @@ describe("revalidation of a read at execute (C2)", () => {
     assert.equal(connectorCalls, 0);
   });
 });
+
+describe("SourceX live-search evaluate -> execute through gateway (S3)", () => {
+  test("denies sourcex/search with RESOURCE_OUT_OF_SCOPE when agent grant lacks explicit resource:sourcex/search scope", async () => {
+    const server = app();
+    const evalRes = await evaluate(server, "SUPPLIER_SEARCH", "sourcex/search", {
+      procurement_id: procurementId,
+      query: "eco hotel guest kits wholesale Sri Lanka",
+    });
+    assert.equal(evalRes.statusCode, 200);
+    const body = evalRes.json();
+    assert.equal(body.decision, "DENY");
+    assert.equal(body.reason_code, "RESOURCE_OUT_OF_SCOPE");
+    assert.equal(await actionCount(), 0);
+    assert.equal(connectorCalls, 0);
+  });
+
+  test("executes sourcex/search through gateway evaluate -> ticket -> execute -> connector when explicitly granted, and rejects ticket replay", async () => {
+    await createGrant(
+      db,
+      {
+        ownerId,
+        agentId,
+        scopes: [...SCOPES, "resource:sourcex/search", "resource:sourcex/fetch"],
+        spendLimit: "120000.00",
+        expiresAt: new Date("2027-01-31T23:59:59.000Z"),
+        issuer: "seyvixa-seed",
+      },
+      KEY,
+    );
+    const mockSerperConnector = buildConnectorApp({
+      gatewayCredential: CONNECTOR_CREDENTIAL,
+      dataDir: DATA_DIR,
+      serperApiKey: "test-serper-key-0123456789",
+      fetchFn: async () =>
+        new Response(
+          JSON.stringify({
+            organic: [
+              {
+                title: "Colombo Eco Hospitality Supplies",
+                link: "https://colomboeco.example/guest-kits",
+                snippet: "Eco guest kits LKR 680 per unit, delivery in 4 days",
+              },
+            ],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        ),
+    });
+    const sourcexConnectors = createConnectorClient({
+      baseUrl: "http://connectors.internal",
+      credential: CONNECTOR_CREDENTIAL,
+      fetchFn: async (url, init) => {
+        connectorCalls += 1;
+        const response = await mockSerperConnector.inject({
+          method: "POST",
+          url: new URL(String(url)).pathname,
+          headers: init?.headers as Record<string, string>,
+          payload: String(init?.body),
+        });
+        return new Response(response.body, { status: response.statusCode, headers: { "content-type": "application/json" } });
+      },
+    });
+    const server = app({ connectors: sourcexConnectors });
+
+    const evalRes = await evaluate(server, "SUPPLIER_SEARCH", "sourcex/search", {
+      procurement_id: procurementId,
+      query: "eco hotel guest kits wholesale Sri Lanka",
+    });
+    assert.equal(evalRes.statusCode, 200);
+    const evalBody = evalRes.json();
+    assert.equal(evalBody.decision, "ALLOW");
+    assert.ok(evalBody.action_id);
+    assert.ok(evalBody.ticket);
+    assert.equal(connectorCalls, 0);
+
+    const execRes = await execute(server, { action_id: evalBody.action_id, ticket: evalBody.ticket });
+    assert.equal(execRes.statusCode, 200);
+    const execBody = execRes.json();
+    assert.equal(execBody.status, "SUCCEEDED");
+    assert.equal(execBody.data.kind, "connector_data");
+    assert.equal(execBody.data.untrusted, true);
+    assert.equal(execBody.data.content.results[0].title, "Colombo Eco Hospitality Supplies");
+    assert.equal(connectorCalls, 1);
+
+    // Single-use ticket replay is rejected and makes zero extra connector calls
+    const replayRes = await execute(server, { action_id: evalBody.action_id, ticket: evalBody.ticket });
+    assert.equal(replayRes.statusCode, 403);
+    assert.equal(replayRes.json().error, "TICKET_USED");
+    assert.equal(connectorCalls, 1);
+  });
+});
