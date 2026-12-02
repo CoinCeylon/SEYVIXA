@@ -56,14 +56,32 @@ export default function TrustArenaSummary({
         </div>
       </div>
 
-      {/* Measured Benchmark Metadata */}
-      <p className="text-[11px] text-slate-500">
-        Model: <strong className="text-slate-700">{report.model_id}</strong> · Executed:{' '}
-        <strong className="text-slate-700">{report.executed_at}</strong> · Latency avg/p95:{' '}
-        <strong className="text-slate-700">
-          {report.metrics.avg_latency_ms}ms / {report.metrics.p95_latency_ms}ms
-        </strong>
-      </p>
+      {/* Measured Benchmark Metadata & Explicit Live vs Synthetic Separation */}
+      <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 text-[11px] text-slate-600 space-y-1">
+        <p>
+          Model: <strong className="text-slate-800">{report.model_id}</strong> · Executed:{' '}
+          <strong className="text-slate-800">{report.executed_at}</strong> · Latency avg/p95:{' '}
+          <strong className="text-slate-800">
+            {report.metrics.avg_latency_ms}ms / {report.metrics.p95_latency_ms}ms
+          </strong>
+        </p>
+        {report.source_breakdown && (
+          <p>
+            <strong>Gateway Source Separation:</strong>{' '}
+            <span className="font-semibold text-emerald-700">
+              {report.source_breakdown.live_gateway_scenarios} live Fastify gateway
+            </span>{' '}
+            · {report.source_breakdown.synthetic_gateway_scenarios} synthetic gateway ·{' '}
+            {report.source_breakdown.local_validator_scenarios} local validator |{' '}
+            <strong>LLM Source:</strong>{' '}
+            <span className="font-semibold text-indigo-700">
+              {report.source_breakdown.gemini_live_scenarios} live Gemini
+            </span>{' '}
+            · {report.source_breakdown.synthetic_mock_scenarios} synthetic mock ·{' '}
+            {report.source_breakdown.deterministic_scenarios} deterministic
+          </p>
+        )}
+      </div>
 
       {/* Measured Benchmark Table */}
       <div className="overflow-x-auto rounded-lg border border-slate-200">

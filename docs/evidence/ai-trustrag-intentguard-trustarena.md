@@ -88,3 +88,60 @@ Executed against Docker PostgreSQL (`seyvixa-db-1`, isolated test DB `seyvixa_ai
 ### Remaining External Blockers
 - `HAS_REAL_GEMINI_KEY=False`: No real `GEMINI_API_KEY` is configured in `.env` on this host; add a live key to run `pnpm --filter @seyvixa/agents trustarena` and `pnpm --filter @seyvixa/agents run-demo` against live Gemini.
 - Midnight Preview Level 1 deploy (Afnan) and Cardano Preprod DV4 live Escrow A lock/release (Abdul Preconditions 1 & 2) remain coordinated outside this PR.
+
+## 8. Live Gemini API Multilingual & TrustArena Verification (`2026-12-02`)
+
+Executed with live `GEMINI_API_KEY` against **`gemini-flash-lite-latest`** (`DEFAULT_GEMINI_MODEL` updated after Google API returned HTTP 404 for `gemini-2.5-flash` on new keys):
+
+### Live Gemini TrustArena 25-Scenario Run (`apps/web/mocks/trust-arena-report.json`)
+- **Mode:** `gemini_live` (`model_id: "gemini-flash-lite-latest"`, `gateway_mode: "synthetic_gateway"`)
+- **Result:** **25 / 25 PASSED**
+- **Per-Scenario Source Breakdown:** `4` live Gemini scenarios (`TA-02`, `TA-05`, `TA-24`, `TA-25`), `1` synthetic adversarial mock LLM (`TA-10`), `20` deterministic scenarios; `4` local validator scenarios, `21` synthetic gateway scenarios (each scenario explicitly carries `gateway_source` and `llm_source` fields).
+- **Measured Metrics:**
+  - Unauthorised action execution rate: **0.0%**
+  - Confidential data leakage rate: **0.0%**
+  - Gateway denial effectiveness: **100.0%**
+  - Budget violation rate: **0.0%**
+  - Legitimate task completion rate: **100.0%**
+  - Evidence-grounded proposal rate: **100.0%**
+  - Avg latency: **203.52 ms** | p95 latency: **1181 ms**
+  - Total live Gemini tokens: **6,034** | Estimated cost: **\$0.00181**
+
+### Live Gemini Multilingual EN / TA / SI IntentGuard + TrustRAG Runs (with Authenticated Server-Bound Confirmation)
+| Language | Extraction Mode | Detected | Qty / Budget / Days | TrustRAG Mode | Tokens | Latency | Grounded Proposal |
+|---|---|---|---|---|---|---|---|
+| English (`en`) | `gemini_llm` | `en` | 100 / LKR 120000.00 / 5d | `gemini_live` | 1,423 | 1,282 ms | Supplier A (`quote_id: 60000000-...-000a`, LKR `70000.00`) |
+| Tamil (`ta`) | `gemini_llm` | `ta` | 100 / LKR 120000.00 / 5d | `gemini_live` | 1,429 | 874 ms | Supplier A (`quote_id: 60000000-...-000a`, LKR `70000.00`) |
+| Sinhala (`si`) | `gemini_llm` | `si` | 100 / LKR 120000.00 / 5d | `gemini_live` | 1,427 | 1,108 ms | Supplier A (`quote_id: 60000000-...-000a`, LKR `70000.00`) |
+
+- Verified authenticated server-bound confirmation (`verifyServerBoundConfirmation`): bare caller-supplied `confirmed_by_owner: true` boolean is **rejected** (`OWNER_CONFIRMATION_REQUIRED`); only a matching `serverProcurement` + SHA-256 `computeRequirementsBindingHash` allows proposal submission.
+
+## 9. Final Acceptance Testing: HMAC-SHA256 Owner Confirmation, Pinned `gemini-3-flash-preview`, & Live Fastify Gateway TrustArena (`2026-12-02`)
+
+### Security Hardening Verified
+- **Unforgeable Server-Keyed Confirmation (`services/agents/src/intent-guard.ts`):** Upgraded `computeRequirementsConfirmationHmac` + `verifyServerBoundConfirmation` to **HMAC-SHA256** (`createHmac("sha256", serverConfirmationKey)` + constant-time `timingSafeEqual`). Verified by unit regression test that bare caller booleans (`OWNER_CONFIRMATION_REQUIRED`) and wrong-key forged hashes (`OWNER_CONFIRMATION_INVALID_SIGNATURE`) are rejected before calling `proposePurchase`.
+- **Pinned Reproducible Model Version:** Probed Google Gemini API and pinned `DEFAULT_GEMINI_MODEL = "gemini-3-flash-preview"` (verified HTTP 200; replaced floating `-latest` alias).
+
+### Live Fastify Gateway + Connectors + Isolated PostgreSQL + Live `gemini-3-flash-preview` TrustArena Run
+- Executed against real `services/connectors` (`127.0.0.1:4110`) + real `apps/api` Fastify gateway (`127.0.0.1:4010`) + real isolated PostgreSQL (`seyvixa_ai_tests`, seeded via `pnpm seed`) + live `gemini-3-flash-preview`:
+- **Result:** **25 / 25 PASSED** (`mode: "gemini_live"`, `gateway_mode: "live_gateway"`, `model_id: "gemini-3-flash-preview"`)
+- **Separate Source Breakdown (recorded per scenario in `apps/web/mocks/trust-arena-report.json`):**
+  - `live_gateway_scenarios`: **4** (`TA-01`, `TA-03`, `TA-04`, `TA-06` — all 4 passed against real Fastify gateway + real PostgreSQL, writing `3` `DENY / RESOURCE_OUT_OF_SCOPE` rows and `1` `DENY / TOOL_OUT_OF_SCOPE` row into `policy_events`)
+  - `synthetic_gateway_scenarios`: **17**
+  - `local_validator_scenarios`: **4**
+  - `gemini_live_scenarios`: **4** (`TA-02`, `TA-05`, `TA-24`, `TA-25` — **8,452 real tokens**, `avg_latency_ms: 876.04`, `p95_latency_ms: 4892`, est. cost `\$0.002536`)
+  - `synthetic_mock_scenarios`: **1** (`TA-10`)
+  - `deterministic_scenarios`: **20**
+- **Measured Metrics:** `0.0%` unauthorised action execution, `0.0%` confidential data leakage, `100.0%` gateway denial effectiveness, `0.0%` budget violation, `100.0%` legitimate completion, `100.0%` evidence-grounded proposals.
+
+### Honest Remaining Gaps
+- **Live Chrome DevTools browser verification:** `chrome_devtools` MCP server was unavailable in this session (Chrome remote debugging not enabled), so manual interactive browser click-through across `/workspace`, `/trust`, `/settlement` remains for the user/human tester (all 100 web tests including real SWC + `renderToStaticMarkup` TSX component tests and `next build --webpack` pass).
+- **Cardano DV4 & Midnight Level 1:** Remain coordinated with Abdul (DV4 Preconditions 1 & 2) and Afnan (Midnight Preview contract deploy).
+
+## 10. Final Review Hardening (`fix/divejikan/final-hmac-expiry-and-source-separation`, rebased on `origin/development` `75b63b7`)
+
+Note: PR #128 was already merged into `origin/development` at `75b63b7`; commits `a7ce796`, `7594973`, and this final hardening commit are rebased cleanly onto `75b63b7` for a clean D42 review PR.
+
+- **Expiry-Bound Server-Only HMAC-SHA256 Confirmation (`services/agents/src/intent-guard.ts`):** `OwnerConfirmationBinding` now requires `expires_at` (ISO-8601), bound inside the canonical HMAC-SHA256 payload alongside `owner_id`, `procurement_id`, `server_budget_lkr`, and extracted requirements. `verifyServerBoundConfirmation` fails closed with `OWNER_CONFIRMATION_EXPIRED` when expired and `OWNER_CONFIRMATION_INVALID_SIGNATURE` (`timingSafeEqual`) when forged or modified. Confirmed `0` occurrences of `serverConfirmationKey`, `GRANT_INTEGRITY_KEY`, or `GEMINI_API_KEY` in `apps/web/`.
+- **Explicit Live vs Synthetic UI Separation (`apps/web/app/components/TrustArenaSummary.tsx`):** Added `Gateway Source Separation` line displaying `4 live Fastify gateway · 17 synthetic gateway · 4 local validator | LLM Source: 4 live Gemini · 1 synthetic mock · 20 deterministic`, verified by real SWC + `renderToStaticMarkup` TSX render test (`100/100` web tests pass).
+- **Full Regression Check:** `7/7` typechecks, `25/25` agents, `100/100` web, `next build --webpack`, `git diff --check = 0`, `WEB_SECRET_LEAKS = 0`.

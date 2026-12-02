@@ -105,6 +105,9 @@ describe('Phase F — Real Rendered TSX Component Tests (IntentGuardPanel & Trus
     assert.ok(html.includes('TrustArena Security Evaluation'));
     assert.ok(html.includes(aiPanelsLib.LATEST_TRUST_ARENA_REPORT.fixture_version));
     assert.ok(html.includes(aiPanelsLib.LATEST_TRUST_ARENA_REPORT.executed_at));
+    assert.ok(html.includes('Gateway Source Separation:'));
+    assert.ok(html.includes('4 live Fastify gateway'));
+    assert.ok(html.includes('17 synthetic gateway'));
     assert.ok(html.includes('scope="col"'));
     assert.ok(html.includes('25/25 passed'));
   });

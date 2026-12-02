@@ -4,6 +4,8 @@
 // Security rule: Never expands permissions, never lets AI explanations override deterministic checks,
 // and never relaxes budget, eligibility, or deadline hard constraints automatically.
 
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { canonicalize } from "@seyvixa/shared";
 import { z } from "zod";
 import type { LlmProvider } from "./llm-provider.ts";
 import { formatCentsToLkr, multiplyCentsByQuantity, parseLkrToCents } from "./money.ts";
@@ -12,6 +14,131 @@ import type {
   OwnerRequirements,
   SupplierQuote,
 } from "./types.ts";
+
+export interface ServerProcurementRecord {
+  id: string;
+  owner_id: string;
+  description: string;
+  budget: string;
+  status: string;
+}
+
+export interface OwnerConfirmationBinding {
+  procurement_id: string;
+  owner_id: string;
+  /** ISO-8601 expiry timestamp bound into the server-keyed HMAC (prevents replay/indefinite reuse). */
+  expires_at: string;
+  /** Server-issued HMAC-SHA256 tag (hex) — cannot be forged by a caller without serverConfirmationKey. */
+  requirements_hmac: string;
+  confirmed_at: string;
+}
+
+/**
+ * Computes a server-keyed HMAC-SHA256 binding tag tying extracted requirements AND expiry to the
+ * authenticated, server-controlled procurement record. Callers without serverConfirmationKey
+ * cannot forge this tag or extend expires_at.
+ */
+export function computeRequirementsConfirmationHmac(
+  serverProcurement: ServerProcurementRecord,
+  requirements: OwnerRequirements,
+  expiresAt: string,
+  serverConfirmationKey: string
+): string {
+  if (!serverConfirmationKey || serverConfirmationKey.length < 16) {
+    throw new Error("serverConfirmationKey must be at least 16 characters");
+  }
+  const expMs = Date.parse(expiresAt);
+  if (!Number.isFinite(expMs)) {
+    throw new Error("expiresAt must be a valid ISO-8601 timestamp");
+  }
+  const budgetCents = parseLkrToCents(serverProcurement.budget);
+  const reqBudgetCents = parseLkrToCents(requirements.max_budget_lkr);
+  const canonical = canonicalize({
+    domain: "SEYVIXA_OWNER_CONFIRMATION_V1",
+    procurement_id: serverProcurement.id.toLowerCase(),
+    owner_id: serverProcurement.owner_id.toLowerCase(),
+    expires_at: new Date(expMs).toISOString(),
+    server_budget_lkr: budgetCents !== null ? formatCentsToLkr(budgetCents) : serverProcurement.budget,
+    required_quantity: requirements.required_quantity,
+    max_budget_lkr: reqBudgetCents !== null ? formatCentsToLkr(reqBudgetCents) : requirements.max_budget_lkr,
+    max_delivery_days: requirements.max_delivery_days,
+    eligibility_required: requirements.eligibility_required,
+  });
+  return createHmac("sha256", serverConfirmationKey).update(canonical, "utf8").digest("hex");
+}
+
+/**
+ * Verifies that owner confirmation is authenticated with a server-keyed HMAC-SHA256 tag
+ * (constant-time comparison) bound to owner, procurement, requirements, and an unexpired expires_at.
+ */
+export function verifyServerBoundConfirmation(
+  serverProcurement: ServerProcurementRecord | undefined,
+  requirements: OwnerRequirements,
+  binding: OwnerConfirmationBinding | undefined,
+  serverConfirmationKey: string | undefined,
+  now: Date = new Date()
+): { ok: true } | { ok: false; reason_code: string; detail: string } {
+  if (!serverProcurement || !binding || !serverConfirmationKey || serverConfirmationKey.length < 16) {
+    return {
+      ok: false,
+      reason_code: "OWNER_CONFIRMATION_REQUIRED",
+      detail:
+        "Owner confirmation must carry a server-keyed HMAC binding against the authenticated server procurement record.",
+    };
+  }
+  if (
+    binding.procurement_id.toLowerCase() !== serverProcurement.id.toLowerCase() ||
+    binding.owner_id.toLowerCase() !== serverProcurement.owner_id.toLowerCase()
+  ) {
+    return {
+      ok: false,
+      reason_code: "OWNER_CONFIRMATION_MISMATCH",
+      detail: "Owner confirmation binding does not match the authenticated server procurement owner/id.",
+    };
+  }
+  const expiresMs = Date.parse(binding.expires_at);
+  if (!Number.isFinite(expiresMs) || expiresMs <= now.getTime()) {
+    return {
+      ok: false,
+      reason_code: "OWNER_CONFIRMATION_EXPIRED",
+      detail: "Owner confirmation binding is missing a valid future expires_at timestamp or has expired.",
+    };
+  }
+  const serverBudgetCents = parseLkrToCents(serverProcurement.budget);
+  const reqBudgetCents = parseLkrToCents(requirements.max_budget_lkr);
+  if (serverBudgetCents === null || reqBudgetCents === null || reqBudgetCents > serverBudgetCents) {
+    return {
+      ok: false,
+      reason_code: "OWNER_CONFIRMATION_BUDGET_EXCEEDS_SERVER",
+      detail: "Confirmed requirement budget cannot exceed the server-stored procurement budget.",
+    };
+  }
+  if (!/^[0-9a-f]{64}$/.test(binding.requirements_hmac)) {
+    return {
+      ok: false,
+      reason_code: "OWNER_CONFIRMATION_INVALID_SIGNATURE",
+      detail: "Owner confirmation HMAC tag is malformed.",
+    };
+  }
+  const expectedHex = computeRequirementsConfirmationHmac(
+    serverProcurement,
+    requirements,
+    binding.expires_at,
+    serverConfirmationKey
+  );
+  const valid = timingSafeEqual(
+    Buffer.from(binding.requirements_hmac, "hex"),
+    Buffer.from(expectedHex, "hex")
+  );
+  if (!valid) {
+    return {
+      ok: false,
+      reason_code: "OWNER_CONFIRMATION_INVALID_SIGNATURE",
+      detail: "Owner confirmation HMAC verification failed (forged or modified requirements/expiry).",
+    };
+  }
+  return { ok: true };
+}
 
 const extractedRequirementsSchema = z
   .object({
