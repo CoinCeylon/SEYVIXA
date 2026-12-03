@@ -13,6 +13,7 @@ import {
   type Procurement,
 } from "@seyvixa/shared";
 
+import { withTimeout, GATEWAY_TIMEOUT_MS } from "./gateway-status.ts";
 import mockProcurement from "../mocks/procurement.json" with { type: "json" };
 import mockQuotes from "../mocks/quotes.json" with { type: "json" };
 import mockAgents from "../mocks/agents.json" with { type: "json" };
@@ -106,18 +107,25 @@ export function getMockProcurementDetail(procurementId?: string): ProcurementDet
   return procurementDetailResponseSchema.parse(detail);
 }
 
+/** Error text for the notice banner. Keeps the HTTP status for ApiError so "401" can be told apart from "offline". */
+function gatewayErrorMessage(err: unknown): string {
+  if (err instanceof ApiError) return err.message.includes(String(err.status)) ? err.message : `HTTP ${err.status}: ${err.message}`;
+  return err instanceof Error ? err.message : String(err);
+}
+
 /**
  * Attempts to fetch procurement details from the real gateway API, falling back to mock fixtures if offline/unreachable.
  */
 export async function fetchProcurementWithFallback(
   id: string,
-  client: ApiClient = defaultApiClient
+  client: ApiClient = defaultApiClient,
+  timeoutMs: number = GATEWAY_TIMEOUT_MS
 ): Promise<{ data: ProcurementDetailResponse; source: "api" | "mock"; error?: string }> {
   try {
-    const data = await client.getProcurement(id);
+    const data = await withTimeout(client.getProcurement(id), timeoutMs);
     return { data, source: "api" };
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = gatewayErrorMessage(err);
     const mock = getMockProcurementDetail(id);
     return { data: mock, source: "mock", error: message };
   }
@@ -203,13 +211,14 @@ export function getMockSettlement(procurementId?: string): SettlementData {
  */
 export async function fetchSettlementWithFallback(
   id: string,
-  client: ApiClient = defaultApiClient
+  client: ApiClient = defaultApiClient,
+  timeoutMs: number = GATEWAY_TIMEOUT_MS
 ): Promise<{ data: ProcurementDetailResponse; source: "api"; error?: never } | { data: SettlementData; source: "mock"; error?: string }> {
   try {
-    const data = await client.getProcurement(id);
+    const data = await withTimeout(client.getProcurement(id), timeoutMs);
     return { data, source: "api" };
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = gatewayErrorMessage(err);
     const mock = getMockSettlement(id);
     return { data: mock, source: "mock", error: message };
   }

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
+import GatewayNotice from '../components/GatewayNotice';
 import RequestForm from '../components/RequestForm';
 import IntentGuardPanel from '../components/IntentGuardPanel';
 import { WorkspaceData } from '../components/QuoteTable';
@@ -74,7 +75,7 @@ export default function WorkspacePage() {
               Procurement Workspace
             </h1>
             <p className="mt-1 text-sm text-slate-500">
-              Screen 1: Create and manage purchase requests, compare supplier quotes, and monitor autonomous agents.
+              Step 1: describe what you need and set a budget. The agent collects supplier quotes for you to compare.
             </p>
           </div>
 
@@ -82,12 +83,12 @@ export default function WorkspacePage() {
             {dataSource === 'api' ? (
               <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800 shadow-sm">
                 <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-                Live Gateway API Connected
+                Live data from the gateway
               </span>
             ) : (
               <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-xs font-medium text-amber-800 shadow-sm">
                 <span className="h-2 w-2 rounded-full bg-amber-500" />
-                Offline Demo Mode (Mocks)
+                Sample data (gateway not connected)
               </span>
             )}
             <button
@@ -116,27 +117,7 @@ export default function WorkspacePage() {
         </div>
 
         {/* Error / Resilient Fallback Notice Banner */}
-        {error && (
-          <div
-            role="status"
-            className="flex items-start justify-between rounded-lg border border-amber-200 bg-amber-50/90 p-4 text-sm text-amber-800 shadow-sm"
-          >
-            <div className="flex items-start gap-3">
-              <span className="mt-0.5 text-amber-500">ℹ</span>
-              <div>
-                <p className="font-semibold text-amber-900">Gateway Status Note</p>
-                <p className="mt-0.5 text-xs text-amber-700">{error}</p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => loadProcurement(activeProcurementId)}
-              className="text-xs font-semibold text-amber-900 underline hover:text-amber-700"
-            >
-              Retry Connection
-            </button>
-          </div>
-        )}
+        {error && <GatewayNotice message={error} onRetry={() => loadProcurement(activeProcurementId)} />}
 
         {/* Screen 1 Component 1: Request Form (T9.5a, T9.9) */}
         <section aria-label="Procurement Request">
@@ -145,7 +126,8 @@ export default function WorkspacePage() {
 
         {/* Loading State Skeleton (T9.10) */}
         {isLoading && !procurementDetail ? (
-          <div aria-label="Loading workspace data" className="space-y-8 animate-pulse">
+          <div aria-label="Loading workspace data" className="space-y-8 animate-pulse" aria-busy="true">
+            <p className="text-sm font-medium text-slate-700">Loading from the gateway. This gives up after 8 seconds.</p>
             <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
               <div className="h-5 w-48 rounded bg-slate-200" />
               <div className="h-4 w-72 rounded bg-slate-100" />
@@ -161,8 +143,14 @@ export default function WorkspacePage() {
           <>
             {procurementDetail && (
               <>
-                <IntentGuardPanel detail={procurementDetail} source={dataSource === 'api' ? 'api' : 'mock'} />
                 <WorkspaceData detail={procurementDetail} source={dataSource === 'api' ? 'api' : 'mock'} />
+                <details className="rounded-xl border border-slate-200 bg-white shadow-sm">
+                  <summary className="flex min-h-11 cursor-pointer items-center justify-between px-6 py-3 text-sm font-semibold text-slate-900">
+                    <span>AI requirement check</span>
+                    <span className="text-xs font-normal text-slate-600">Optional: how the AI read your request</span>
+                  </summary>
+                  <div className="border-t border-slate-200 p-4"><IntentGuardPanel detail={procurementDetail} source={dataSource === 'api' ? 'api' : 'mock'} /></div>
+                </details>
               </>
             )}
           </>

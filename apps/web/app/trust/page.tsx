@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import GatewayNotice from '../components/GatewayNotice';
 import { TrustData } from '../components/PermissionsTable';
 import TrustArenaSummary from '../components/TrustArenaSummary';
 import ApprovalPanel from '../components/ApprovalPanel';
@@ -58,7 +59,7 @@ export default function TrustPage() {
               Trust &amp; Approval Centre
             </h1>
             <p className="mt-1 text-sm text-slate-500">
-              Screen 2: Control delegated agent authority, inspect the gateway decision log, track budget reservations, and execute purchase approvals.
+              Step 2: approve the purchase with your wallet signature. Below it you can see what the agents are allowed to do and what they did.
             </p>
           </div>
 
@@ -66,12 +67,12 @@ export default function TrustPage() {
             {dataSource === 'api' ? (
               <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800 shadow-sm">
                 <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-                Live Gateway API Connected
+                Live data from the gateway
               </span>
             ) : (
               <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-xs font-medium text-amber-800 shadow-sm">
                 <span className="h-2 w-2 rounded-full bg-amber-500" />
-                Offline Demo Mode (Mocks)
+                Sample data (gateway not connected)
               </span>
             )}
             <button
@@ -100,31 +101,12 @@ export default function TrustPage() {
         </div>
 
         {/* Error / Resilient Fallback Notice Banner */}
-        {error && (
-          <div
-            role="status"
-            className="flex items-start justify-between rounded-lg border border-amber-200 bg-amber-50/90 p-4 text-sm text-amber-800 shadow-sm"
-          >
-            <div className="flex items-start gap-3">
-              <span className="mt-0.5 text-amber-500">ℹ</span>
-              <div>
-                <p className="font-semibold text-amber-900">Gateway Status Note</p>
-                <p className="mt-0.5 text-xs text-amber-700">{error}</p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => loadTrustData(activeProcurementId)}
-              className="text-xs font-semibold text-amber-900 underline hover:text-amber-700"
-            >
-              Retry Connection
-            </button>
-          </div>
-        )}
+        {error && <GatewayNotice message={error} onRetry={() => loadTrustData(activeProcurementId)} />}
 
         {/* Loading State Skeleton (T9.10) */}
         {isLoading && !procurementDetail ? (
-          <div aria-label="Loading trust centre data" className="space-y-8 animate-pulse">
+          <div aria-label="Loading trust centre data" className="space-y-8 animate-pulse" aria-busy="true">
+            <p className="text-sm font-medium text-slate-700">Loading from the gateway. This gives up after 8 seconds.</p>
             <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
               <div className="h-5 w-48 rounded bg-slate-200" />
               <div className="h-4 w-72 rounded bg-slate-100" />
@@ -143,14 +125,7 @@ export default function TrustPage() {
           </div>
         ) : (
           <>
-            {procurementDetail && (
-              <>
-                <TrustData detail={procurementDetail} source={dataSource === 'api' ? 'api' : 'mock'} />
-                <TrustArenaSummary detail={procurementDetail} source={dataSource === 'api' ? 'api' : 'mock'} />
-              </>
-            )}
-
-            {/* Screen 2 Component 4: Purchase Approval Panel (T9.6, T9.9, T9.2b) */}
+            {/* Approval first: it is the one thing the owner must do on this screen (Blueprint 4.3, T9.6, T9.9, T9.2b) */}
             <section aria-label="Purchase Approval">
               <ApprovalPanel
                 quoteId={procurementDetail?.quotes[0]?.id}
@@ -158,6 +133,19 @@ export default function TrustPage() {
                 isLoading={isLoading}
               />
             </section>
+
+            {procurementDetail && (
+              <>
+                <TrustData detail={procurementDetail} source={dataSource === 'api' ? 'api' : 'mock'} />
+                <details className="rounded-xl border border-slate-200 bg-white shadow-sm">
+                  <summary className="flex min-h-11 cursor-pointer items-center justify-between px-6 py-3 text-sm font-semibold text-slate-900">
+                    <span>AI safety test results</span>
+                    <span className="text-xs font-normal text-slate-600">Optional: how the agents handled attack tests</span>
+                  </summary>
+                  <div className="border-t border-slate-200 p-4"><TrustArenaSummary detail={procurementDetail} source={dataSource === 'api' ? 'api' : 'mock'} /></div>
+                </details>
+              </>
+            )}
           </>
         )}
       </div>
