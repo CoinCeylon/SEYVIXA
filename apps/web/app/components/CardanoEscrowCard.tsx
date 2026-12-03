@@ -34,13 +34,13 @@ export interface CardanoEscrowCardProps {
 
 // DV5 B, Blueprint 4.3/13: stored state is evidence from the gateway, not independent verification.
 export function StoredSettlementSummary({ detail }: { detail: ProcurementDetailResponse }) {
-  return <section aria-label="Stored Cardano Settlement" className="rounded-xl border bg-white p-6 space-y-4">
-    <h2>Stored escrow actions and settlements</h2>
+  return <section aria-label="Stored Cardano Settlement" className="rounded-xl border border-slate-200 bg-white p-6 space-y-3 text-sm text-slate-800 shadow-sm">
+    <h2 className="text-base font-bold text-slate-900">Stored escrow actions and settlements</h2>
     <p>Cardano testnet — test ADA has no monetary value. Buyer-controlled prototype escrow.</p>
     <p>Stored gateway data. Chain records have not been independently verified by this screen.</p>
-    {detail.actions.length ? <ul>{detail.actions.map(action => <li key={action.id}>{action.action_type}: {action.status} — {action.id}</li>)}</ul> : <p>No stored actions available.</p>}
-    {detail.settlements.length ? <ul>{detail.settlements.map(tx => <li key={tx.id}>
-      {tx.kind}: {tx.status} — {tx.network === 'preprod' && tx.chain === 'cardano' && /^[0-9a-f]{64}$/.test(tx.tx_hash) ? <a href={`https://preprod.cardanoscan.io/transaction/${tx.tx_hash}`} target="_blank" rel="noreferrer">View recorded transaction {tx.tx_hash}</a> : <span>Explorer link not available</span>}
+    {detail.actions.length ? <ul className="list-disc space-y-1 pl-5 break-all">{detail.actions.map(action => <li key={action.id}>{action.action_type}: {action.status} — {action.id}</li>)}</ul> : <p>No stored actions available.</p>}
+    {detail.settlements.length ? <ul className="list-disc space-y-1 pl-5 break-all">{detail.settlements.map(tx => <li key={tx.id}>
+      {tx.kind}: {tx.status} — {tx.network === 'preprod' && tx.chain === 'cardano' && /^[0-9a-f]{64}$/.test(tx.tx_hash) ? <a className="font-medium text-indigo-700 underline" href={`https://preprod.cardanoscan.io/transaction/${tx.tx_hash}`} target="_blank" rel="noreferrer">View recorded transaction {tx.tx_hash}</a> : <span>Explorer link not available</span>}
       {tx.escrow_utxo_ref && <span> — Escrow output: {tx.escrow_utxo_ref}</span>}
     </li>)}</ul> : <p>No stored chain settlements available.</p>}
     <p>Locked amount and script address are not available in this summary.</p>

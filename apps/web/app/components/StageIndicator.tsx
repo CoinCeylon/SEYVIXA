@@ -28,7 +28,10 @@ export default function StageIndicator({
     <div className="border-b border-slate-200 bg-white px-6 py-3">
       <div className="mx-auto max-w-7xl">
         <nav aria-label="Workflow progress" className="flex items-center justify-between">
-          <ol className="flex w-full items-center justify-between gap-2">
+          <p className="text-sm font-medium text-slate-800 md:hidden">
+            Step {currentIndex + 1} of {WORKFLOW_STAGES.length}: <span className="font-bold text-indigo-900">{currentStage}</span>
+          </p>
+          <ol className="hidden w-full items-center justify-between gap-2 md:flex">
             {WORKFLOW_STAGES.map((stage, idx) => {
               const isCurrent = idx === currentIndex;
               // Route-based only: earlier steps are not shown as done because this bar cannot prove completion.
