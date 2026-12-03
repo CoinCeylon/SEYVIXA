@@ -149,6 +149,7 @@ export default function QuoteTable({ quotes = defaultQuotes as SupplierQuoteItem
               const deliveryDays = data.delivery_days != null ? `${data.delivery_days} days` : 'Pending';
               const rawStatus = (data.eligibility_status || 'Pending').trim();
               const isEligible = rawStatus.toLowerCase() === 'eligible';
+              const isPending = rawStatus.toLowerCase() === 'pending';
 
               return (
                 <tr key={quote.id} className={`transition-colors ${quote.id === lowestId ? 'bg-emerald-50/60' : 'hover:bg-slate-50/75'}`}>
@@ -194,13 +195,15 @@ export default function QuoteTable({ quotes = defaultQuotes as SupplierQuoteItem
                       className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition-colors border ${
                         isEligible
                           ? 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
-                          : 'bg-rose-50 text-rose-800 border-rose-200 hover:bg-rose-100'
+                          : isPending
+                            ? 'bg-slate-100 text-slate-800 border-slate-300 hover:bg-slate-200'
+                            : 'bg-rose-50 text-rose-800 border-rose-200 hover:bg-rose-100'
                       }`}
                       title="Click to view Midnight proof details on Settlement & Proof Centre (Screen 3)"
                     >
                       <span
                         className={`h-1.5 w-1.5 rounded-full ${
-                          isEligible ? 'bg-emerald-500' : 'bg-rose-500'
+                          isEligible ? 'bg-emerald-500' : isPending ? 'bg-slate-500' : 'bg-rose-500'
                         }`}
                       />
                       <span>{rawStatus}</span>
