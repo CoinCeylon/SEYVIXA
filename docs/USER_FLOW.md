@@ -1,5 +1,7 @@
 # SEYVIXA TrustOS: the full user flow, told as a story
 
+For the hands-on steps (start commands, sign-in, scenarios), see `docs/RUN_GUIDE.md`.
+
 Written for: the team and their AI agents, to share one picture of the whole product. Source: Blueprint Section 3 (user journey), 4.3 (three screens), 6 (components) and 10 (demo sequence). If this story disagrees with `docs/blueprint-v4.4.md`, the Blueprint wins.
 
 Nimali, the hotel and the supplier names are made up for this story. Every amount is a simulated budget in LKR (no real money). Test ADA on Cardano testnet has no monetary value and is not payment for anything in LKR.
