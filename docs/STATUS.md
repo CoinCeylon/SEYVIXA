@@ -1,6 +1,6 @@
 # SEYVIXA TrustOS — Current status
 
-Updated by Abdul. Last update: 30 Nov 2026 (from `development` after PR #107). The plan is `docs/blueprint-v4.4.md` (design) and `docs/guide.md` (who builds what). Decisions are in `docs/DECISIONS.md`. Who works on what is in `docs/prompts/README.md`. If this file disagrees with the Blueprint, the Blueprint wins.
+Updated by Abdul. Last update: 4 Dec 2026 (from `development` after PR #151). The plan is `docs/blueprint-v4.4.md` (design) and `docs/guide.md` (who builds what). Decisions are in `docs/DECISIONS.md`. Who works on what is in `docs/prompts/README.md`. If this file disagrees with the Blueprint, the Blueprint wins.
 
 A task is yours only when Abdul assigned it to you. When it is done, stop and report. Do not pick the next task from the guide.
 
@@ -49,6 +49,8 @@ About 35% overall. The backend core is the strongest part. No end-to-end flow wo
 | Shahnas | T10.2 interview notes. Later: Screens 2 and 3 on mock data. |
 
 ## Known gaps and risks
+
+- **UI redesign merged without a non-author review (D42):** PRs #142 to #149 (merged to `main` through #150, synced to `development` by #151) changed `apps/web` display and labels only. No non-author reviewer has read them. Known unchanged issues: on `/trust` the approval panel shows fixture data (a MOCK ACTION FIXTURE with an expired date and a placeholder payee) under the green "Live data from the gateway" badge until the owner presses "Evaluate ESCROW_LOCK from Quote"; the approval takes `quotes[0]` instead of the quote the gateway evaluated (see #144); live quotes carry no `eligibility_status`, so the "Lowest eligible price" badge does not show; the quote table needs a sideways swipe at 375 px; the IBM Plex font is deferred (the `next/font` download needs network at build).
 
 - **DV5 live browser check & D42 review pending:** Tasks A–D (`GET /api/procurements/:id` additive summary extension + Screens 1–3 live wiring + real-TSX render tests) are implemented and recorded in [DV5 evidence](evidence/DV5-live-screens.md). Task A is separated into its own commit for Abdul's D42 review and `docs/DECISIONS.md` entry. Full PostgreSQL-backed `apps/api` test run and manual Chrome click-through against the running seeded gateway + web app remain pending on a host with Docker/PostgreSQL started.
 
