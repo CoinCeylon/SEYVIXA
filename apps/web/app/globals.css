@@ -1,1 +1,23 @@
 @import "tailwindcss";
+
+/* UI step 3: semantic colour tokens. Components already use text-foreground, bg-card, border-border,
+   text-muted-foreground, bg-muted, text-primary and bg-background, but none were defined, so those
+   elements rendered without colour. Light theme only. Text pairs meet WCAG AA (4.5:1). */
+@theme {
+  --color-background: #f8fafc;
+  --color-foreground: #0f172a;
+  --color-card: #ffffff;
+  --color-muted: #f1f5f9;
+  --color-muted-foreground: #475569;
+  --color-border: #cbd5e1;
+  --color-primary: #4f46e5;
+}
+
+/* Respect the OS "reduce motion" setting for spinners and pulses. */
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
