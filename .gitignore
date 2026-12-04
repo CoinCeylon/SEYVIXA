@@ -39,6 +39,7 @@ docs/*
 !docs/receipt-spec-v0.md
 !docs/STATUS.md
 !docs/USER_FLOW.md
+!docs/RUN_GUIDE.md
 !docs/business-model.md
 !docs/pitch-deck-script.md
 !docs/prompts/
