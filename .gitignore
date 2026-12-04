@@ -44,3 +44,4 @@ docs/*
 !docs/pitch-deck-script.md
 !docs/prompts/
 !docs/prompts/**
+!docs/GO_LIVE_GUIDE.md
