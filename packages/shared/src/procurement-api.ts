@@ -18,6 +18,7 @@ import {
   timestampSchema,
 } from "./primitives.ts";
 import { actionTwinSimulationResultSchema } from "./action-twin.ts";
+import { quoteShieldVerificationResultSchema } from "./quote-shield.ts";
 
 const MAX_QUOTE_DATA_BYTES = 8 * 1024;
 
@@ -93,5 +94,7 @@ export const procurementDetailResponseSchema = z.strictObject({
   receipt_id: idSchema.nullable().default(null),
   // ActionTwin AI (AQT2/AQT3): read-only baseline snapshot; never authorises execution.
   action_twin: actionTwinSimulationResultSchema.optional(),
+  // QuoteShield AI (AQT4-AQT6): separate verified quotation authenticity & fraud evidence (preserves receipt.v0).
+  quote_authenticity: z.array(quoteShieldVerificationResultSchema).optional(),
 });
 export type ProcurementDetailResponse = z.infer<typeof procurementDetailResponseSchema>;
