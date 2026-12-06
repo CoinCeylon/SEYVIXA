@@ -33,6 +33,7 @@ import { APPROVAL_TTL_MS, REFUND_DEADLINE_OFFSET_MS, type EscrowConfig } from ".
 import { loadValidGrant } from "./grants.ts";
 import { getOwnedProcurement, getOwnerWallet, listPermissions, listQuotes } from "./owner-scope.ts";
 import { BUDGET_RESERVE_TOOL, checkPolicy, POLICY_VERSION, toCents } from "./policy.ts";
+import { verifyStoredQuoteReadOnly } from "./quote-shield.ts";
 
 export const DEFAULT_DEMO_PAYEE_STUB = "unset";
 
@@ -601,9 +602,16 @@ export async function simulateAction(
     });
   }
 
-  // 5. Quotation Integrity & Amount Comparison check
+  // 5. Quotation Integrity, QuoteShield Ed25519 Verification & Amount Comparison check
+  const quoteShieldCheck =
+    selectedQuote !== null
+      ? await verifyStoredQuoteReadOnly(db, { quoteId: selectedQuote.id, procurementId: procId, now }).catch(() => null)
+      : null;
+  const quoteShieldResult = quoteShieldCheck?.result ?? null;
+
   const quoteExpiredByTime =
-    Boolean(quoteParsed?.expiresAt) && !Number.isNaN(Date.parse(quoteParsed!.expiresAt!)) && now.getTime() >= Date.parse(quoteParsed!.expiresAt!);
+    (Boolean(quoteParsed?.expiresAt) && !Number.isNaN(Date.parse(quoteParsed!.expiresAt!)) && now.getTime() >= Date.parse(quoteParsed!.expiresAt!)) ||
+    quoteShieldResult?.status === "EXPIRED";
   const isQuoteExpired = Boolean(whatIf.quote_expired) || quoteExpiredByTime;
   const amountChangedFromQuote =
     selectedQuote !== null && toCents(effectiveAmountLkr) !== toCents(selectedQuote.amount);
@@ -612,17 +620,28 @@ export async function simulateAction(
     pushCode("QUOTE_MISSING");
     checks.push({
       key: "quotation_integrity",
-      label: "Quotation Integrity & Validity",
+      label: "Quotation Integrity & QuoteShield",
       status: "FAIL",
       authority: "DETERMINISTIC_SERVER",
       reason_code: "QUOTE_MISSING",
       detail: "No stored supplier quotation exists for this procurement.",
     });
+  } else if (quoteShieldCheck?.hasSignedRevision && quoteShieldResult && quoteShieldResult.status !== "VERIFIED") {
+    const qsCode = quoteShieldResult.reason_codes[0] ?? "QUOTE_SIGNATURE_INVALID";
+    pushCode(qsCode);
+    checks.push({
+      key: "quotation_integrity",
+      label: "Quotation Integrity & QuoteShield",
+      status: "FAIL",
+      authority: "DETERMINISTIC_SERVER",
+      reason_code: qsCode,
+      detail: `QuoteShield ${quoteShieldResult.status} (${quoteShieldResult.reason_codes.join(", ")}). Signed quotation failed cryptographic or integrity checks.`,
+    });
   } else if (isQuoteExpired) {
     pushCode("QUOTE_EXPIRED");
     checks.push({
       key: "quotation_integrity",
-      label: "Quotation Integrity & Validity",
+      label: "Quotation Integrity & QuoteShield",
       status: "FAIL",
       authority: whatIf.quote_expired ? "HYPOTHETICAL_ASSUMPTION" : "DETERMINISTIC_SERVER",
       reason_code: "QUOTE_EXPIRED",
@@ -632,21 +651,34 @@ export async function simulateAction(
     pushCode("QUOTE_AMOUNT_MISMATCH");
     checks.push({
       key: "quotation_integrity",
-      label: "Quotation Integrity & Validity",
+      label: "Quotation Integrity & QuoteShield",
       status: "FAIL",
       authority: whatIf.amount_lkr !== undefined ? "HYPOTHETICAL_ASSUMPTION" : "DETERMINISTIC_SERVER",
       reason_code: "QUOTE_AMOUNT_MISMATCH",
       detail: `Simulated total LKR ${effectiveAmountLkr} does not match stored quote LKR ${selectedQuote!.amount} (D44 forbids amount drift at evaluate).`,
     });
+  } else if (quoteShieldResult?.prompt_injection_detected) {
+    pushCode("QUOTE_PROMPT_INJECTION_DETECTED");
+    checks.push({
+      key: "quotation_integrity",
+      label: "Quotation Integrity & QuoteShield",
+      status: "FAIL",
+      authority: "DETERMINISTIC_SERVER",
+      reason_code: "QUOTE_PROMPT_INJECTION_DETECTED",
+      detail: "QuoteShield detected prompt-injection / instruction-smuggling patterns in quotation content.",
+    });
   } else {
     checks.push({
       key: "quotation_integrity",
-      label: "Quotation Integrity & Validity",
+      label: "Quotation Integrity & QuoteShield",
       status: selectedQuote ? "PASS" : "NOT_APPLICABLE",
       authority: "DETERMINISTIC_SERVER",
-      detail: selectedQuote
-        ? `Matches stored quote ${selectedQuote.id.slice(0, 8)}... (LKR ${selectedQuote.amount}; unverified commercial claim until QuoteShield signing).`
-        : "Not applicable to settlement-only action.",
+      detail:
+        quoteShieldResult?.status === "VERIFIED"
+          ? `QuoteShield VERIFIED Ed25519 rev #${quoteShieldResult.revision_number} (hash ${quoteShieldResult.quote_hash.slice(0, 12)}…, key ${quoteShieldResult.signing_key_id}).`
+          : selectedQuote
+            ? `Matches stored quote ${selectedQuote.id.slice(0, 8)}... (LKR ${selectedQuote.amount}; unsigned legacy quote).`
+            : "Not applicable to settlement-only action.",
     });
   }
 
@@ -1179,6 +1211,7 @@ export async function simulateAction(
     requires_new_approval: requiresNewApproval,
     approval_status_note: approvalStatusNote,
     explanation,
+    quote_shield: quoteShieldResult,
     limitations: [
       "Read-only preview only — zero DB writes, zero tickets, zero nonces or approvals consumed, and zero on-chain submissions.",
       "Simulated LKR budget — not real money. Cardano testnet — test ADA has no monetary value and never settles LKR purchases.",
