@@ -6,6 +6,8 @@ import { z } from "zod";
 import {
   type BudgetStub,
   type BudgetSummary,
+  actionTwinSimulateRequestSchema,
+  actionTwinSimulationResultSchema,
   createProcurementRequestSchema,
   createQuoteRequestSchema,
   gatewayRequestSchema,
@@ -74,12 +76,16 @@ import {
   DEMO_OWNER_ID,
   LoginLimiter,
   SESSION_TTL_MS,
+  SIMULATE_MAX_PER_WINDOW,
+  SIMULATE_WINDOW_MS,
   SessionStore,
+  SlidingWindowRateLimiter,
   loginMatches,
   readSessionCookie,
   sessionCookieHeader,
   type OwnerLogin,
 } from "./session.ts";
+import { simulateAction, type ActionTwinExplanationEnhancer } from "./action-twin.ts";
 
 // Returns the session's owner id, or null when there is no valid session (T2.1, decisions D19 and D35).
 export type GetSessionOwnerId = (request: FastifyRequest) => Promise<string | null>;
@@ -155,6 +161,9 @@ export type AppOptions = {
   // Read-only budget summary for GET /api/procurements/:id (guide 4.3 getBudget, Prabhath's T4.3). Until it is
   // connected the route returns a clearly marked stub, never made-up numbers.
   getBudget?: (procurementId: string) => Promise<BudgetSummary>;
+  // ActionTwin AI (AQT2, AQT3): optional Gemini explainer & simulate rate limit override for tests.
+  actionTwinExplainer?: ActionTwinExplanationEnhancer;
+  simulateRateLimitMax?: number;
   logger?: false | { stream?: NodeJS.WritableStream; level?: string };
   now?: () => Date;
 };
@@ -166,6 +175,11 @@ export function buildApp(options: AppOptions): FastifyInstance {
   const now = options.now ?? (() => new Date());
   const sessions = new SessionStore(now);
   const limiter = new LoginLimiter(now);
+  const simulateLimiter = new SlidingWindowRateLimiter(
+    now,
+    options.simulateRateLimitMax ?? SIMULATE_MAX_PER_WINDOW,
+    SIMULATE_WINDOW_MS,
+  );
 
   // The one source of owner identity. Reads only the session cookie and fails closed.
   const getSessionOwnerId: GetSessionOwnerId = async (request) => {
@@ -489,15 +503,65 @@ export function buildApp(options: AppOptions): FastifyInstance {
     const id = params.data.id.toLowerCase();
     const procurement = await getOwnedProcurement(db, ownerId, id);
     if (procurement === null) return reply.code(404).send({ error: "NOT_FOUND" });
+    const quotes = await listQuotes(db, ownerId, id);
+    const summary = await settlementSummary(db, ownerId, id);
+    let actionTwinBaseline = undefined;
+    if (quotes.length > 0 || summary.actions.length > 0) {
+      const sim = await simulateAction(
+        db,
+        ownerId,
+        {
+          procurement_id: id,
+          action_type: "ESCROW_LOCK",
+          ...(quotes[0] ? { quote_id: quotes[0].id } : {}),
+        },
+        { integrityKey, escrow: options.escrow, now },
+      ).catch(() => null);
+      if (sim?.ok) actionTwinBaseline = sim.result;
+    }
     const response = procurementDetailResponseSchema.parse({
       procurement,
-      quotes: await listQuotes(db, ownerId, id),
+      quotes,
       permissions: await listPermissions(db, ownerId),
       decision_log: await listDecisionLog(db, ownerId, id),
       budget: options.getBudget === undefined ? budgetStub : await options.getBudget(id),
-      ...await settlementSummary(db, ownerId, id),
+      ...summary,
+      ...(actionTwinBaseline ? { action_twin: actionTwinBaseline } : {}),
     });
     return reply.code(200).send(response);
+  });
+
+  // ActionTwin AI (AQT2, AQT3, Blueprint §7 addendum): strict owner-session-only, rate-limited,
+  // pure read-only digital-twin simulation. Zero DB writes, zero tickets, zero approvals consumed.
+  app.post("/api/actions/simulate", async (request, reply) => {
+    const ownerId = await sessionOwner(request);
+    if (ownerId === null) return reply.code(401).send({ error: "UNAUTHENTICATED" });
+    const retryAfter = simulateLimiter.consume(ownerId);
+    if (retryAfter > 0) {
+      reply.header("Retry-After", String(retryAfter));
+      return reply.code(429).send({ error: "TOO_MANY_ATTEMPTS" });
+    }
+    const body = actionTwinSimulateRequestSchema.safeParse(request.body);
+    if (!body.success) return reply.code(400).send({ error: "INVALID_REQUEST" });
+    const sim = await simulateAction(db, ownerId, body.data, {
+      integrityKey,
+      escrow: options.escrow,
+      now,
+      explainer: options.actionTwinExplainer,
+    });
+    if (!sim.ok) return reply.code(sim.status).send({ error: sim.error });
+    request.log.info(
+      {
+        event: "action_twin_simulated",
+        owner_id: ownerId,
+        procurement_id: sim.result.procurement_id,
+        action_type: body.data.action_type,
+        simulation_outcome: sim.result.simulation_outcome,
+        is_hypothetical: sim.result.is_hypothetical,
+      },
+      "action twin simulated",
+    );
+    return reply.code(200).send(actionTwinSimulationResultSchema.parse(sim.result));
   });
 
   // Store a supplier quote for one of the owner's procurements (T1.6, Blueprint 7). quote_data is untrusted supplier
