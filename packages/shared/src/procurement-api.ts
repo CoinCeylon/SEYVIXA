@@ -17,6 +17,7 @@ import {
   textSchema,
   timestampSchema,
 } from "./primitives.ts";
+import { actionTwinSimulationResultSchema } from "./action-twin.ts";
 
 const MAX_QUOTE_DATA_BYTES = 8 * 1024;
 
@@ -90,5 +91,7 @@ export const procurementDetailResponseSchema = z.strictObject({
   actions: z.array(actionSchema.pick({ id: true, action_type: true, status: true, external_ref: true })).default([]),
   settlements: z.array(chainTransactionSchema).default([]),
   receipt_id: idSchema.nullable().default(null),
+  // ActionTwin AI (AQT2/AQT3): read-only baseline snapshot; never authorises execution.
+  action_twin: actionTwinSimulationResultSchema.optional(),
 });
 export type ProcurementDetailResponse = z.infer<typeof procurementDetailResponseSchema>;

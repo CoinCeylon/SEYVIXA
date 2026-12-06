@@ -35,13 +35,28 @@ export interface ActionItem {
   nonce: string;
 }
 
+export interface QuoteChoice {
+  readonly id: string;
+  readonly supplier_id: string;
+  readonly amount: string;
+  readonly quote_data: unknown;
+}
+
 export interface ApprovalPanelProps {
   action?: ActionItem;
+  /** Live procurement ID from GET /api/procurements/:id so evaluation never sends mock action.json's ID. */
+  procurementId?: string;
+  /** Live quotes list so the owner can choose any quotation rather than hardcoded quotes[0]. */
+  quotes?: ReadonlyArray<QuoteChoice>;
+  /** Callback when the owner changes the selected quotation in the UI. */
+  onSelectQuoteId?: (quoteId: string) => void;
+  /** Callback when gateway evaluation produces an action_id. */
+  onEvaluatedActionId?: (actionId: string) => void;
   /** Optional server-evaluated action_id (from POST /api/actions/evaluate). */
   initialActionId?: string;
   /** Optional server-computed SHA-256 action_hash (from POST /api/actions/evaluate). */
   serverActionHash?: string;
-  /** First available quote_id from GET /api/procurements/:id to allow evaluating ESCROW_LOCK live. */
+  /** Currently selected quote_id from GET /api/procurements/:id to allow evaluating ESCROW_LOCK live. */
   quoteId?: string;
   /** True when Screen 2 is displaying mock data rather than live gateway state. */
   isMockSource?: boolean;
@@ -56,7 +71,11 @@ export interface ApprovalPanelProps {
 const DEFAULT_MOCK_ACTION_ID = '90000000-0000-4000-8000-000000000001';
 
 export default function ApprovalPanel({
-  action = defaultAction as ActionItem,
+  action: actionProp,
+  procurementId,
+  quotes,
+  onSelectQuoteId,
+  onEvaluatedActionId,
   initialActionId,
   serverActionHash,
   quoteId,
@@ -67,14 +86,20 @@ export default function ApprovalPanel({
   initialErrorMessage,
   initialApprovedSession,
 }: ApprovalPanelProps) {
+  const hasExplicitActionProp = actionProp !== undefined;
+  const action = actionProp ?? (defaultAction as ActionItem);
   const actionIdInputId = useId();
+  const quoteSelectId = useId();
 
   const [phase, setPhase] = useState<ApprovalPanelPhase>(
     initialPhase ?? (isLoading ? 'loading' : 'ready')
   );
   const [actionId, setActionId] = useState<string>(initialActionId ?? (isMockSource ? DEFAULT_MOCK_ACTION_ID : ''));
   const [computedHash, setComputedHash] = useState<string>(serverActionHash ?? '');
-  const [isActionMock, setIsActionMock] = useState<boolean>(serverActionHash === undefined);
+  const [isEvaluatedLive, setIsEvaluatedLive] = useState<boolean>(Boolean(serverActionHash || initialActionId));
+  const [isActionMock, setIsActionMock] = useState<boolean>(
+    serverActionHash === undefined && (isMockSource || hasExplicitActionProp)
+  );
 
   const [walletAddress, setWalletAddress] = useState<string | null>(
     initialApprovedSession?.wallet_address ?? null
@@ -100,10 +125,19 @@ export default function ApprovalPanel({
     setPhase((prev) => (prev === 'loading' ? 'ready' : prev));
   }, [isLoading]);
 
-  // Compute genuine SHA-256 over RFC 8785 canonical JSON when no server hash was passed.
+  // Compute genuine SHA-256 over RFC 8785 canonical JSON ONLY in mock mode or when an explicit action prop is provided.
+  // In live gateway mode without an evaluated action, never compute a hash over expired mock `action.json`.
   useEffect(() => {
     if (serverActionHash) {
       setComputedHash(serverActionHash.toLowerCase());
+      setIsActionMock(false);
+      setIsEvaluatedLive(true);
+      return;
+    }
+    if (!isMockSource && !hasExplicitActionProp) {
+      if (!isEvaluatedLive) {
+        setComputedHash('');
+      }
       setIsActionMock(false);
       return;
     }
@@ -123,10 +157,18 @@ export default function ApprovalPanel({
     return () => {
       cancelled = true;
     };
-  }, [action, serverActionHash]);
+  }, [action, serverActionHash, isMockSource, hasExplicitActionProp, isEvaluatedLive]);
+
+  const effectiveProcurementId = procurementId || action.procurement_id;
+  const selectedQuote = useMemo(
+    () => (quotes ?? []).find((q) => q.id === quoteId) ?? (quotes && quotes.length > 0 ? quotes[0] : undefined),
+    [quotes, quoteId],
+  );
+  const showLiveUnevaluatedPrompt = !isMockSource && !hasExplicitActionProp && !isEvaluatedLive && !serverActionHash;
 
   const canonicalMessagePreview = useMemo(() => {
     if (!computedHash || computedHash.length !== 64) return '';
+    if (!isMockSource && !hasExplicitActionProp) return '';
     try {
       return buildCanonicalApprovalMessage({
         action_hash: computedHash,
@@ -136,7 +178,7 @@ export default function ApprovalPanel({
     } catch {
       return '';
     }
-  }, [computedHash, action.nonce, action.expiry]);
+  }, [computedHash, action.nonce, action.expiry, isMockSource, hasExplicitActionProp]);
 
   const handleConnectWallet = async () => {
     setErrorCode(null);
@@ -160,16 +202,16 @@ export default function ApprovalPanel({
   };
 
   const handleEvaluateLockFromQuote = async () => {
-    if (!quoteId) return;
+    if (!quoteId || !effectiveProcurementId) return;
     setIsEvaluating(true);
     setErrorCode(null);
     setErrorMessage(null);
     try {
       const res = await postEvaluateEscrow({
         tool: 'ESCROW_LOCK',
-        resource: `escrows/${action.procurement_id}`,
+        resource: `escrows/${effectiveProcurementId}`,
         parameters: {
-          procurement_id: action.procurement_id,
+          procurement_id: effectiveProcurementId,
           quote_id: quoteId,
         },
       });
@@ -182,8 +224,10 @@ export default function ApprovalPanel({
       if (res.action_id && res.action_hash) {
         setActionId(res.action_id);
         setComputedHash(res.action_hash);
+        setIsEvaluatedLive(true);
         setIsActionMock(false);
         setPhase('ready');
+        onEvaluatedActionId?.(res.action_id);
       }
     } catch (err: unknown) {
       const code =
@@ -223,7 +267,7 @@ export default function ApprovalPanel({
     setSignatureHex(outcome.signature);
     const sessionRecord: StoredApprovedLockSession = {
       action_id: outcome.response.action_id,
-      procurement_id: action.procurement_id,
+      procurement_id: effectiveProcurementId,
       action_hash: outcome.response.action_hash,
       ticket: outcome.response.ticket,
       ticket_expires_at: outcome.response.ticket_expires_at,
@@ -322,35 +366,70 @@ export default function ApprovalPanel({
         </div>
       </div>
 
-      {/* Wallet Connection & Registration Status (Option A: No registration screen) */}
-      <div className="mb-6 p-3.5 rounded-lg border border-border bg-muted/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-        <div className="space-y-0.5">
-          <span className="font-semibold text-foreground block">Owner CIP-30 Wallet (Preprod Testnet):</span>
-          {walletAddress ? (
-            <span className="font-mono text-foreground break-all block">{walletAddress}</span>
-          ) : (
-            <span className="text-muted-foreground block">{walletStatusNote}</span>
-          )}
-        </div>
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          {quoteId && !isMockSource && (
+      {/* Wallet Connection & Quote Evaluation Controls */}
+      <div className="mb-6 p-3.5 rounded-lg border border-border bg-muted/20 space-y-3 text-xs">
+        {!isMockSource && quotes && quotes.length > 0 && (
+          <div className="flex flex-col sm:flex-row sm:items-end gap-3 border-b border-border pb-3">
+            <div className="flex-1">
+              <label htmlFor={quoteSelectId} className="block text-xs font-semibold text-foreground mb-1">
+                Supplier Quotation for <code className="font-mono">ESCROW_LOCK</code>
+              </label>
+              <select
+                id={quoteSelectId}
+                value={quoteId ?? selectedQuote?.id ?? ''}
+                onChange={(e) => onSelectQuoteId?.(e.target.value)}
+                disabled={isEvaluating || phase === 'signing' || phase === 'approved'}
+                className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-60"
+              >
+                {quotes.map((q) => {
+                  const qData =
+                    q.quote_data && typeof q.quote_data === 'object' && !Array.isArray(q.quote_data)
+                      ? (q.quote_data as Record<string, unknown>)
+                      : {};
+                  const name =
+                    typeof qData.supplier_name === 'string'
+                      ? qData.supplier_name
+                      : `Supplier ${q.supplier_id.slice(0, 8)}`;
+                  return (
+                    <option key={q.id} value={q.id}>
+                      {name} — {formatLkr(q.amount)} ({q.id.slice(0, 8)}…)
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+          </div>
+        )}
+
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-0.5">
+            <span className="font-semibold text-foreground block">Owner CIP-30 Wallet (Preprod Testnet):</span>
+            {walletAddress ? (
+              <span className="font-mono text-foreground break-all block">{walletAddress}</span>
+            ) : (
+              <span className="text-muted-foreground block">{walletStatusNote}</span>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {quoteId && !isMockSource && (
+              <button
+                type="button"
+                onClick={handleEvaluateLockFromQuote}
+                disabled={isEvaluating || phase === 'signing'}
+                className="px-3 py-1.5 rounded-md border border-slate-300 bg-white text-slate-800 font-medium hover:bg-slate-50 disabled:opacity-50"
+              >
+                {isEvaluating ? 'Evaluating ESCROW_LOCK...' : 'Evaluate ESCROW_LOCK from Quote'}
+              </button>
+            )}
             <button
               type="button"
-              onClick={handleEvaluateLockFromQuote}
-              disabled={isEvaluating || phase === 'signing'}
+              onClick={handleConnectWallet}
+              disabled={phase === 'signing'}
               className="px-3 py-1.5 rounded-md border border-slate-300 bg-white text-slate-800 font-medium hover:bg-slate-50 disabled:opacity-50"
             >
-              {isEvaluating ? 'Evaluating ESCROW_LOCK...' : 'Evaluate ESCROW_LOCK from Quote'}
+              {walletAddress ? 'Reconnect Wallet' : 'Connect CIP-30 Wallet'}
             </button>
-          )}
-          <button
-            type="button"
-            onClick={handleConnectWallet}
-            disabled={phase === 'signing'}
-            className="px-3 py-1.5 rounded-md border border-slate-300 bg-white text-slate-800 font-medium hover:bg-slate-50 disabled:opacity-50"
-          >
-            {walletAddress ? 'Reconnect Wallet' : 'Connect CIP-30 Wallet'}
-          </button>
+          </div>
         </div>
       </div>
 
@@ -380,7 +459,93 @@ export default function ApprovalPanel({
         />
       </div>
 
-      {/* Exact Stored Action Details */}
+      {showLiveUnevaluatedPrompt ? (
+        <div className="mb-6 rounded-xl border border-slate-200 bg-slate-50 p-5 space-y-4">
+          <div className="space-y-1">
+            <h3 className="text-sm font-semibold text-slate-900 uppercase tracking-wider">
+              Live Quote Ready for Gateway Evaluation
+            </h3>
+            <p className="text-xs text-slate-600">
+              No stored action has been evaluated yet for procurement{' '}
+              <code className="font-mono">{effectiveProcurementId}</code>. Click{' '}
+              <strong>Evaluate ESCROW_LOCK from Quote</strong> above to create an authoritative gateway action before signing with your CIP-30 wallet.
+            </p>
+          </div>
+
+          {selectedQuote ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+              <div className="rounded-lg border border-slate-200 bg-white p-3">
+                <span className="text-slate-500 block mb-1">Procurement ID</span>
+                <span className="font-mono text-slate-900 break-all">{effectiveProcurementId}</span>
+              </div>
+              <div className="rounded-lg border border-slate-200 bg-white p-3">
+                <span className="text-slate-500 block mb-1">Selected Quote ID</span>
+                <span className="font-mono text-slate-900 break-all">{selectedQuote.id}</span>
+              </div>
+              <div className="rounded-lg border border-slate-200 bg-white p-3">
+                <span className="text-slate-500 block mb-1">Supplier ID</span>
+                <span className="font-mono text-slate-900 break-all">{selectedQuote.supplier_id}</span>
+              </div>
+              <div className="rounded-lg border border-slate-200 bg-white p-3">
+                <span className="text-slate-500 block mb-1">Quoted Simulated LKR</span>
+                <span className="font-mono font-semibold text-slate-900">{formatLkr(selectedQuote.amount)}</span>
+              </div>
+            </div>
+          ) : (
+            <p className="text-xs text-slate-600">No supplier quotations found on this procurement yet.</p>
+          )}
+        </div>
+      ) : !isMockSource && !hasExplicitActionProp ? (
+        <div className="space-y-4 mb-6">
+          <h3 className="text-sm font-semibold text-foreground uppercase tracking-wider">
+            Live Gateway Evaluated Action Specification
+          </h3>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="bg-muted/40 p-3 rounded-lg border border-border">
+              <span className="text-xs text-muted-foreground block mb-1">Procurement ID</span>
+              <span className="text-xs font-mono font-medium text-foreground break-all block">
+                {effectiveProcurementId}
+              </span>
+            </div>
+            <div className="bg-muted/40 p-3 rounded-lg border border-border">
+              <span className="text-xs text-muted-foreground block mb-1">Selected Quote ID</span>
+              <span className="text-xs font-mono font-medium text-foreground break-all block">
+                {selectedQuote?.id ?? quoteId ?? 'Gateway action'}
+              </span>
+            </div>
+            <div className="bg-muted/40 p-3 rounded-lg border border-border">
+              <span className="text-xs text-muted-foreground block mb-1">Supplier ID</span>
+              <span className="text-xs font-mono font-medium text-foreground break-all block">
+                {selectedQuote?.supplier_id ?? 'Authoritative gateway record'}
+              </span>
+            </div>
+            <div className="bg-muted/40 p-3 rounded-lg border border-border">
+              <span className="text-xs text-muted-foreground block mb-1">Quoted Simulated LKR</span>
+              <span className="text-xs font-mono font-semibold text-foreground break-all block">
+                {selectedQuote ? formatLkr(selectedQuote.amount) : 'Per gateway record'}
+              </span>
+            </div>
+          </div>
+          <div className="bg-background rounded-lg border border-border p-4 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Gateway-Computed Canonical Action Hash (SHA-256)
+              </span>
+              <button
+                type="button"
+                onClick={handleCopyHash}
+                className="text-xs text-muted-foreground hover:text-foreground transition-colors font-mono"
+              >
+                {copied ? 'Copied!' : 'Copy Hash'}
+              </button>
+            </div>
+            <div className="p-3 bg-muted/60 rounded border border-border font-mono text-xs text-foreground break-all select-all">
+              {computedHash}
+            </div>
+          </div>
+        </div>
+      ) : (
+      /* Exact Stored Action Details (Mock Fixture or Explicit Action Prop) */
       <div className="space-y-4 mb-6">
         <h3 className="text-sm font-semibold text-foreground uppercase tracking-wider">Stored Action Specification</h3>
 
@@ -500,6 +665,7 @@ export default function ApprovalPanel({
           )}
         </div>
       </div>
+      )}
 
       {/* Rejected Error Banner (assertive alert with real error code) */}
       {viewModel.showErrorBanner && errorCode && (
