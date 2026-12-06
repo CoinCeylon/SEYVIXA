@@ -225,6 +225,26 @@ describe("QuoteShield AI — QS-01..QS-14 Security, Ed25519, Immutability & Acti
       /revoked supplier signing key cannot be reactivated/,
     );
     await db.query("ROLLBACK TO SAVEPOINT sp_reactivate");
+
+    // Atomic rotation guard: attempting to rotate a REVOKED key fails and inserts ZERO new keys
+    const pair3 = generateSupplierEd25519KeyPair();
+    const ch3 = await issueSupplierKeyChallenge(db, { supplierId: supplierAId, ownerId }, clock);
+    const pop3 = signEd25519MessageHex(ch3.message, pair3.privateKeyPem);
+    const badRotate = await rotateSupplierSigningKey(
+      db,
+      {
+        supplierId: supplierAId,
+        ownerId,
+        oldKeyId: pair2.keyId,
+        challengeId: ch3.challengeId,
+        newPublicKeyPem: pair3.publicKeyPem,
+        proofOfPossessionSig: pop3,
+      },
+      clock,
+    );
+    assert.equal(badRotate.ok, false);
+    const keyCount = await db.query("SELECT count(*)::int AS n FROM supplier_signing_keys WHERE key_id = $1", [pair3.keyId]);
+    assert.equal(keyCount.rows[0]!.n, 0);
   });
 
   test("QS-03, QS-04 & QS-13: signed quote stores append-only revision, exposes separate evidence, and enforces (quote_id, quote_revision, quote_hash) action binding", async () => {

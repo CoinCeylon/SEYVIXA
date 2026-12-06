@@ -233,7 +233,9 @@ export async function executeAction(
         });
         if (qs === null) return { denied: "PAYLOAD_HASH_MISMATCH" };
         if (qs.hasSignedRevision || qs.supplierHasEnrolledKey) {
-          if (!qs.bindingOk) return { denied: "PAYLOAD_HASH_MISMATCH" };
+          if (typeof row.quote_revision !== "number" || typeof row.quote_hash !== "string" || !qs.bindingOk) {
+            return { denied: "PAYLOAD_HASH_MISMATCH" };
+          }
           if (qs.result.status !== "VERIFIED") return { denied: "ACTION_NOT_EXECUTABLE" };
         }
       }
