@@ -1,4 +1,5 @@
 import React from 'react';
+import { consoleUrl } from '../../lib/console';
 import { ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
@@ -25,13 +26,13 @@ export const EmbeddedTrustSection: React.FC = () => {
             </p>
             
             <div className="pt-2">
-              <Link 
-                to="/app/overview" 
+              <a 
+                href={consoleUrl("/workspace")} 
                 className="inline-flex items-center gap-2 text-sm font-semibold text-[#111118] hover:text-[#7066D8] transition-colors group"
               >
                 <span>Explore SEYVIXA embedded</span>
                 <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
-              </Link>
+              </a>
             </div>
           </div>
 
@@ -51,41 +52,41 @@ export const EmbeddedTrustSection: React.FC = () => {
 
         {/* Bottom 4 Feature Links with Top Borders (Matching Screenshot 3 exactly) */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-8 pt-8 border-t border-[#E8E8EE]">
-          <Link to="/app/security" className="group space-y-1.5 block">
+          <a href={consoleUrl("/trust")} className="group space-y-1.5 block">
             <h3 className="text-sm font-bold text-[#111118] group-hover:text-[#7066D8] transition-colors">
               Analytics Chat API
             </h3>
             <p className="text-xs text-[#707074] leading-relaxed">
               Build a fully custom AI analytics experience inside your application.
             </p>
-          </Link>
+          </a>
 
-          <Link to="/app/passports" className="group space-y-1.5 block">
+          <a href={consoleUrl("/settlement")} className="group space-y-1.5 block">
             <h3 className="text-sm font-bold text-[#111118] group-hover:text-[#7066D8] transition-colors">
               Embedded iframes
             </h3>
             <p className="text-xs text-[#707074] leading-relaxed">
               Analytics Chat and Dashboard iframes — the fastest path to market.
             </p>
-          </Link>
+          </a>
 
-          <Link to="/app/authority" className="group space-y-1.5 block">
+          <a href={consoleUrl("/trust")} className="group space-y-1.5 block">
             <h3 className="text-sm font-bold text-[#111118] group-hover:text-[#7066D8] transition-colors">
               Creator Mode
             </h3>
             <p className="text-xs text-[#707074] leading-relaxed">
               Full workbook and dashboard creation, embedded inside your product.
             </p>
-          </Link>
+          </a>
 
-          <Link to="/app/escrow" className="group space-y-1.5 block">
+          <a href={consoleUrl("/settlement")} className="group space-y-1.5 block">
             <h3 className="text-sm font-bold text-[#111118] group-hover:text-[#7066D8] transition-colors">
               Core Data APIs
             </h3>
             <p className="text-xs text-[#707074] leading-relaxed">
               Maximum control at the data layer: build any custom analytics UI.
             </p>
-          </Link>
+          </a>
         </div>
 
       </div>

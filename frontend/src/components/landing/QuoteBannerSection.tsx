@@ -1,4 +1,5 @@
 import React from 'react';
+import { consoleUrl } from '../../lib/console';
 import { ArrowRight, ShieldCheck } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
@@ -24,13 +25,13 @@ export const QuoteBannerSection: React.FC = () => {
           <p className="text-xs text-[#707074]">Chief Information Security Officer & AI Governance Lead</p>
         </div>
 
-        <Link 
-          to="/app/overview" 
+        <a 
+          href={consoleUrl("/workspace")} 
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#7066D8] hover:text-[#5349B5] pt-2"
         >
           <span>Read the architecture case study</span>
           <ArrowRight className="w-3.5 h-3.5" />
-        </Link>
+        </a>
 
       </div>
     </section>

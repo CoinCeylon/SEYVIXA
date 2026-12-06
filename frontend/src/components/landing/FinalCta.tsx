@@ -1,4 +1,5 @@
 import React from 'react';
+import { consoleUrl } from '../../lib/console';
 import { ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
@@ -14,12 +15,12 @@ export const FinalCta: React.FC = () => {
 
         {/* Action Buttons: Matching Screenshot exactly */}
         <div className="flex flex-wrap items-center justify-center gap-3">
-          <Link 
-            to="/app/overview" 
+          <a 
+            href={consoleUrl("/workspace")} 
             className="px-5 py-2.5 bg-white text-[#111118] rounded-lg text-sm font-semibold hover:bg-[#F0F0F5] transition-all shadow-xs"
           >
             Get started
-          </Link>
+          </a>
           <a 
             href="#diagram" 
             className="px-5 py-2.5 bg-[#161722] text-white border border-[#2B2B3E] rounded-lg text-sm font-semibold hover:bg-[#1E1F2E] hover:border-[#3D3E52] transition-all"
@@ -80,13 +81,13 @@ export const FinalCta: React.FC = () => {
 
         {/* Bottom Link: Matching Screenshot exactly */}
         <div className="pt-2">
-          <Link 
-            to="/app/overview" 
+          <a 
+            href={consoleUrl("/workspace")} 
             className="text-xs sm:text-sm font-medium text-[#A0A0B0] hover:text-white transition-colors inline-flex items-center gap-1.5"
           >
             <span>Or read the docs</span>
             <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
+          </a>
         </div>
 
       </div>

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { consoleUrl } from '../../lib/console';
 import { Play, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
@@ -41,9 +42,9 @@ export const HeroSection: React.FC = () => {
 
         {/* Buttons Row (Matching Cube.dev buttons exactly) */}
         <div className="flex flex-wrap items-center gap-3 pt-1">
-          <Link to="/app/overview" className="cube-btn-primary">
+          <a href={consoleUrl("/workspace")} className="cube-btn-primary">
             Get started
-          </Link>
+          </a>
           <a href="#diagram" className="cube-btn-secondary">
             Request a demo
           </a>
