@@ -1,0 +1,156 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --font: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    --fg-primary: #111118;
+    --fg-secondary: #707074;
+    --bg-primary: #FFFFFF;
+    --bg-secondary: #F8F8FC;
+    --border-default: #E8E8EE;
+    --accent-purple: #7066D8;
+    --accent-lavender: #E9E8FF;
+    --radius-default: 8px;
+    --radius-card: 16px;
+    --radius-modal: 24px;
+  }
+
+  * {
+    border-color: var(--border-default);
+  }
+
+  body {
+    background-color: var(--bg-primary);
+    color: var(--fg-primary);
+    font-family: var(--font);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+}
+
+/* Cube.dev Typography Classes */
+.t-eyebrow {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #7066D8;
+}
+
+.t-heading-xl {
+  font-family: 'Inter', sans-serif;
+  font-size: clamp(38px, 5vw, 64px);
+  line-height: 1.08;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: #111118;
+  text-wrap: balance;
+}
+
+.t-heading-lg {
+  font-family: 'Inter', sans-serif;
+  font-size: clamp(28px, 3.5vw, 42px);
+  line-height: 1.15;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  color: #111118;
+}
+
+.t-body-lead {
+  font-size: clamp(16px, 1.8vw, 19px);
+  line-height: 1.55;
+  color: #55555C;
+  letter-spacing: -0.01em;
+}
+
+/* Cube.dev Buttons */
+.cube-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background-color: #111118;
+  color: #FFFFFF;
+  border: 1px solid #111118;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  padding: 9px 18px;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+  cursor: pointer;
+}
+.cube-btn-primary:hover {
+  background-color: #262635;
+  border-color: #262635;
+}
+
+.cube-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background-color: #FFFFFF;
+  color: #111118;
+  border: 1px solid #E8E8EE;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  padding: 9px 18px;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+  cursor: pointer;
+}
+.cube-btn-secondary:hover {
+  background-color: #F8F8FC;
+  border-color: #D4D4DE;
+}
+
+/* Shimmer Animation used in Cube.dev CTA */
+@keyframes textShimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.t-shimmer {
+  background: linear-gradient(90deg, #FFFFFF 0%, #C4B5FD 50%, #FFFFFF 100%);
+  background-size: 200% auto;
+  color: transparent;
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation: textShimmer 6s linear infinite;
+}
+
+/* Wires and Connecting Animations in Diagram */
+@keyframes wirePulse {
+  0% { stroke-dashoffset: 24; }
+  100% { stroke-dashoffset: 0; }
+}
+
+.animate-wire {
+  stroke-dasharray: 6 6;
+  animation: wirePulse 1.2s linear infinite;
+}
+
+/* Subtle grid line background used in Cube.dev */
+.bg-grid-pattern {
+  background-size: 48px 48px;
+  background-image: 
+    linear-gradient(to right, rgba(17, 17, 24, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(17, 17, 24, 0.04) 1px, transparent 1px);
+}
+
+.bg-grid-pattern-dark {
+  background-size: 48px 48px;
+  background-image: 
+    linear-gradient(to right, rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+}
