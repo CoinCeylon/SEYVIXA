@@ -192,3 +192,113 @@ test('AT-UI-05: ApprovalPanel preserves MOCK ACTION FIXTURE disclosure in explic
   });
   assert.match(html, /MOCK ACTION FIXTURE/);
 });
+
+test('QS-UI-01: ActionTwinPanel renders QuoteShield VERIFIED Ed25519 evidence separately from receipt.v0', () => {
+  const detail = getMockProcurementDetail();
+  const sim = {
+    ...buildOfflineActionTwinPreview({
+      detail,
+      request: {
+        procurement_id: detail.procurement.id,
+        action_type: 'ESCROW_LOCK',
+        quote_id: detail.quotes[0]!.id,
+        language: 'en',
+      },
+      evaluatedAtIso: new Date().toISOString(),
+    }),
+    quote_shield: {
+      quote_id: detail.quotes[0]!.id,
+      procurement_id: detail.procurement.id,
+      supplier_id: detail.quotes[0]!.supplier_id,
+      revision_number: 2,
+      quote_hash: 'b'.repeat(64),
+      status: 'VERIFIED' as const,
+      risk_level: 'LOW' as const,
+      cryptographic_verified: true,
+      signing_key_id: 'supkey_abcdef0123456789',
+      signing_key_fingerprint: 'c'.repeat(64),
+      signing_key_status: 'ACTIVE' as const,
+      payee_bound: true,
+      arithmetic_valid: true,
+      within_validity: true,
+      prompt_injection_detected: false,
+      price_anomaly_detected: false,
+      reason_codes: ['QUOTE_SIGNATURE_VALID' as const],
+      checks: [],
+      fraud_signals: [],
+      verified_at: new Date().toISOString(),
+      evidence_label: 'QuoteShield Cryptographic & Fraud Evidence (separate from receipt.v0)' as const,
+    },
+  };
+
+  const html = render(ActionTwinPanel, {
+    procurementId: detail.procurement.id,
+    detail,
+    selectedQuoteId: detail.quotes[0]!.id,
+    isMockSource: false,
+    initialSimulation: sim,
+  });
+
+  assert.match(html, /QuoteShield AI — Quotation Authenticity/);
+  assert.match(html, /VERIFIED Ed25519/);
+  assert.match(html, /QuoteShield Cryptographic &amp; Fraud Evidence \(separate from receipt\.v0\)/);
+  assert.match(html, /supkey_abcdef0123456789/);
+  assert.match(html, /rev #2/);
+});
+
+test('QS-UI-02: ActionTwinPanel renders QuoteShield REVOKED_KEY and fraud alert banner', () => {
+  const detail = getMockProcurementDetail();
+  const sim = {
+    ...buildOfflineActionTwinPreview({
+      detail,
+      request: {
+        procurement_id: detail.procurement.id,
+        action_type: 'ESCROW_LOCK',
+        quote_id: detail.quotes[0]!.id,
+        language: 'en',
+      },
+      evaluatedAtIso: new Date().toISOString(),
+    }),
+    quote_shield: {
+      quote_id: detail.quotes[0]!.id,
+      procurement_id: detail.procurement.id,
+      supplier_id: detail.quotes[0]!.supplier_id,
+      revision_number: 1,
+      quote_hash: 'd'.repeat(64),
+      status: 'REVOKED_KEY' as const,
+      risk_level: 'CRITICAL' as const,
+      cryptographic_verified: false,
+      signing_key_id: 'supkey_revoked000000001',
+      signing_key_fingerprint: 'e'.repeat(64),
+      signing_key_status: 'REVOKED' as const,
+      payee_bound: true,
+      arithmetic_valid: true,
+      within_validity: true,
+      prompt_injection_detected: true,
+      price_anomaly_detected: false,
+      reason_codes: ['QUOTE_SIGNING_KEY_REVOKED' as const, 'QUOTE_PROMPT_INJECTION_DETECTED' as const],
+      checks: [],
+      fraud_signals: [
+        {
+          code: 'QUOTE_SIGNING_KEY_REVOKED' as const,
+          severity: 'CRITICAL' as const,
+          message: 'Supplier key has been revoked.',
+        },
+      ],
+      verified_at: new Date().toISOString(),
+      evidence_label: 'QuoteShield Cryptographic & Fraud Evidence (separate from receipt.v0)' as const,
+    },
+  };
+
+  const html = render(ActionTwinPanel, {
+    procurementId: detail.procurement.id,
+    detail,
+    selectedQuoteId: detail.quotes[0]!.id,
+    isMockSource: false,
+    initialSimulation: sim,
+  });
+
+  assert.match(html, /REVOKED_KEY/);
+  assert.match(html, /QuoteShield Fraud \/ Integrity Alerts:/);
+  assert.match(html, /QUOTE_SIGNING_KEY_REVOKED/);
+});

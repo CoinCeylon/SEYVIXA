@@ -39,6 +39,7 @@ import {
   supplierExists,
 } from "./owner-scope.ts";
 import { approveAction, type ApprovalFailure } from "./approvals.ts";
+import { listProcurementQuoteAuthenticity, storeQuoteRevision } from "./quote-shield.ts";
 import { createChainExecutors, type ChainPort, type SettlementSucceededHook } from "./chain-actions.ts";
 import type { ConnectorClient } from "./connector-client.ts";
 import { createReadExecutors } from "./read-actions.ts";
@@ -519,6 +520,10 @@ export function buildApp(options: AppOptions): FastifyInstance {
       ).catch(() => null);
       if (sim?.ok) actionTwinBaseline = sim.result;
     }
+    const quoteAuthenticity =
+      quotes.length > 0
+        ? await listProcurementQuoteAuthenticity(db, ownerId, id, now()).catch(() => undefined)
+        : undefined;
     const response = procurementDetailResponseSchema.parse({
       procurement,
       quotes,
@@ -527,6 +532,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
       budget: options.getBudget === undefined ? budgetStub : await options.getBudget(id),
       ...summary,
       ...(actionTwinBaseline ? { action_twin: actionTwinBaseline } : {}),
+      ...(quoteAuthenticity !== undefined ? { quote_authenticity: quoteAuthenticity } : {}),
     });
     return reply.code(200).send(response);
   });
@@ -575,6 +581,15 @@ export function buildApp(options: AppOptions): FastifyInstance {
     if (!(await supplierExists(db, supplierId))) return reply.code(400).send({ error: "INVALID_REQUEST" });
     const stored = await insertQuote(db, ownerId, { procurementId: procurementId.toLowerCase(), supplierId: supplierId.toLowerCase(), amount, quoteData });
     if (stored === null) return reply.code(404).send({ error: "NOT_FOUND" });
+    // QuoteShield AI (AQT5): append immutable quote_revisions record on every stored quotation.
+    await storeQuoteRevision(db, {
+      quoteId: stored.id,
+      procurementId: stored.procurement_id,
+      supplierId: stored.supplier_id,
+      amountLkr: stored.amount,
+      quoteData: stored.quote_data,
+      now: now(),
+    });
     request.log.info({ event: "quote_stored", owner_id: ownerId }, "quote stored");
     return reply.code(201).send(stored);
   });

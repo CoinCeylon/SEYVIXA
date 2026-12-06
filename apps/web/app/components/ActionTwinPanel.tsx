@@ -236,6 +236,10 @@ export default function ActionTwinPanel({
   const quotes = detail?.quotes ?? [];
   const styles = simulation ? outcomeBadgeStyles(simulation.simulation_outcome) : null;
   const clampedUtilBar = simulation ? Math.min(100, Math.max(0, simulation.financial_impact.utilisation_pct)) : 0;
+  const activeQuoteShield =
+    simulation?.quote_shield ??
+    detail?.quote_authenticity?.find((q) => q.quote_id === selectedQuoteId) ??
+    null;
 
   return (
     <section
@@ -563,6 +567,75 @@ export default function ActionTwinPanel({
                   </li>
                 ))}
               </ul>
+            </div>
+          )}
+
+          {/* QuoteShield AI — Separate Verified Quotation Authenticity & Fraud Evidence (AQT4-AQT6) */}
+          {activeQuoteShield && (
+            <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-4 space-y-3 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-sm font-bold text-slate-900">QuoteShield AI — Quotation Authenticity</h3>
+                  <span
+                    className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                      activeQuoteShield.status === 'VERIFIED'
+                        ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
+                        : activeQuoteShield.status === 'UNSIGNED'
+                          ? 'bg-amber-100 text-amber-900 border-amber-300'
+                          : 'bg-red-100 text-red-900 border-red-300'
+                    }`}
+                  >
+                    {activeQuoteShield.status === 'VERIFIED' ? 'VERIFIED Ed25519' : activeQuoteShield.status}
+                  </span>
+                  <span className="inline-flex items-center px-2 py-0.5 rounded border border-slate-300 bg-white font-mono text-[11px] text-slate-800">
+                    Risk: {activeQuoteShield.risk_level}
+                  </span>
+                </div>
+                <span className="text-[11px] text-slate-600">{activeQuoteShield.evidence_label}</span>
+              </div>
+
+              <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4 font-mono text-[11px]">
+                <div className="rounded border border-slate-200 bg-white p-2">
+                  <dt className="text-slate-500">Revision &amp; Quote Hash</dt>
+                  <dd className="text-slate-900 break-all">
+                    rev #{activeQuoteShield.revision_number} · {activeQuoteShield.quote_hash.slice(0, 14)}…
+                  </dd>
+                </div>
+                <div className="rounded border border-slate-200 bg-white p-2">
+                  <dt className="text-slate-500">Supplier Signing Key</dt>
+                  <dd className="text-slate-900 break-all">
+                    {activeQuoteShield.signing_key_id ?? 'None (unsigned)'}
+                    {activeQuoteShield.signing_key_status ? ` (${activeQuoteShield.signing_key_status})` : ''}
+                  </dd>
+                </div>
+                <div className="rounded border border-slate-200 bg-white p-2">
+                  <dt className="text-slate-500">Payee &amp; Arithmetic</dt>
+                  <dd className="text-slate-900">
+                    Payee: {activeQuoteShield.payee_bound ? 'BOUND' : 'UNBOUND'} · Math:{' '}
+                    {activeQuoteShield.arithmetic_valid ? 'EXACT' : 'MISMATCH'}
+                  </dd>
+                </div>
+                <div className="rounded border border-slate-200 bg-white p-2">
+                  <dt className="text-slate-500">Validity &amp; Injection</dt>
+                  <dd className="text-slate-900">
+                    Valid: {activeQuoteShield.within_validity ? 'YES' : 'EXPIRED'} · Injection:{' '}
+                    {activeQuoteShield.prompt_injection_detected ? 'DETECTED' : 'CLEAN'}
+                  </dd>
+                </div>
+              </dl>
+
+              {activeQuoteShield.fraud_signals.length > 0 && (
+                <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 space-y-1 text-red-900">
+                  <strong className="block">QuoteShield Fraud / Integrity Alerts:</strong>
+                  <ul className="list-disc pl-4 space-y-0.5">
+                    {activeQuoteShield.fraud_signals.map((sig, idx) => (
+                      <li key={idx}>
+                        <code className="font-mono font-semibold">{sig.code}</code> ({sig.severity}): {sig.message}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </div>
           )}
 

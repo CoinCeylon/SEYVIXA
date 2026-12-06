@@ -147,6 +147,9 @@ export default function TrustPage() {
               <ApprovalPanel
                 procurementId={procurementDetail?.procurement.id ?? activeProcurementId}
                 quotes={procurementDetail?.quotes}
+                selectedQuoteBinding={
+                  procurementDetail?.quote_authenticity?.find((q) => q.quote_id === selectedQuoteId) ?? null
+                }
                 quoteId={selectedQuoteId}
                 onSelectQuoteId={setSelectedQuoteId}
                 onEvaluatedActionId={setEvaluatedActionId}

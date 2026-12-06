@@ -4,6 +4,7 @@
 import { z } from "zod";
 import { ACTION_TYPES } from "./enums.ts";
 import { idSchema, lkrAmountSchema, positiveLkrAmountSchema, sha256HexSchema, textSchema, timestampSchema } from "./primitives.ts";
+import { quoteShieldVerificationResultSchema } from "./quote-shield.ts";
 
 export const ACTION_TWIN_SNAPSHOT_TTL_MS = 120_000; // 120 seconds (AQT2)
 
@@ -164,6 +165,7 @@ export const actionTwinSimulationResultSchema = z.strictObject({
   requires_new_approval: z.boolean(),
   approval_status_note: textSchema,
   explanation: actionTwinExplanationSchema,
+  quote_shield: quoteShieldVerificationResultSchema.nullable().optional(),
   limitations: z.array(textSchema),
 });
 export type ActionTwinSimulationResult = z.infer<typeof actionTwinSimulationResultSchema>;
