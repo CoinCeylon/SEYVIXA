@@ -263,7 +263,9 @@ async function prepareFromQuote(
     now,
   });
   if (qs !== null) {
-    if (qs.hasSignedRevision) {
+    // Prevent downgrade-to-unsigned bypass: if the quote is signed OR the supplier has an enrolled
+    // QuoteShield signing key, require live VERIFIED Ed25519 signature + explicit (quote_revision, quote_hash) binding.
+    if (qs.hasSignedRevision || qs.supplierHasEnrolledKey) {
       if (expectedRevision === undefined || expectedQuoteHash === undefined) {
         throw new InvalidActionRequest();
       }

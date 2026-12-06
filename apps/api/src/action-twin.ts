@@ -626,7 +626,11 @@ export async function simulateAction(
       reason_code: "QUOTE_MISSING",
       detail: "No stored supplier quotation exists for this procurement.",
     });
-  } else if (quoteShieldCheck?.hasSignedRevision && quoteShieldResult && quoteShieldResult.status !== "VERIFIED") {
+  } else if (
+    (quoteShieldCheck?.hasSignedRevision || quoteShieldCheck?.supplierHasEnrolledKey) &&
+    quoteShieldResult &&
+    quoteShieldResult.status !== "VERIFIED"
+  ) {
     const qsCode = quoteShieldResult.reason_codes[0] ?? "QUOTE_SIGNATURE_INVALID";
     pushCode(qsCode);
     checks.push({
@@ -635,7 +639,10 @@ export async function simulateAction(
       status: "FAIL",
       authority: "DETERMINISTIC_SERVER",
       reason_code: qsCode,
-      detail: `QuoteShield ${quoteShieldResult.status} (${quoteShieldResult.reason_codes.join(", ")}). Signed quotation failed cryptographic or integrity checks.`,
+      detail:
+        quoteShieldResult.status === "UNSIGNED" && quoteShieldCheck?.supplierHasEnrolledKey
+          ? "QuoteShield downgrade blocked: supplier has an enrolled Ed25519 signing key, so unsigned quotations are rejected."
+          : `QuoteShield ${quoteShieldResult.status} (${quoteShieldResult.reason_codes.join(", ")}). Signed quotation failed cryptographic or integrity checks.`,
     });
   } else if (isQuoteExpired) {
     pushCode("QUOTE_EXPIRED");

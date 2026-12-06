@@ -19,6 +19,7 @@ import { READ_ACTION_TYPES } from "./actions.ts";
 import { loadValidGrant } from "./grants.ts";
 import { POLICY_VERSION, checkPolicy, toCents, type PolicyCaller } from "./policy.ts";
 import { validateTicket } from "./tickets.ts";
+import { verifyStoredQuoteReadOnly } from "./quote-shield.ts";
 
 // Runs one database transaction. Production gives it a pooled BEGIN/COMMIT; tests use savepointTransaction.
 export type ExecuteTransaction = <T>(fn: (tx: Queryable) => Promise<T>) => Promise<T>;
@@ -123,7 +124,7 @@ export async function executeAction(
       // Lock the action first. Everything below reads state that cannot change under us.
       const locked = await tx.query(
         `SELECT id, owner_id, procurement_id, action_type, action_hash, canonical_payload, policy_version,
-                reservation_id, status
+                reservation_id, status, quote_id, quote_revision, quote_hash
            FROM actions WHERE id = $1 FOR UPDATE`,
         [actionId],
       );
@@ -215,6 +216,26 @@ export async function executeAction(
         if (found.used_at !== null) return { denied: "APPROVAL_USED" };
         if (now.getTime() >= (found.expires_at as Date).getTime()) return { denied: "APPROVAL_EXPIRED" };
         approvalId = found.id as string;
+      }
+
+      // Item 5b (QuoteShield AI, AQT4/AQT5): re-verify quotation authenticity, key revocation, expiry, and
+      // (quote_id, quote_revision, quote_hash) binding at execution time (closes TOCTOU gap between evaluate and execute).
+      if (
+        (action.action_type === "PROPOSE_PURCHASE" || action.action_type === "ESCROW_LOCK") &&
+        typeof row.quote_id === "string"
+      ) {
+        const qs = await verifyStoredQuoteReadOnly(tx, {
+          quoteId: row.quote_id,
+          procurementId: action.procurement_id,
+          expectedRevision: typeof row.quote_revision === "number" ? row.quote_revision : undefined,
+          expectedQuoteHash: typeof row.quote_hash === "string" ? row.quote_hash : undefined,
+          now,
+        });
+        if (qs === null) return { denied: "PAYLOAD_HASH_MISMATCH" };
+        if (qs.hasSignedRevision || qs.supplierHasEnrolledKey) {
+          if (!qs.bindingOk) return { denied: "PAYLOAD_HASH_MISMATCH" };
+          if (qs.result.status !== "VERIFIED") return { denied: "ACTION_NOT_EXECUTABLE" };
+        }
       }
 
       // Item 6: an active reservation for this action and amount. A purchase proposal must have one. An owner's

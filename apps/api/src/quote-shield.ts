@@ -1046,6 +1046,7 @@ export async function verifyStoredQuoteReadOnly(
 ): Promise<{
   result: QuoteShieldVerificationResult;
   hasSignedRevision: boolean;
+  supplierHasEnrolledKey: boolean;
   bindingOk: boolean;
 } | null> {
   const quoteId = input.quoteId.toLowerCase();
@@ -1068,6 +1069,13 @@ export async function verifyStoredQuoteReadOnly(
     [quoteId],
   );
   const revRow = revRes.rows[0] as QuoteRevisionRow | undefined;
+
+  // Check whether this supplier has any enrolled QuoteShield signing key (prevents downgrade-to-unsigned bypass)
+  const enrolledKeyRes = await db.query(
+    `SELECT 1 FROM supplier_signing_keys WHERE supplier_id = $1 LIMIT 1`,
+    [String(qRow.supplier_id)],
+  );
+  const supplierHasEnrolledKey = enrolledKeyRes.rows.length > 0;
 
   const evaluated = await evaluateQuoteShieldReadOnly(db, {
     quoteId,
@@ -1116,7 +1124,7 @@ export async function verifyStoredQuoteReadOnly(
     extractSignedEnvelope(qRow.quote_data) !== null ||
     hasMalformedEnvelope(qRow.quote_data);
 
-  return { result, hasSignedRevision, bindingOk };
+  return { result, hasSignedRevision, supplierHasEnrolledKey, bindingOk };
 }
 
 /** Lists live read-only QuoteShield verification evidence for every quote on an owner's procurement (AQT6). */
