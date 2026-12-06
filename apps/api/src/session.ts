@@ -143,6 +143,42 @@ export class LoginLimiter {
   }
 }
 
+// Server-side sliding-window rate limiter for owner endpoints such as POST /api/actions/simulate (AQT3).
+export const SIMULATE_MAX_PER_WINDOW = 60;
+export const SIMULATE_WINDOW_MS = 60 * 1000;
+
+export class SlidingWindowRateLimiter {
+  private readonly hits = new Map<string, number[]>();
+  private readonly now: () => Date;
+  private readonly maxRequests: number;
+  private readonly windowMs: number;
+
+  constructor(
+    now: () => Date = () => new Date(),
+    maxRequests: number = SIMULATE_MAX_PER_WINDOW,
+    windowMs: number = SIMULATE_WINDOW_MS,
+  ) {
+    this.now = now;
+    this.maxRequests = maxRequests;
+    this.windowMs = windowMs;
+  }
+
+  // Consumes one slot for `key`. Returns 0 if allowed, or retry-after seconds if rate-limited.
+  consume(key: string): number {
+    const nowMs = this.now().getTime();
+    const cutoff = nowMs - this.windowMs;
+    const recent = (this.hits.get(key) ?? []).filter((ts) => ts > cutoff);
+    if (recent.length >= this.maxRequests) {
+      this.hits.set(key, recent);
+      const oldest = recent[0]!;
+      return Math.max(1, Math.ceil((oldest + this.windowMs - nowMs) / 1000));
+    }
+    recent.push(nowMs);
+    this.hits.set(key, recent);
+    return 0;
+  }
+}
+
 // Set-Cookie value. HttpOnly always; Secure in production.
 export function sessionCookieHeader(id: string, options: { secure: boolean; maxAgeSeconds: number }): string {
   const parts = [`${SESSION_COOKIE}=${id}`, "HttpOnly", "SameSite=Strict", "Path=/", `Max-Age=${options.maxAgeSeconds}`];

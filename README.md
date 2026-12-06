@@ -205,7 +205,7 @@ The web app has exactly three screens, one shared navigation bar, a six-stage pr
 
 ## Where the project is today
 
-*Last reviewed 30 Nov 2026. For the live, detailed picture read [`docs/STATUS.md`](docs/STATUS.md). If anything here disagrees with it, STATUS.md and the Blueprint win.*
+*Last reviewed 4 Dec 2026. For the live, detailed picture read [`docs/STATUS.md`](docs/STATUS.md). If anything here disagrees with it, STATUS.md and the Blueprint win.*
 
 **Overall: major milestone reached across backend, smart contracts, receipts, and web frontend.** The three web screens are fully wired to the typed Gateway API client with resilient fallback states, the Aiken escrow contract is deployed and tested with on-chain rejection evidence, the Midnight eligibility circuit is compiled and verified with mutation tests, and verifiable receipt generation and standalone verification are complete. Integration of the live agent runner loop is the next phase.
 
@@ -217,7 +217,7 @@ The web app has exactly three screens, one shared navigation bar, a six-stage pr
 | **Cardano** | Aiken escrow validator (`contracts/cardano`) with salted action commitment datum. Verified manual lock/release on Preprod (T6.4), on-chain validator rejection evidence for release and refund (T6.7), and separate test escrow B refund evidence (T6.5). Chain service (`services/chain`) builds, inspects, submits and reconciles transactions. |
 | **Midnight** | Toolchain pinned, spike deployed on Preview (`counter.compact`, T5.2). Compact contract for supplier eligibility with in-circuit subject binding (`credential.subject_id == supplier_id`, issuer check, expiry check) implemented with passing mutation checks (`contracts/midnight/eligibility/`, T5.4). Demo credentials and seed tool (T5.6). Screen 3 privacy panel aligned with real contract (T5.8). |
 | **Receipts and verifier** | Receipt format v0, schema, published Ed25519 public key (`keys/`), hardened key generator (`tools/keygen`, T8.2b), receipt generator `generateReceipt` (T8.1), verification route `GET /api/receipts/:id/verify` (T8.6), and standalone command-line verifier (`tools/verifier`) with six checks and P0-7 tamper rejection. **Built and tested.** |
-| **Web App** | Next.js application (`apps/web`) with all three screens (`/workspace`, `/trust`, `/settlement`) wired to the typed Gateway API client (`@seyvixa/shared`), live Gateway connection indicator, animated skeleton loading states, and resilient fallback to local mock fixtures on network/API failure (T9.9, T9.10). CIP-30 wallet helper for Lace/Eternl signing. **Built and tested (85/85 unit tests passing).** |
+| **Web App** | Next.js application (`apps/web`) with all three screens (`/workspace`, `/trust`, `/settlement`) wired to the typed Gateway API client (`@seyvixa/shared`), live Gateway connection indicator, animated skeleton loading states, and resilient fallback to local mock fixtures on network/API failure (T9.9, T9.10). CIP-30 wallet helper for Lace/Eternl signing. **Built and tested (117 web unit tests passing).** UI redesign (4 Dec 2026, #142 to #149, display only, no change to permission or money logic): a "You are here" banner and a next-screen button on every screen, plain-language labels, the approval panel first on `/trust`, escrow then receipt on `/settlement`, a Midnight panel that says the eligibility check is simulated, an 8-second gateway timeout with a plain-language notice and a Retry button, and no sideways scroll at 375 px (checked in a real browser at 375, 768 and 1440 px). Web unit tests: 117 passing. |
 | **Agents** | Prompt template (`docs/prompts/prabhath/procurement-agent-prompt-template.md`) and output schema (`@seyvixa/shared/src/proposal.ts`) written. Agent runner service (`services/agents`) in progress. |
 | **Business & Pitch** | Business model one-pager ([`docs/business-model.md`](docs/business-model.md), T10.3) and 10-slide pitch deck outline with 3-minute video script ([`docs/pitch-deck-script.md`](docs/pitch-deck-script.md), T10.4) prepared. |
 
@@ -334,12 +334,15 @@ Database tests use a real PostgreSQL, not mocks. A few full `apps/api` runs have
 ### Run the web app
 
 ```bash
-pnpm --filter @seyvixa/web dev            # http://localhost:3000
+pnpm --filter @seyvixa/web dev            # http://localhost:3000 (slow; for development only)
 pnpm --filter @seyvixa/web typecheck
 pnpm --filter @seyvixa/web build
+pnpm --filter @seyvixa/web start          # http://localhost:3000, use this for demos
 ```
 
-The web app connects to the Gateway API (configured via `NEXT_PUBLIC_API_URL` or default `http://localhost:3001`), displaying live connectivity badges. If the gateway is offline or unreachable, it falls back gracefully to resilient local mock fixtures with an on-screen status note and retry button (T9.9, T9.10).
+Use the production build (`build`, then `start`) for demos. Dev mode ships large bundles and can stay on loading skeletons. For a step-by-step walk through starting everything, signing in and each scenario, read [`docs/RUN_GUIDE.md`](docs/RUN_GUIDE.md).
+
+The web app connects to the Gateway API (the browser calls `/api/*` on the same origin, and Next.js forwards it to `GATEWAY_URL`, default `http://127.0.0.1:4000`), displaying live connectivity badges. If the gateway is offline or unreachable, it falls back gracefully to resilient local mock fixtures with an on-screen status note and retry button (T9.9, T9.10).
 
 ### The connectors service
 
@@ -449,6 +452,7 @@ SEYVIXA labels every feature for what it really does (Blueprint Section 13):
 |---|---|
 | [`docs/blueprint-v4.4.md`](docs/blueprint-v4.4.md) | The design and scope. **The source of truth.** |
 | [`docs/USER_FLOW.md`](docs/USER_FLOW.md) | The whole product told as a story. |
+| [`docs/RUN_GUIDE.md`](docs/RUN_GUIDE.md) | Hands-on how-to: start the stack, sign in, and walk through each scenario. |
 | [`docs/business-model.md`](docs/business-model.md) | Business model one-pager and adoption roadmap (T10.3). |
 | [`docs/pitch-deck-script.md`](docs/pitch-deck-script.md) | 10-slide pitch deck outline and 3-minute demo script (T10.4). |
 | [`docs/STATUS.md`](docs/STATUS.md) | What is built, what is open, known risks. |

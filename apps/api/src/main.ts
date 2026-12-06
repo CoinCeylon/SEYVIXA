@@ -12,6 +12,7 @@ import { buildApp } from "./app.ts";
 import { reconcileOpenActions, type ChainPort, type SettlementSucceededHook } from "./chain-actions.ts";
 import { createConnectorClient } from "./connector-client.ts";
 import { loadApiConfig } from "./config.ts";
+import { createActionTwinGeminiExplainer } from "./action-twin-ai.ts";
 import { poolTransaction } from "./pool-transaction.ts";
 import { ensureSettlementReceipts } from "./receipts.ts";
 import { createMidnightPreviewVerifier } from "./supplier-verify.ts";
@@ -79,6 +80,7 @@ const app = buildApp({
   connectors: createConnectorClient({ baseUrl: config.connectorUrl, credential: config.connectorCredential }),
   // T4.3: Real read-only budget summary for GET /api/procurements/:id
   getBudget: createGetBudget(pool),
+  actionTwinExplainer: createActionTwinGeminiExplainer(),
   logger: { level: process.env.LOG_LEVEL ?? "info" },
 });
 

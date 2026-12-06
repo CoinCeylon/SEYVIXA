@@ -5,6 +5,7 @@ import GatewayNotice from '../components/GatewayNotice';
 import { TrustData } from '../components/PermissionsTable';
 import TrustArenaSummary from '../components/TrustArenaSummary';
 import ApprovalPanel from '../components/ApprovalPanel';
+import ActionTwinPanel from '../components/ActionTwinPanel';
 import {
   fetchProcurementWithFallback,
   procurementAgents,
@@ -20,6 +21,8 @@ export default function TrustPage() {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [dataSource, setDataSource] = useState<'api' | 'mock' | null>(null);
+  const [selectedQuoteId, setSelectedQuoteId] = useState<string>('');
+  const [evaluatedActionId, setEvaluatedActionId] = useState<string>('');
 
   const loadTrustData = useCallback(async (id: string) => {
     setIsLoading(true);
@@ -28,6 +31,10 @@ export default function TrustPage() {
       const res = await fetchProcurementWithFallback(id);
       setProcurementDetail(res.data);
       setDataSource(res.source);
+      setSelectedQuoteId((prev) => {
+        if (prev && res.data.quotes.some((q) => q.id === prev)) return prev;
+        return res.data.action_twin?.context.quote_id ?? res.data.quotes[0]?.id ?? '';
+      });
       if (res.source === 'mock' && res.error) {
         setError(`Gateway API offline or unreachable (${res.error}). Displaying local mock fixtures.`);
       }
@@ -125,10 +132,27 @@ export default function TrustPage() {
           </div>
         ) : (
           <>
-            {/* Approval first: it is the one thing the owner must do on this screen (Blueprint 4.3, T9.6, T9.9, T9.2b) */}
+            {/* ActionTwin AI Pre-Execution Digital Twin (read-only preview before approval) */}
+            <ActionTwinPanel
+              procurementId={procurementDetail?.procurement.id ?? activeProcurementId}
+              detail={procurementDetail}
+              selectedQuoteId={selectedQuoteId}
+              onSelectQuoteId={setSelectedQuoteId}
+              isMockSource={dataSource !== 'api'}
+              evaluatedActionId={evaluatedActionId || undefined}
+            />
+
+            {/* Approval second: owner authorises exact stored action after reviewing ActionTwin preview (Blueprint 4.3, T9.6, T9.9, T9.2b) */}
             <section aria-label="Purchase Approval">
               <ApprovalPanel
-                quoteId={procurementDetail?.quotes[0]?.id}
+                procurementId={procurementDetail?.procurement.id ?? activeProcurementId}
+                quotes={procurementDetail?.quotes}
+                selectedQuoteBinding={
+                  procurementDetail?.quote_authenticity?.find((q) => q.quote_id === selectedQuoteId) ?? null
+                }
+                quoteId={selectedQuoteId}
+                onSelectQuoteId={setSelectedQuoteId}
+                onEvaluatedActionId={setEvaluatedActionId}
                 isMockSource={dataSource !== 'api'}
                 isLoading={isLoading}
               />

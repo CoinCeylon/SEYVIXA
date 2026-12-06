@@ -840,6 +840,8 @@ implement only what the actual workflow needs. Do not add endpoints.
                                                         receipt
   -----------------------------------------------------------------------------
 
+> **Section 7 Addendum (Approved 2026-12-06 — `AQT3`):** One read-only, owner-session-only simulation endpoint `POST /api/actions/simulate` (rate-limited, strict Zod schema, `SELECT`-only, zero DB writes/locks/tickets/nonces) is permitted alongside additive read-only `action_twin` baseline preview on `GET /api/procurements/:id` for **ActionTwin AI**. See [`docs/DECISIONS.md`](DECISIONS.md) entries `AQT1`–`AQT3`.
+
 All endpoints that change state must authenticate the caller (owner
 session or agent credential), derive owner identity from the session,
 enforce idempotency where appropriate, and record an audit event.

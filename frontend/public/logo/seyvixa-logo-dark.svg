@@ -1,0 +1,8 @@
+<svg width="180" height="40" viewBox="0 0 180 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect width="36" height="36" y="2" rx="9" fill="#1F1F2B" stroke="#2E2E40" stroke-width="1"/>
+  <path d="M18 8L28 14V26L18 32L8 26V14L18 8Z" stroke="#9B8CFF" stroke-width="1.8" stroke-linejoin="round"/>
+  <path d="M18 13L24 16.5V23.5L18 27L12 23.5V16.5L18 13Z" fill="#7066D8" fill-opacity="0.3" stroke="#9B8CFF" stroke-width="1.2"/>
+  <circle cx="18" cy="20" r="2.2" fill="#FFFFFF"/>
+  <text x="46" y="25" fill="#FFFFFF" font-family="'Inter', sans-serif" font-size="19" font-weight="800" letter-spacing="0.08em">SEYVIXA</text>
+  <circle cx="140" cy="18" r="2.5" fill="#9B8CFF"/>
+</svg>
