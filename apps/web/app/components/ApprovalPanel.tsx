@@ -48,6 +48,8 @@ export interface ApprovalPanelProps {
   procurementId?: string;
   /** Live quotes list so the owner can choose any quotation rather than hardcoded quotes[0]. */
   quotes?: ReadonlyArray<QuoteChoice>;
+  /** Optional QuoteShield authenticity binding for the selected quote (AQT5). */
+  selectedQuoteBinding?: { readonly revision_number: number; readonly quote_hash: string; readonly cryptographic_verified: boolean } | null;
   /** Callback when the owner changes the selected quotation in the UI. */
   onSelectQuoteId?: (quoteId: string) => void;
   /** Callback when gateway evaluation produces an action_id. */
@@ -74,6 +76,7 @@ export default function ApprovalPanel({
   action: actionProp,
   procurementId,
   quotes,
+  selectedQuoteBinding,
   onSelectQuoteId,
   onEvaluatedActionId,
   initialActionId,
@@ -213,6 +216,12 @@ export default function ApprovalPanel({
         parameters: {
           procurement_id: effectiveProcurementId,
           quote_id: quoteId,
+          ...(selectedQuoteBinding?.cryptographic_verified
+            ? {
+                quote_revision: selectedQuoteBinding.revision_number,
+                quote_hash: selectedQuoteBinding.quote_hash,
+              }
+            : {}),
         },
       });
       if (res.decision === 'DENY') {
