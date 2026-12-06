@@ -505,7 +505,15 @@ export async function simulateAction(
           ? { procurement_id: procId, quote_id: selectedQuote?.id, total_lkr: effectiveAmountLkr }
           : { procurement_id: procId };
 
-    const policyRes = await checkPolicy(
+  // Enforce owner isolation if caller explicitly supplies an agent_id (never probe another owner's agent)
+  if (
+    request.agent_id !== undefined &&
+    !permissions.some((p) => p.agent_id.toLowerCase() === request.agent_id!.toLowerCase())
+  ) {
+    return { ok: false, status: 404, error: "NOT_FOUND" };
+  }
+
+  const policyRes = await checkPolicy(
       db,
       { caller: { kind: "agent", agentId: targetAgent }, tool: policyTool, resource, parameters: params },
       deps.integrityKey,
@@ -693,7 +701,7 @@ export async function simulateAction(
     checks.push({
       key: "budget_validation",
       label: "BudgetGuard Capacity",
-      status: whatIf.available_budget_lkr !== undefined || whatIf.amount_lkr !== undefined ? "FAIL" : "FAIL",
+      status: "FAIL",
       authority:
         whatIf.available_budget_lkr !== undefined || whatIf.amount_lkr !== undefined
           ? "HYPOTHETICAL_ASSUMPTION"
@@ -994,7 +1002,7 @@ export async function simulateAction(
         key: "escrow_conditions",
         label: "Cardano Escrow Conditions (Preprod)",
         status: "FAIL",
-        authority: "DETERMINISTIC_SERVER",
+        authority: whatIf.escrow_state !== undefined ? "HYPOTHETICAL_ASSUMPTION" : "DETERMINISTIC_SERVER",
         reason_code: "ACTION_NOT_EXECUTABLE",
         detail: `Refund deadline ${candidateRefundDeadline} has not passed yet; Aiken validator enforces POSIX lower bound > deadline.`,
       });
