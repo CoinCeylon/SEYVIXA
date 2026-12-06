@@ -256,38 +256,40 @@ export async function enrollSupplierSigningKey(
     return { ok: false, reason: "INVALID_PROOF_OF_POSSESSION" };
   }
 
-  // Consume challenge atomically (prevents replay)
-  const consumed = await db.query(
-    `UPDATE supplier_key_challenges
-        SET used_at = $2
-      WHERE id = $1 AND used_at IS NULL AND expires_at > $2
-      RETURNING id`,
-    [input.challengeId, now],
-  );
-  if (consumed.rows.length !== 1) return { ok: false, reason: "CHALLENGE_NOT_USABLE" };
-
   const keyExpiresAt = input.expiresAt ?? new Date(now.getTime() + DEFAULT_SUPPLIER_KEY_TTL_MS);
   if (keyExpiresAt.getTime() <= now.getTime()) {
     return { ok: false, reason: "KEY_EXPIRY_IN_PAST" };
   }
 
+  // Consume challenge, insert ACTIVE key, and write audit event in one atomic statement (prevents replay/partial state).
   const inserted = await db.query(
-    `WITH k AS (
+    `WITH ch AS (
+       UPDATE supplier_key_challenges
+          SET used_at = $7
+        WHERE id = $9 AND supplier_id = $1 AND owner_id = $5 AND used_at IS NULL AND expires_at > $7
+        RETURNING id
+     ), k AS (
        INSERT INTO supplier_signing_keys
          (supplier_id, key_id, algorithm, public_key_pem, public_key_fingerprint, status, enrolled_by, proof_of_possession, enrolled_at, expires_at)
-       VALUES ($1, $2, 'Ed25519', $3, $4, 'ACTIVE', $5, $6, $7, $8)
+       SELECT $1, $2, 'Ed25519', $3, $4, 'ACTIVE', $5, $6, $7, $8
+        WHERE EXISTS (SELECT 1 FROM ch)
        RETURNING *
      ), e AS (
        INSERT INTO policy_events (agent_id, action, decision, reason_code, resource)
        SELECT NULL, 'SUPPLIER_KEY_ENROLL', 'ALLOW', 'ALLOW', 'suppliers/' || k.supplier_id::text || '/keys/' || k.key_id FROM k
      )
      SELECT * FROM k`,
-    [supplierId, keyId, input.publicKeyPem, fingerprint, ownerId, input.proofOfPossessionSig, now, keyExpiresAt],
+    [supplierId, keyId, input.publicKeyPem, fingerprint, ownerId, input.proofOfPossessionSig, now, keyExpiresAt, input.challengeId],
   );
+  if (inserted.rows.length !== 1) return { ok: false, reason: "CHALLENGE_NOT_USABLE" };
   return { ok: true, key: toKeyRecord(inserted.rows[0]!) };
 }
 
-/** Rotates an ACTIVE supplier signing key to a newly proved Ed25519 key. */
+/**
+ * Atomically rotates an ACTIVE supplier signing key to a newly proved Ed25519 key in a single SQL CTE statement.
+ * Works safely even under autocommit or concurrent revocation: if the old key is no longer ACTIVE or the challenge
+ * cannot be consumed, zero rows are inserted or modified.
+ */
 export async function rotateSupplierSigningKey(
   db: Queryable,
   input: {
@@ -302,6 +304,21 @@ export async function rotateSupplierSigningKey(
   now: Date = new Date(),
 ): Promise<{ ok: true; newKey: SupplierSigningKeyRecord; rotatedKeyId: string } | { ok: false; reason: string }> {
   const supplierId = input.supplierId.toLowerCase();
+  const ownerId = input.ownerId.toLowerCase();
+
+  let fingerprint: string;
+  let newKeyId: string;
+  try {
+    ({ fingerprint, keyId: newKeyId } = inspectEd25519PublicKeyPem(input.newPublicKeyPem));
+  } catch {
+    return { ok: false, reason: "INVALID_PUBLIC_KEY" };
+  }
+
+  const keyExpiresAt = input.expiresAt ?? new Date(now.getTime() + DEFAULT_SUPPLIER_KEY_TTL_MS);
+  if (keyExpiresAt.getTime() <= now.getTime()) {
+    return { ok: false, reason: "KEY_EXPIRY_IN_PAST" };
+  }
+
   const oldKeyRes = await db.query(
     `SELECT key_id, status FROM supplier_signing_keys WHERE supplier_id = $1 AND key_id = $2`,
     [supplierId, input.oldKeyId],
@@ -309,32 +326,73 @@ export async function rotateSupplierSigningKey(
   if (oldKeyRes.rows.length !== 1) return { ok: false, reason: "OLD_KEY_NOT_FOUND" };
   if (oldKeyRes.rows[0]!.status !== "ACTIVE") return { ok: false, reason: "OLD_KEY_NOT_ACTIVE" };
 
-  const enrolled = await enrollSupplierSigningKey(
-    db,
-    {
-      supplierId,
-      ownerId: input.ownerId,
-      challengeId: input.challengeId,
-      publicKeyPem: input.newPublicKeyPem,
-      proofOfPossessionSig: input.proofOfPossessionSig,
-      expiresAt: input.expiresAt,
-    },
-    now,
+  const chRes = await db.query(
+    `SELECT id, nonce, expires_at, used_at
+       FROM supplier_key_challenges
+      WHERE id = $1 AND supplier_id = $2 AND owner_id = $3`,
+    [input.challengeId, supplierId, ownerId],
   );
-  if (!enrolled.ok) return enrolled;
+  const ch = chRes.rows[0];
+  if (!ch) return { ok: false, reason: "CHALLENGE_NOT_FOUND" };
+  if (ch.used_at !== null) return { ok: false, reason: "CHALLENGE_ALREADY_USED" };
+  const chExpires = ch.expires_at as Date;
+  if (chExpires.getTime() <= now.getTime()) return { ok: false, reason: "CHALLENGE_EXPIRED" };
 
-  await db.query(
-    `WITH u AS (
+  const message = supplierKeyEnrolmentMessage({
+    challenge_id: String(ch.id),
+    supplier_id: supplierId,
+    owner_id: ownerId,
+    nonce: String(ch.nonce),
+    expires_at: chExpires.toISOString(),
+  });
+  if (!verifyEd25519MessageHex(message, input.proofOfPossessionSig, input.newPublicKeyPem)) {
+    return { ok: false, reason: "INVALID_PROOF_OF_POSSESSION" };
+  }
+
+  // Single atomic CTE: lock & rotate old ACTIVE key + consume single-use challenge + insert new ACTIVE key + audit log.
+  // If old_k updates 0 rows (e.g., concurrent revocation), ch & new_k also affect 0 rows.
+  const rotated = await db.query(
+    `WITH old_k AS (
        UPDATE supplier_signing_keys
-          SET status = 'ROTATED', superseded_by_key_id = $3
-        WHERE supplier_id = $1 AND key_id = $2 AND status = 'ACTIVE'
-        RETURNING key_id, supplier_id
+          SET status = 'ROTATED', superseded_by_key_id = $2
+        WHERE supplier_id = $1 AND key_id = $10 AND status = 'ACTIVE'
+          AND EXISTS (
+            SELECT 1 FROM supplier_key_challenges
+             WHERE id = $9 AND supplier_id = $1 AND owner_id = $5 AND used_at IS NULL AND expires_at > $7
+          )
+        RETURNING key_id
+     ), ch AS (
+       UPDATE supplier_key_challenges
+          SET used_at = $7
+        WHERE id = $9 AND supplier_id = $1 AND owner_id = $5 AND used_at IS NULL AND expires_at > $7
+          AND EXISTS (SELECT 1 FROM old_k)
+        RETURNING id
+     ), new_k AS (
+       INSERT INTO supplier_signing_keys
+         (supplier_id, key_id, algorithm, public_key_pem, public_key_fingerprint, status, enrolled_by, proof_of_possession, enrolled_at, expires_at)
+       SELECT $1, $2, 'Ed25519', $3, $4, 'ACTIVE', $5, $6, $7, $8
+        WHERE EXISTS (SELECT 1 FROM old_k) AND EXISTS (SELECT 1 FROM ch)
+       RETURNING *
+     ), ev AS (
+       INSERT INTO policy_events (agent_id, action, decision, reason_code, resource)
+       SELECT NULL, 'SUPPLIER_KEY_ROTATE', 'ALLOW', 'ALLOW', 'suppliers/' || new_k.supplier_id::text || '/keys/' || $10 FROM new_k
      )
-     INSERT INTO policy_events (agent_id, action, decision, reason_code, resource)
-     SELECT NULL, 'SUPPLIER_KEY_ROTATE', 'ALLOW', 'ALLOW', 'suppliers/' || u.supplier_id::text || '/keys/' || u.key_id FROM u`,
-    [supplierId, input.oldKeyId, enrolled.key.key_id],
+     SELECT * FROM new_k`,
+    [
+      supplierId,
+      newKeyId,
+      input.newPublicKeyPem,
+      fingerprint,
+      ownerId,
+      input.proofOfPossessionSig,
+      now,
+      keyExpiresAt,
+      input.challengeId,
+      input.oldKeyId,
+    ],
   );
-  return { ok: true, newKey: enrolled.key, rotatedKeyId: input.oldKeyId };
+  if (rotated.rows.length !== 1) return { ok: false, reason: "OLD_KEY_NOT_ACTIVE_OR_CHALLENGE_UNUSABLE" };
+  return { ok: true, newKey: toKeyRecord(rotated.rows[0]!), rotatedKeyId: input.oldKeyId };
 }
 
 /** Irreversibly revokes a supplier signing key. */
@@ -671,6 +729,15 @@ export async function evaluateQuoteShieldReadOnly(
         code: "QUOTE_SUPPLIER_MISMATCH",
         severity: "CRITICAL",
         message: "Signed quotation supplier_id does not match target supplier.",
+      });
+    }
+    if (payload.revision_number !== revisionNumber) {
+      hasHardFailure = true;
+      addCode("QUOTE_REVISION_MISMATCH");
+      fraudSignals.push({
+        code: "QUOTE_REVISION_MISMATCH",
+        severity: "CRITICAL",
+        message: `Signed payload revision_number (${payload.revision_number}) does not match stored revision (${revisionNumber}).`,
       });
     }
 
@@ -1046,6 +1113,7 @@ export async function verifyStoredQuoteReadOnly(
 ): Promise<{
   result: QuoteShieldVerificationResult;
   hasSignedRevision: boolean;
+  supplierHasEnrolledKey: boolean;
   bindingOk: boolean;
 } | null> {
   const quoteId = input.quoteId.toLowerCase();
@@ -1068,6 +1136,13 @@ export async function verifyStoredQuoteReadOnly(
     [quoteId],
   );
   const revRow = revRes.rows[0] as QuoteRevisionRow | undefined;
+
+  // Check whether this supplier has any enrolled QuoteShield signing key (prevents downgrade-to-unsigned bypass)
+  const enrolledKeyRes = await db.query(
+    `SELECT 1 FROM supplier_signing_keys WHERE supplier_id = $1 LIMIT 1`,
+    [String(qRow.supplier_id)],
+  );
+  const supplierHasEnrolledKey = enrolledKeyRes.rows.length > 0;
 
   const evaluated = await evaluateQuoteShieldReadOnly(db, {
     quoteId,
@@ -1116,7 +1191,7 @@ export async function verifyStoredQuoteReadOnly(
     extractSignedEnvelope(qRow.quote_data) !== null ||
     hasMalformedEnvelope(qRow.quote_data);
 
-  return { result, hasSignedRevision, bindingOk };
+  return { result, hasSignedRevision, supplierHasEnrolledKey, bindingOk };
 }
 
 /** Lists live read-only QuoteShield verification evidence for every quote on an owner's procurement (AQT6). */
