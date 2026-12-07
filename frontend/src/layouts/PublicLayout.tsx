@@ -43,6 +43,10 @@ export const PublicLayout: React.FC = () => {
       ]
     },
     {
+      title: 'AI Capabilities',
+      href: '#ai-capabilities',
+    },
+    {
       title: 'Blog',
       href: '#latest',
     },
