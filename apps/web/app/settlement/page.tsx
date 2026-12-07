@@ -5,6 +5,7 @@ import GatewayNotice from '../components/GatewayNotice';
 import MidnightCard from '../components/MidnightCard';
 import CardanoEscrowCard, { StoredSettlementSummary } from '../components/CardanoEscrowCard';
 import ReceiptCard from '../components/ReceiptCard';
+import QuoteShieldPanel from '../components/QuoteShieldPanel';
 import {
   fetchSettlementWithFallback,
   type SettlementData,
@@ -134,6 +135,15 @@ export default function SettlementPage() {
               <h2 className="text-lg font-bold text-slate-900">2. Signed receipt</h2>
               {detail.receipt_id ? <ReceiptCard key={detail.receipt_id} receipt={{ receipt_id: detail.receipt_id, verified: false, tampered: false, key_fingerprint: '' }} isMockData={false} /> : <p className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-700 shadow-sm">No stored verification receipt available.</p>}
             </section>
+            <section aria-label="QuoteShield Separate Verification Evidence" className="space-y-2">
+              <h2 className="text-lg font-bold text-slate-900">3. Quotation authenticity evidence (separate from receipt.v0)</h2>
+              <QuoteShieldPanel
+                authenticity={detail.quote_authenticity}
+                quotesCount={detail.quotes.length}
+                source="api"
+                mode="evidence"
+              />
+            </section>
             <details className="rounded-xl border border-slate-200 bg-white shadow-sm">
               <summary className="flex min-h-11 cursor-pointer items-center justify-between px-6 py-3 text-sm font-semibold text-slate-900">
                 <span>Supplier eligibility check</span>
@@ -157,6 +167,16 @@ export default function SettlementPage() {
             <section aria-label="Verifiable Receipt" className="space-y-2">
               <h2 className="text-lg font-bold text-slate-900">2. Signed receipt</h2>
               <ReceiptCard receipt={settlementData?.receipt} isMockData={true} />
+            </section>
+
+            <section aria-label="QuoteShield Separate Verification Evidence" className="space-y-2">
+              <h2 className="text-lg font-bold text-slate-900">3. Quotation authenticity evidence (separate from receipt.v0)</h2>
+              <QuoteShieldPanel
+                authenticity={null}
+                quotesCount={0}
+                source="mock"
+                mode="evidence"
+              />
             </section>
 
             <details className="rounded-xl border border-slate-200 bg-white shadow-sm">
