@@ -6,6 +6,8 @@ import defaultQuotes from '../../mocks/quotes.json';
 import { formatLkr } from '../../lib/format';
 import { lowestEligibleQuoteId, plainStatus } from '../../lib/quote-view';
 import AgentFeed from './AgentFeed';
+import { quoteShieldBadgeMeta } from './QuoteShieldPanel';
+import type { QuoteShieldVerificationResult } from '@seyvixa/shared';
 import { procurementAgents, procurementSourceLabel, type ProcurementDetailResponse } from '../../lib/api';
 
 // DV5 D, Blueprint 4.3/13: one rendered view for live and explicitly labelled fallback data.
@@ -142,6 +144,8 @@ export function WorkspaceData({ detail, source }: { detail: ProcurementDetailRes
             quotes={detail.quotes as SupplierQuoteItem[]}
             procurementId={detail.procurement.id}
             isMockSource={source === 'mock'}
+            quoteAuthenticity={detail.quote_authenticity}
+            source={source}
           />
         </div>
         <div className="lg:col-span-5" aria-label="Agent Activity Feed">
@@ -228,6 +232,8 @@ interface QuoteTableProps {
   quotes?: SupplierQuoteItem[];
   procurementId?: string;
   isMockSource?: boolean;
+  quoteAuthenticity?: ReadonlyArray<QuoteShieldVerificationResult>;
+  source?: 'api' | 'mock';
 }
 
 export { formatLkr };
@@ -236,6 +242,8 @@ export default function QuoteTable({
   quotes = defaultQuotes as SupplierQuoteItem[],
   procurementId,
   isMockSource = false,
+  quoteAuthenticity,
+  source = isMockSource ? 'mock' : 'api',
 }: QuoteTableProps) {
   if (!quotes || quotes.length === 0) {
     return (
@@ -285,7 +293,12 @@ export default function QuoteTable({
         </header>
 
         {/* Table */}
-        <div className="w-full overflow-x-auto">
+        <div
+          role="region"
+          aria-label="Supplier quote comparison"
+          tabIndex={0}
+          className="w-full overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        >
           <table className="w-full border-collapse text-left">
             <thead>
               <tr className="border-b border-border">
@@ -297,6 +310,9 @@ export default function QuoteTable({
                 </th>
                 <th scope="col" className="px-2 py-3 font-mono text-[11px] font-medium uppercase tracking-[0.1em] text-slate-500">
                   Delivery
+                </th>
+                <th scope="col" className="px-2 py-3 font-mono text-[11px] font-medium uppercase tracking-[0.1em] text-slate-500">
+                  QuoteShield Authenticity
                 </th>
                 <th scope="col" className="px-2 py-3 font-mono text-[11px] font-medium uppercase tracking-[0.1em] text-slate-500">
                   Eligibility
@@ -315,6 +331,8 @@ export default function QuoteTable({
                 const isEligible = rawStatus.toLowerCase() === 'eligible';
                 const isPending = rawStatus.toLowerCase() === 'pending';
                 const isNotEligible = !isEligible && !isPending;
+                const authRecord = quoteAuthenticity?.find((q) => q.quote_id === quote.id) ?? null;
+                const qsMeta = quoteShieldBadgeMeta(authRecord, source);
 
                 return (
                   <tr
@@ -348,6 +366,25 @@ export default function QuoteTable({
                     {/* Delivery */}
                     <td className="px-2 py-4 text-[13px] text-slate-500 whitespace-nowrap">
                       {deliveryDays}
+                    </td>
+
+                    {/* QuoteShield Authenticity Column (AQT4-AQT6) */}
+                    <td className="px-2 py-4">
+                      <div className="space-y-1">
+                        <span
+                          className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${qsMeta.className}`}
+                          title={qsMeta.detail}
+                        >
+                          {qsMeta.label}
+                        </span>
+                        <div className="text-[11px] text-slate-500">
+                          {authRecord
+                            ? `rev #${authRecord.revision_number} · Risk: ${authRecord.risk_level}`
+                            : source === 'mock'
+                              ? 'Gateway offline'
+                              : 'No server check'}
+                        </div>
+                      </div>
                     </td>
 
                     {/* Eligibility — Links to Screen 3 (/settlement) */}

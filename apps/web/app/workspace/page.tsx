@@ -197,12 +197,10 @@ export default function WorkspacePage() {
             {procurementDetail && (
               <>
                 <WorkspaceData detail={procurementDetail} source={dataSource === 'api' ? 'api' : 'mock'} />
-                <details className="rounded-lg border border-border bg-white">
+                <details open className="rounded-lg border border-border bg-white">
                   <summary className="flex min-h-11 cursor-pointer items-center justify-between px-6 py-3 text-sm font-semibold text-slate-900">
-                    <span>AI requirement check</span>
-                    <span className="text-xs font-normal text-slate-500">
-                      Optional: how the AI read your request
-                    </span>
+                    <span>IntentGuard AI · SourceX AI · TrustRAG</span>
+                    <span className="text-xs font-normal text-slate-600">Multilingual requirements, live supplier discovery &amp; permission-aware retrieval</span>
                   </summary>
                   <div className="border-t border-border p-4">
                     <IntentGuardPanel

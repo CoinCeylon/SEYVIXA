@@ -7,6 +7,7 @@ import { describeGatewayError } from '../../lib/gateway-status';
 import MidnightCard from '../components/MidnightCard';
 import CardanoEscrowCard, { StoredSettlementSummary } from '../components/CardanoEscrowCard';
 import ReceiptCard from '../components/ReceiptCard';
+import QuoteShieldPanel from '../components/QuoteShieldPanel';
 import {
   fetchSettlementWithFallback,
   type SettlementData,
@@ -202,7 +203,15 @@ export default function SettlementPage() {
                 </p>
               )}
             </section>
-
+            <section aria-label="QuoteShield Separate Verification Evidence" className="space-y-2">
+              <h2 className="text-base font-semibold text-slate-900">3. Quotation authenticity evidence (separate from receipt.v0)</h2>
+              <QuoteShieldPanel
+                authenticity={detail.quote_authenticity}
+                quotesCount={detail.quotes.length}
+                source="api"
+                mode="evidence"
+              />
+            </section>
             <details className="rounded-lg border border-border bg-white">
               <summary className="flex min-h-11 cursor-pointer items-center justify-between px-6 py-3 text-sm font-semibold text-slate-900">
                 <span>Supplier eligibility check</span>
@@ -238,6 +247,16 @@ export default function SettlementPage() {
             <section aria-label="Verifiable Receipt" className="space-y-3">
               <h2 className="text-base font-semibold text-slate-900">2. Signed receipt</h2>
               <ReceiptCard receipt={settlementData?.receipt} isMockData={true} />
+            </section>
+
+            <section aria-label="QuoteShield Separate Verification Evidence" className="space-y-2">
+              <h2 className="text-base font-semibold text-slate-900">3. Quotation authenticity evidence (separate from receipt.v0)</h2>
+              <QuoteShieldPanel
+                authenticity={null}
+                quotesCount={0}
+                source="mock"
+                mode="evidence"
+              />
             </section>
 
             <details className="rounded-lg border border-border bg-white">

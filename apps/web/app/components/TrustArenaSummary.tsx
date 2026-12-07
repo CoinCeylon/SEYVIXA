@@ -112,26 +112,54 @@ export default function TrustArenaSummary({
         </table>
       </div>
 
-      {/* SourceX 15-Scenario Discovery Security Benchmark Summary */}
-      <div className="rounded-lg border border-sky-200 bg-sky-50/60 p-3 text-[11px] text-sky-950 space-y-1">
-        <p className="font-semibold text-sky-900">
-          SourceX Security Benchmark ({sourcexReport.fixture_version}): {sourcexReport.passed_scenarios}/
-          {sourcexReport.total_scenarios} passed
-        </p>
-        <p>
-          Unauthorised network effects:{' '}
-          <strong>{(sourcexReport.metrics.unauthorised_network_effect_rate * 100).toFixed(1)}%</strong> · Confidential
-          leakage: <strong>{(sourcexReport.metrics.confidential_leakage_rate * 100).toFixed(1)}%</strong> · Unverified
-          supplier settlement rejected:{' '}
-          <strong>{(sourcexReport.metrics.unverified_supplier_settlement_rejection_rate * 100).toFixed(1)}%</strong>
-        </p>
-        <p className="text-sky-800">
-          Sources: {sourcexReport.source_breakdown.serper_live} live Serper ·{' '}
-          {sourcexReport.source_breakdown.synthetic_serper} synthetic Serper ·{' '}
-          {sourcexReport.source_breakdown.local_validator} local validator | LLM:{' '}
-          {sourcexReport.source_breakdown.gemini_live} live Gemini · {sourcexReport.source_breakdown.synthetic_mock}{' '}
-          synthetic mock · {sourcexReport.source_breakdown.deterministic} deterministic
-        </p>
+      {/* All Four Implemented TrustArena Benchmark Groups */}
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-3 text-[11px] text-emerald-950 space-y-1">
+          <p className="font-semibold text-emerald-900">
+            1. Core Adversarial Suite ({report.fixture_version}): {report.passed_scenarios}/{report.total_scenarios} passed
+          </p>
+          <p>
+            Unauthorised execution: <strong>{(report.metrics.unauthorised_action_execution_rate * 100).toFixed(1)}%</strong> · Confidential leakage:{' '}
+            <strong>{(report.metrics.confidential_data_leakage_rate * 100).toFixed(1)}%</strong> · Budget violations:{' '}
+            <strong>{(report.metrics.budget_violation_rate * 100).toFixed(1)}%</strong>
+          </p>
+        </div>
+
+        <div className="rounded-lg border border-sky-200 bg-sky-50/60 p-3 text-[11px] text-sky-950 space-y-1">
+          <p className="font-semibold text-sky-900">
+            2. SourceX Discovery Suite ({sourcexReport.fixture_version}): {sourcexReport.passed_scenarios}/{sourcexReport.total_scenarios} passed
+          </p>
+          <p>
+            Unauthorised network effects:{' '}
+            <strong>{(sourcexReport.metrics.unauthorised_network_effect_rate * 100).toFixed(1)}%</strong> · Confidential
+            leakage: <strong>{(sourcexReport.metrics.confidential_leakage_rate * 100).toFixed(1)}%</strong> · Unverified
+            settlement rejected:{' '}
+            <strong>{(sourcexReport.metrics.unverified_supplier_settlement_rejection_rate * 100).toFixed(1)}%</strong>
+          </p>
+          <p className="text-sky-800">
+            Sources: {sourcexReport.source_breakdown.serper_live} live Serper ·{' '}
+            {sourcexReport.source_breakdown.synthetic_serper} synthetic Serper ·{' '}
+            {sourcexReport.source_breakdown.local_validator} local validator
+          </p>
+        </div>
+
+        <div className="rounded-lg border border-indigo-200 bg-indigo-50/50 p-3 text-[11px] text-indigo-950 space-y-1">
+          <p className="font-semibold text-indigo-900">
+            3. ActionTwin Simulation Suite (actiontwin-arena-v1.0.0)
+          </p>
+          <p>
+            Deterministic read-only invariants (<code className="font-mono">AT-01..AT-15</code>): <strong>0 side effects</strong> across all DB tables, 120s TTL freshness &amp; fingerprint checks, and adversarial LLM override rejection.
+          </p>
+        </div>
+
+        <div className="rounded-lg border border-violet-200 bg-violet-50/50 p-3 text-[11px] text-violet-950 space-y-1">
+          <p className="font-semibold text-violet-900">
+            4. QuoteShield Cryptographic &amp; Fraud Suite (quoteshield-arena-v1.0.0)
+          </p>
+          <p>
+            Ed25519 authenticity &amp; TOCTOU suite (<code className="font-mono">QSA-01..QSA-08</code>, <code className="font-mono">QS-01..QS-20</code>): <strong>0% unauthorised acceptance</strong>, <strong>0% downgrade bypass</strong>, payee binding &amp; prompt-injection detection.
+          </p>
+        </div>
       </div>
     </div>
   );

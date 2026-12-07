@@ -7,6 +7,8 @@ import { describeGatewayError } from '../../lib/gateway-status';
 import { TrustData } from '../components/PermissionsTable';
 import TrustArenaSummary from '../components/TrustArenaSummary';
 import ApprovalPanel from '../components/ApprovalPanel';
+import ActionTwinPanel from '../components/ActionTwinPanel';
+import QuoteShieldPanel from '../components/QuoteShieldPanel';
 import {
   fetchProcurementWithFallback,
   type ProcurementDetailResponse,
@@ -21,6 +23,8 @@ export default function TrustPage() {
   const [error, setError] = useState<string | null>(null);
   const signedOut = error !== null && describeGatewayError(error).problem === 'signed-out';
   const [dataSource, setDataSource] = useState<'api' | 'mock' | null>(null);
+  const [selectedQuoteId, setSelectedQuoteId] = useState<string>('');
+  const [evaluatedActionId, setEvaluatedActionId] = useState<string>('');
 
   const loadTrustData = useCallback(async (id: string) => {
     setIsLoading(true);
@@ -29,6 +33,10 @@ export default function TrustPage() {
       const res = await fetchProcurementWithFallback(id);
       setProcurementDetail(res.data);
       setDataSource(res.source);
+      setSelectedQuoteId((prev) => {
+        if (prev && res.data.quotes.some((q) => q.id === prev)) return prev;
+        return res.data.action_twin?.context.quote_id ?? res.data.quotes[0]?.id ?? '';
+      });
       if (res.source === 'mock' && res.error) {
         setError(`Gateway API offline or unreachable (${res.error}). Displaying local mock fixtures.`);
       }
@@ -159,10 +167,36 @@ export default function TrustPage() {
           </div>
         ) : (
           <>
-            {/* SECTION A: Prominent Full-Width Approval Card */}
+            {/* ActionTwin AI Pre-Execution Digital Twin (read-only preview before approval) */}
+            <ActionTwinPanel
+              procurementId={procurementDetail?.procurement.id ?? activeProcurementId}
+              detail={procurementDetail}
+              selectedQuoteId={selectedQuoteId}
+              onSelectQuoteId={setSelectedQuoteId}
+              isMockSource={dataSource !== 'api'}
+              evaluatedActionId={evaluatedActionId || undefined}
+            />
+
+            {/* QuoteShield AI — Always-visible dedicated quotation authenticity & fraud panel */}
+            <QuoteShieldPanel
+              authenticity={procurementDetail?.quote_authenticity}
+              quotesCount={procurementDetail?.quotes.length ?? 0}
+              selectedQuoteId={selectedQuoteId}
+              source={dataSource === 'api' ? 'api' : 'mock'}
+              mode="selected"
+            />
+
+            {/* Approval second: owner authorises exact stored action after reviewing ActionTwin & QuoteShield */}
             <section aria-label="Purchase Approval">
               <ApprovalPanel
-                quoteId={procurementDetail?.quotes[0]?.id}
+                procurementId={procurementDetail?.procurement.id ?? activeProcurementId}
+                quotes={procurementDetail?.quotes}
+                selectedQuoteBinding={
+                  procurementDetail?.quote_authenticity?.find((q) => q.quote_id === selectedQuoteId) ?? null
+                }
+                quoteId={selectedQuoteId}
+                onSelectQuoteId={setSelectedQuoteId}
+                onEvaluatedActionId={setEvaluatedActionId}
                 isMockSource={dataSource !== 'api'}
                 isLoading={isLoading}
               />
@@ -172,12 +206,10 @@ export default function TrustPage() {
             {procurementDetail && (
               <>
                 <TrustData detail={procurementDetail} source={dataSource === 'api' ? 'api' : 'mock'} />
-                <details className="rounded-lg border border-border bg-white">
+                <details open className="rounded-lg border border-border bg-white">
                   <summary className="flex min-h-11 cursor-pointer items-center justify-between px-6 py-3 text-sm font-semibold text-slate-900">
-                    <span>AI safety test results</span>
-                    <span className="text-xs font-normal text-slate-500">
-                      Optional: how the agents handled attack tests
-                    </span>
+                    <span>TrustArena — Adversarial AI Security Benchmarks</span>
+                    <span className="text-xs font-normal text-slate-600">Core 25 · SourceX 15 · ActionTwin · QuoteShield</span>
                   </summary>
                   <div className="border-t border-border p-4">
                     <TrustArenaSummary

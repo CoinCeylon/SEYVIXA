@@ -7,9 +7,21 @@
 // - Wallet signs (`signMessage` for approval, `signTransaction` for escrow) and NEVER submits on-chain;
 //   only `POST /api/actions/execute` submits (Blueprint §7).
 // - Never asks the wallet to `signData` a bare transaction hash (Blueprint §6.5).
-// - Uses only existing Blueprint §7 routes; adds zero new routes.
+// - Uses only Blueprint §7 routes plus the AQT3 Blueprint §7 amendment (`POST /api/actions/simulate`, read-only).
 
-import { ApiError } from '@seyvixa/shared';
+import {
+  ACTION_TWIN_SNAPSHOT_TTL_MS,
+  ApiError,
+  actionTwinSimulationResultSchema,
+  type ActionTwinActionType,
+  type ActionTwinCheck,
+  type ActionTwinFieldDiff,
+  type ActionTwinLanguage,
+  type ActionTwinOutcome,
+  type ActionTwinSimulateRequest,
+  type ActionTwinSimulationResult,
+  type ProcurementDetailResponse,
+} from '@seyvixa/shared';
 import {
   WalletError,
   connectWallet,
@@ -324,6 +336,403 @@ export async function postEvaluateEscrow(
     },
     options,
   );
+}
+
+/**
+ * Calls the read-only ActionTwin simulation endpoint (`POST /api/actions/simulate`, AQT3).
+ * Never reserves funds, creates tickets, consumes nonces/approvals, or submits transactions.
+ */
+export async function postSimulateAction(
+  input: ActionTwinSimulateRequest,
+  options?: GatewayFetchOptions,
+): Promise<ActionTwinSimulationResult> {
+  const raw = await gatewayJsonRequest<unknown>(
+    '/api/actions/simulate',
+    {
+      method: 'POST',
+      body: JSON.stringify(input),
+    },
+    options,
+  );
+  return actionTwinSimulationResultSchema.parse(raw);
+}
+
+function lkrToCents(value: string): bigint {
+  const trimmed = value.trim();
+  const match = /^(-?)(\d+)(?:\.(\d{1,2}))?$/.exec(trimmed);
+  if (!match) return 0n;
+  const sign = match[1] === '-' ? -1n : 1n;
+  const whole = BigInt(match[2] ?? '0');
+  const frac = BigInt((match[3] ?? '').padEnd(2, '0'));
+  return sign * (whole * 100n + frac);
+}
+
+function centsToLkr(cents: bigint): string {
+  const safe = cents < 0n ? 0n : cents;
+  const whole = safe / 100n;
+  const frac = safe % 100n;
+  return `${whole.toString()}.${frac.toString().padStart(2, '0')}`;
+}
+
+function mockSha256HexFromString(input: string): string {
+  let h1 = 0x811c9dc5;
+  for (let i = 0; i < input.length; i += 1) {
+    h1 ^= input.charCodeAt(i);
+    h1 = Math.imul(h1, 0x01000193);
+  }
+  const chunk = (h1 >>> 0).toString(16).padStart(8, '0');
+  return chunk.repeat(8);
+}
+
+function buildOfflineLocalizedExplanation(
+  lang: ActionTwinLanguage,
+  outcome: ActionTwinOutcome,
+  supplierName: string,
+  proposedLkr: string,
+  reasonCodes: ReadonlyArray<string>,
+): ActionTwinSimulationResult['explanation'] {
+  const reasonText = reasonCodes.length > 0 ? reasonCodes.join(', ') : 'NONE';
+  if (lang === 'ta') {
+    const summary =
+      outcome === 'WOULD_DENY'
+        ? `மாதிரி மதிப்பீட்டில் LKR ${proposedLkr} (${supplierName}) செயல்பாடு மறுக்கப்படும் (${reasonText}).`
+        : outcome === 'WOULD_ALLOW'
+          ? `மாதிரி மதிப்பீட்டில் LKR ${proposedLkr} (${supplierName}) விதிகளுக்குள் உள்ளது.`
+          : `மாதிரி மதிப்பீட்டில் LKR ${proposedLkr} (${supplierName}) உரிமையாளர் கையொப்ப ஒப்புதல் தேவைப்படும்.`;
+    return {
+      language: 'ta',
+      summary,
+      passed_summary: `தேர்ச்சி பெற்ற சோதனைகள்: ${8 - reasonCodes.length} (மாதிரி தரவு).`,
+      failed_summary: reasonCodes.length > 0 ? `தடை காரணங்கள்: ${reasonText}` : 'தடை எதுவும் இல்லை.',
+      next_action:
+        outcome === 'WOULD_DENY'
+          ? 'விதிமீறல் காரணங்களை சரிசெய்து மீண்டும் முன்னோட்டத்தை இயக்கவும்.'
+          : 'செயல்பாட்டை செயல்படுத்த நேரடி கேட்வேயுடன் இணைத்து ஒப்புதல் அளிக்கவும்.',
+      source: 'deterministic_template',
+    };
+  }
+  if (lang === 'si') {
+    const summary =
+      outcome === 'WOULD_DENY'
+        ? `නියැදි පරීක්ෂණයේදී LKR ${proposedLkr} (${supplierName}) ක්‍රියාව ප්‍රතික්ෂේප වේ (${reasonText}).`
+        : outcome === 'WOULD_ALLOW'
+          ? `නියැදි පරීක්ෂණයේදී LKR ${proposedLkr} (${supplierName}) නීතිවලට අනුකූල වේ.`
+          : `නියැදි පරීක්ෂණයේදී LKR ${proposedLkr} (${supplierName}) සඳහා හිමිකරුගේ අනුමැතිය අවශ්‍ය වේ.`;
+    return {
+      language: 'si',
+      summary,
+      passed_summary: `සමත් වූ පරීක්ෂණ: ${8 - reasonCodes.length} (නියැදි දත්ත).`,
+      failed_summary: reasonCodes.length > 0 ? `ප්‍රතික්ෂේප හේතු: ${reasonText}` : 'ප්‍රතික්ෂේප හේතු නොමැත.',
+      next_action:
+        outcome === 'WOULD_DENY'
+          ? 'ප්‍රතිපත්ති ගැටළු විසඳා නැවත පෙරදසුන ධාවනය කරන්න.'
+          : 'සජීවී ගේට්වේ සමඟ සම්බන්ධ වී අනුමැතිය ලබා දෙන්න.',
+      source: 'deterministic_template',
+    };
+  }
+  const summary =
+    outcome === 'WOULD_DENY'
+      ? `Offline mock preview: ${supplierName} for LKR ${proposedLkr} would be DENIED (${reasonText}).`
+      : outcome === 'WOULD_ALLOW'
+        ? `Offline mock preview: ${supplierName} for LKR ${proposedLkr} passes local fixture checks.`
+        : `Offline mock preview: ${supplierName} for LKR ${proposedLkr} requires explicit owner CIP-30 approval.`;
+  return {
+    language: 'en',
+    summary,
+    passed_summary: `${Math.max(0, 8 - reasonCodes.length)} checks passed against offline mock fixtures.`,
+    failed_summary: reasonCodes.length > 0 ? `Denied / blocked codes: ${reasonText}` : 'No policy blockers detected in mock fixture.',
+    next_action:
+      outcome === 'WOULD_DENY'
+        ? 'Adjust the parameters or supplier selection and re-run the preview.'
+        : 'Connect to the live gateway and run Evaluate + CIP-30 Sign & Submit Approval to proceed.',
+    source: 'deterministic_template',
+  };
+}
+
+/**
+ * Builds an explicit offline mock preview when the gateway API is unreachable.
+ * Always labeled `Mock fixture preview` via `limitations` and `explanation` so mock values are never confused with live gateway authority.
+ */
+export function buildOfflineActionTwinPreview(input: {
+  readonly detail: ProcurementDetailResponse;
+  readonly request: ActionTwinSimulateRequest;
+  readonly evaluatedAtIso?: string;
+}): ActionTwinSimulationResult {
+  const { detail, request } = input;
+  const evaluatedAtMs = input.evaluatedAtIso ? Date.parse(input.evaluatedAtIso) : Date.now();
+  const safeEvaluatedMs = Number.isNaN(evaluatedAtMs) ? Date.now() : evaluatedAtMs;
+  const evaluatedAt = new Date(safeEvaluatedMs).toISOString();
+  const snapshotExpiresAt = new Date(safeEvaluatedMs + ACTION_TWIN_SNAPSHOT_TTL_MS).toISOString();
+
+  const quote =
+    detail.quotes.find((q) => q.id === request.quote_id) ??
+    detail.quotes[0] ??
+    null;
+  const quoteRecord = (
+    quote?.quote_data && typeof quote.quote_data === 'object' && !Array.isArray(quote.quote_data)
+      ? quote.quote_data
+      : {}
+  ) as Record<string, unknown>;
+  const supplierName =
+    typeof quoteRecord.supplier_name === 'string' && quoteRecord.supplier_name.trim().length > 0
+      ? quoteRecord.supplier_name
+      : 'Selected Supplier';
+  const itemDesc =
+    typeof quoteRecord.item === 'string' && quoteRecord.item.trim().length > 0
+      ? quoteRecord.item
+      : detail.procurement.description;
+  const baseQty =
+    typeof quoteRecord.quantity === 'number' && Number.isInteger(quoteRecord.quantity)
+      ? quoteRecord.quantity
+      : 100;
+
+  const whatIf = request.what_if;
+  const isHypothetical = Boolean(whatIf && Object.keys(whatIf).some((k) => k !== 'language'));
+  const lang: ActionTwinLanguage = request.language ?? whatIf?.language ?? 'en';
+
+  const originalBudgetCents = lkrToCents(detail.procurement.budget);
+  const committedCents =
+    'stub' in detail.budget ? 0n : lkrToCents(detail.budget.committed_lkr);
+  const reservedCents =
+    'stub' in detail.budget ? 0n : lkrToCents(detail.budget.reserved_lkr);
+  const baselineAvailableCents =
+    whatIf?.available_budget_lkr !== undefined
+      ? lkrToCents(whatIf.available_budget_lkr)
+      : 'stub' in detail.budget
+        ? originalBudgetCents
+        : lkrToCents(detail.budget.remaining_lkr);
+
+  const quoteAmountCents = quote ? lkrToCents(quote.amount) : originalBudgetCents;
+  const proposedCents =
+    whatIf?.amount_lkr !== undefined ? lkrToCents(whatIf.amount_lkr) : quoteAmountCents;
+  const effectiveQty = whatIf?.quantity ?? baseQty;
+  const actionType: ActionTwinActionType = request.action_type;
+  const canReuseReservation =
+    whatIf?.available_budget_lkr === undefined &&
+    actionType !== 'BUDGET_RESERVE' &&
+    reservedCents > 0n &&
+    proposedCents <= reservedCents;
+  const effectiveAvailableCents = canReuseReservation
+    ? baselineAvailableCents + proposedCents
+    : baselineAvailableCents;
+
+  const grantRevoked = whatIf?.agent_grant_revoked === true;
+  const grantExpired = whatIf?.agent_grant_expired === true;
+  const quoteExpired = whatIf?.quote_expired === true;
+  const eligText = String(quoteRecord.eligibility_status ?? '').toLowerCase();
+  const baseEligible = eligText === 'eligible' || eligText === 'true' || eligText === '';
+  const supplierEligibility =
+    whatIf?.supplier_eligibility ?? (baseEligible ? 'eligible' : 'ineligible');
+  const payeeAddress =
+    whatIf?.payee_address ??
+    'addr_test1qz2fxv2umyhttkxyxp8x0dlpdt3k6cwng5pxj3jhsydzer3jcu5d8ps7zex2k2xt3uqxgjqnnj83ws8lhrn648jjxtwq2ytjqp';
+  const payeeValid = payeeAddress.startsWith('addr_test1');
+
+  const budgetOverflow = proposedCents > effectiveAvailableCents;
+  const shortfallCents = budgetOverflow ? proposedCents - effectiveAvailableCents : 0n;
+  const projectedRemainingCents = budgetOverflow ? 0n : effectiveAvailableCents - proposedCents;
+  const utilPct =
+    originalBudgetCents > 0n
+      ? Number(((proposedCents * 10000n) / originalBudgetCents)) / 100
+      : 0;
+
+  const reasonCodes: string[] = [];
+  if (grantRevoked) reasonCodes.push('GRANT_REVOKED');
+  if (grantExpired) reasonCodes.push('GRANT_EXPIRED');
+  if (supplierEligibility !== 'eligible') reasonCodes.push('SUPPLIER_INELIGIBLE');
+  if (quoteExpired) reasonCodes.push('QUOTE_EXPIRED');
+  if (budgetOverflow) reasonCodes.push('BUDGET_EXCEEDED');
+  if (!payeeValid) reasonCodes.push('INVALID_PAYEE_ADDRESS');
+
+  const outcome: ActionTwinOutcome =
+    reasonCodes.length > 0
+      ? 'WOULD_DENY'
+      : actionType === 'BUDGET_RESERVE' || actionType === 'PROPOSE_PURCHASE'
+        ? 'WOULD_ALLOW'
+        : 'WOULD_REQUIRE_APPROVAL';
+
+  const checks: ActionTwinCheck[] = [
+    {
+      key: 'agent_authority',
+      label: 'Agent Grant Authority & Revocation',
+      status: grantRevoked || grantExpired ? 'FAIL' : 'PASS',
+      authority: grantRevoked || grantExpired ? 'HYPOTHETICAL_ASSUMPTION' : 'DETERMINISTIC_SERVER',
+      ...(grantRevoked ? { reason_code: 'GRANT_REVOKED' } : grantExpired ? { reason_code: 'GRANT_EXPIRED' } : {}),
+      detail: grantRevoked
+        ? 'Hypothetical toggle: agent grant marked revoked.'
+        : grantExpired
+          ? 'Hypothetical toggle: agent grant marked expired.'
+          : 'Active scoped procurement/finance grant present in fixture.',
+    },
+    {
+      key: 'resource_scope',
+      label: 'Resource Scope Binding',
+      status: 'PASS',
+      authority: 'DETERMINISTIC_SERVER',
+      detail: `Action ${actionType} targets procurement ${detail.procurement.id}.`,
+    },
+    {
+      key: 'supplier_eligibility',
+      label: 'Supplier Eligibility',
+      status: supplierEligibility === 'eligible' ? 'PASS' : 'FAIL',
+      authority: whatIf?.supplier_eligibility ? 'HYPOTHETICAL_ASSUMPTION' : 'DETERMINISTIC_SERVER',
+      ...(supplierEligibility !== 'eligible' ? { reason_code: 'SUPPLIER_INELIGIBLE' } : {}),
+      detail:
+        supplierEligibility === 'eligible'
+          ? `${supplierName} eligibility passed in fixture.`
+          : `${supplierName} is marked ${supplierEligibility}.`,
+    },
+    {
+      key: 'quotation_integrity',
+      label: 'Quotation Validity & Integrity',
+      status: quoteExpired ? 'FAIL' : quote ? 'PASS' : 'WARN',
+      authority: quoteExpired ? 'HYPOTHETICAL_ASSUMPTION' : 'DETERMINISTIC_SERVER',
+      ...(quoteExpired ? { reason_code: 'QUOTE_EXPIRED' } : {}),
+      detail: quoteExpired
+        ? 'Hypothetical toggle: supplier quotation marked expired.'
+        : quote
+          ? `Quote ${quote.id} total ${quote.amount} LKR verified in fixture.`
+          : 'No stored quotation selected.',
+    },
+    {
+      key: 'budget_validation',
+      label: 'Simulated LKR BudgetGuard Check',
+      status: budgetOverflow ? 'FAIL' : 'PASS',
+      authority:
+        whatIf?.amount_lkr !== undefined || whatIf?.available_budget_lkr !== undefined
+          ? 'HYPOTHETICAL_ASSUMPTION'
+          : 'DETERMINISTIC_SERVER',
+      ...(budgetOverflow ? { reason_code: 'BUDGET_EXCEEDED' } : {}),
+      detail: budgetOverflow
+        ? `Proposed ${centsToLkr(proposedCents)} LKR exceeds available ${centsToLkr(baselineAvailableCents)} LKR.`
+        : `Proposed ${centsToLkr(proposedCents)} LKR fits within ${centsToLkr(baselineAvailableCents)} LKR available.`,
+    },
+    {
+      key: 'payee_binding',
+      label: 'Cardano Preprod Payee Address',
+      status: payeeValid ? 'PASS' : 'FAIL',
+      authority: whatIf?.payee_address ? 'HYPOTHETICAL_ASSUMPTION' : 'DETERMINISTIC_SERVER',
+      ...(!payeeValid ? { reason_code: 'INVALID_PAYEE_ADDRESS' } : {}),
+      detail: payeeValid
+        ? 'Supplier payee address matches Cardano Preprod addr_test1 format.'
+        : 'Payee address is not a valid Cardano Preprod addr_test1 address.',
+    },
+    {
+      key: 'approval_integrity',
+      label: 'Owner Confirmation & Nonce Policy',
+      status: actionType === 'BUDGET_RESERVE' || actionType === 'PROPOSE_PURCHASE' ? 'NOT_APPLICABLE' : 'WARN',
+      authority: 'DETERMINISTIC_SERVER',
+      detail:
+        actionType === 'BUDGET_RESERVE' || actionType === 'PROPOSE_PURCHASE'
+          ? 'No CIP-30 approval required for read/proposal step.'
+          : 'Owner CIP-30 wallet signature over canonical action_hash required prior to execution.',
+    },
+    {
+      key: 'escrow_conditions',
+      label: 'Cardano Preprod Escrow Readiness',
+      status: 'PASS',
+      authority: 'DETERMINISTIC_SERVER',
+      detail: 'Fixed demo Preprod escrow preview (5.000000 tADA, buyer-controlled prototype).',
+    },
+  ];
+
+  const changedFields: ActionTwinFieldDiff[] = [];
+  if (proposedCents !== quoteAmountCents) {
+    changedFields.push({
+      field: 'amount_lkr',
+      original_value: centsToLkr(quoteAmountCents),
+      revised_value: centsToLkr(proposedCents),
+      material: true,
+    });
+  }
+  if (effectiveQty !== baseQty) {
+    changedFields.push({
+      field: 'quantity',
+      original_value: String(baseQty),
+      revised_value: String(effectiveQty),
+      material: true,
+    });
+  }
+
+  const baseHash = mockSha256HexFromString(`${detail.procurement.id}:${quote?.id ?? 'none'}:${actionType}`);
+  const revisedHash = mockSha256HexFromString(
+    `${detail.procurement.id}:${quote?.id ?? 'none'}:${actionType}:${centsToLkr(proposedCents)}:${effectiveQty}:${payeeAddress}`,
+  );
+
+  return {
+    simulation_id: '77777777-0000-4000-8000-000000000001',
+    procurement_id: detail.procurement.id,
+    action_hash: revisedHash,
+    original_action_hash: baseHash,
+    evaluated_at: evaluatedAt,
+    snapshot_expires_at: snapshotExpiresAt,
+    snapshot_ttl_seconds: 120,
+    freshness_status: 'FRESH',
+    snapshot_fingerprint: mockSha256HexFromString(`${evaluatedAt}:${centsToLkr(baselineAvailableCents)}`),
+    policy_version: 'actiontwin-offline-mock-v1',
+    is_hypothetical: isHypothetical,
+    simulation_mode: 'READ_ONLY_PREVIEW',
+    simulation_outcome: outcome,
+    context: {
+      action_type: actionType,
+      quote_id: quote?.id ?? null,
+      action_id: request.action_id ?? null,
+      supplier_id: quote?.supplier_id ?? null,
+      supplier_name: supplierName,
+      item_description: itemDesc,
+      quantity: effectiveQty,
+    },
+    checks,
+    reason_codes: reasonCodes,
+    financial_impact: {
+      original_budget_lkr: centsToLkr(originalBudgetCents),
+      committed_lkr: centsToLkr(committedCents),
+      active_reservations_lkr: centsToLkr(reservedCents),
+      available_budget_lkr: centsToLkr(baselineAvailableCents),
+      proposed_expenditure_lkr: centsToLkr(proposedCents),
+      projected_remaining_lkr: centsToLkr(projectedRemainingCents),
+      utilisation_pct: Math.min(1000, Math.max(0, utilPct)),
+      shortfall_lkr: centsToLkr(shortfallCents),
+      existing_reservation_reused: canReuseReservation,
+      duplicate_reservation_warning: actionType === 'BUDGET_RESERVE' && reservedCents > 0n,
+      budget_overflow: budgetOverflow,
+      concurrent_pressure_warning: reservedCents > 0n && !canReuseReservation,
+      amount_changed_from_quote: proposedCents !== quoteAmountCents,
+      currency_label: REQUIRED_PERSISTENT_LABELS.simulatedBudget,
+    },
+    transaction_preview: {
+      action_type: actionType,
+      network: 'preprod',
+      script_address: 'addr_test1wqag3rt979nep9g2wtdwu8mr4gz6m4kjdpp5zp705km8wys6t2kla',
+      escrow_amount_tada: '5.000000',
+      settlement_asset: 'tADA',
+      buyer_key_hash: null,
+      supplier_payee_address: payeeAddress,
+      supplier_key_hash: null,
+      refund_deadline: null,
+      approval_expiry: null,
+      required_signer_key_hash: null,
+      commitment_status: 'COMPUTABLE_AT_EVALUATE',
+      escrow_state: whatIf?.escrow_state ?? 'none',
+      inspection_stage: 'EXPECTED_CONDITIONS',
+      expected_conditions: [
+        'Offline mock fixture preview — actual escrow requires live gateway evaluation and CIP-30 approval.',
+        'Fixed 5.000000 tADA buyer-controlled Cardano Preprod prototype escrow; no LKR-to-tADA conversion.',
+      ],
+      testnet_label: REQUIRED_PERSISTENT_LABELS.testnetAda,
+    },
+    changed_fields: changedFields,
+    requires_new_approval: changedFields.some((d) => d.material),
+    approval_status_note:
+      changedFields.length > 0
+        ? 'Hypothetical changes altered canonical payload; fresh gateway evaluation and CIP-30 signature would be required.'
+        : 'Preview matches baseline mock quote.',
+    explanation: buildOfflineLocalizedExplanation(lang, outcome, supplierName, centsToLkr(proposedCents), reasonCodes),
+    limitations: [
+      'Mock fixture preview (gateway offline): connect to the live API gateway for authoritative server-side simulation.',
+      'Simulation never authorises execution, reserves funds, or creates execution tickets.',
+    ],
+  };
 }
 
 /** Prepares an unsigned escrow transaction via Blueprint §7 prepare routes (never submits). */

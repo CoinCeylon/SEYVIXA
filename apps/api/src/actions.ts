@@ -15,6 +15,7 @@ import {
 import type { Queryable } from "./agent-auth.ts";
 import { loadValidGrant } from "./grants.ts";
 import { POLICY_VERSION, toCents, type PolicyCaller } from "./policy.ts";
+import { verifyStoredQuoteReadOnly } from "./quote-shield.ts";
 
 // How long an approval request stays valid (the payload field `expiry`) and how far ahead the refund
 // deadline is set. Fixed demo values (decisions in DECISIONS.md); change them by hand, not from a request.
@@ -54,6 +55,10 @@ export type PreparedAction = {
   commitmentSalt: string | null;
   status: "PENDING_APPROVAL" | "APPROVED";
   reservationId: string | null;
+  // QuoteShield AI (AQT5): immutable quote binding columns on actions (nullable for non-quote/legacy actions).
+  quoteId?: string | null;
+  quoteRevision?: number | null;
+  quoteHash?: string | null;
 };
 
 type PrepareInput = {
@@ -226,6 +231,55 @@ async function prepareFromQuote(
     throw new InvalidActionRequest();
   }
 
+  // QuoteShield AI (AQT4/AQT5): verify signed quotation authenticity & bind (quote_id, quote_revision, quote_hash).
+  // For QuoteShield-protected (signed) quotes, require live VERIFIED Ed25519 signature + explicit quote_revision & quote_hash binding.
+  // Legacy unsigned quotes remain backwards-compatible unless caller explicitly supplies binding parameters.
+  let expectedRevision: number | undefined;
+  if (input.parameters.quote_revision !== undefined) {
+    if (
+      typeof input.parameters.quote_revision !== "number" ||
+      !Number.isInteger(input.parameters.quote_revision) ||
+      input.parameters.quote_revision < 1
+    ) {
+      throw new InvalidActionRequest();
+    }
+    expectedRevision = input.parameters.quote_revision;
+  }
+  let expectedQuoteHash: string | undefined;
+  if (input.parameters.quote_hash !== undefined) {
+    if (typeof input.parameters.quote_hash !== "string" || !/^[0-9a-f]{64}$/i.test(input.parameters.quote_hash)) {
+      throw new InvalidActionRequest();
+    }
+    expectedQuoteHash = input.parameters.quote_hash.toLowerCase();
+  }
+
+  let boundQuoteRevision: number | null = null;
+  let boundQuoteHash: string | null = null;
+  const qs = await verifyStoredQuoteReadOnly(db, {
+    quoteId,
+    procurementId,
+    expectedRevision,
+    expectedQuoteHash,
+    now,
+  });
+  if (qs === null) throw new InvalidActionRequest();
+  // Prevent downgrade-to-unsigned bypass: if the quote is signed OR the supplier has an enrolled
+  // QuoteShield signing key, require live VERIFIED Ed25519 signature + explicit (quote_revision, quote_hash) binding.
+  if (qs.hasSignedRevision || qs.supplierHasEnrolledKey) {
+    if (expectedRevision === undefined || expectedQuoteHash === undefined) {
+      throw new InvalidActionRequest();
+    }
+    if (qs.result.status !== "VERIFIED" || !qs.bindingOk) {
+      throw new InvalidActionRequest();
+    }
+    boundQuoteRevision = qs.result.revision_number;
+    boundQuoteHash = qs.result.quote_hash;
+  } else {
+    if (!qs.bindingOk) throw new InvalidActionRequest();
+    boundQuoteRevision = qs.result.revision_number;
+    boundQuoteHash = qs.result.quote_hash;
+  }
+
   const payload = actionPayloadSchema.safeParse({
     procurement_id: procurementId,
     owner_id: ownerId,
@@ -262,6 +316,9 @@ async function prepareFromQuote(
     commitmentSalt: randomBytes(32).toString("hex"), // never goes on-chain
     status: statusFor(input.decision),
     reservationId: (reservation.rows[0]?.id as string | undefined) ?? null,
+    quoteId,
+    quoteRevision: boundQuoteRevision,
+    quoteHash: boundQuoteHash,
   };
 }
 
@@ -279,8 +336,8 @@ export async function insertActionWithEvent(
     `WITH a AS (
        INSERT INTO actions (procurement_id, owner_id, action_type, canonical_payload, action_hash,
                             commitment_salt, status, reservation_id, policy_version, updated_at,
-                            ticket_nonce, ticket_expires_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $14, $15, $16)
+                            ticket_nonce, ticket_expires_at, quote_id, quote_revision, quote_hash)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $14, $15, $16, $17, $18, $19)
        RETURNING id
      )
      INSERT INTO policy_events (agent_id, action, decision, reason_code, resource, procurement_id, action_id)
@@ -303,6 +360,9 @@ export async function insertActionWithEvent(
       now,
       ticket?.storedNonce ?? null,
       ticket?.expiresAt ?? null,
+      action.quoteId ?? null,
+      action.quoteRevision ?? null,
+      action.quoteHash ?? null,
     ],
   );
   return result.rows[0]!.action_id as string;
