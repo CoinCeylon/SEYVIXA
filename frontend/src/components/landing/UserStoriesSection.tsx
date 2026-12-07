@@ -1,4 +1,5 @@
 import React from 'react';
+import { consoleUrl } from '../../lib/console';
 import { ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
@@ -41,13 +42,13 @@ export const UserStoriesSection: React.FC = () => {
               “The future of reporting isn't a chart, it's an insight. Large language models are becoming a commodity — the LLM is the engine, but the semantic layer is the map. A well-modeled ontology is the difference between 'I don't understand that question' and a correct, contextualized answer with a chart and a clear explanation. Cube gives us the foundation to make that real for every customer.”
             </blockquote>
 
-            <Link 
-              to="/app/overview" 
+            <a 
+              href={consoleUrl("/workspace")} 
               className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#111118] hover:text-[#7066D8] pt-2"
             >
               <span>Read the story</span>
               <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
+            </a>
           </div>
 
         </div>
@@ -143,13 +144,13 @@ export const UserStoriesSection: React.FC = () => {
 
         {/* Centered link at bottom matching Screenshot 5 */}
         <div className="text-center pt-4">
-          <Link 
-            to="/app/overview" 
+          <a 
+            href={consoleUrl("/workspace")} 
             className="inline-flex items-center gap-1.5 text-xs font-bold text-[#111118] hover:text-[#7066D8] transition-colors"
           >
             <span>Check out the rest of our user stories</span>
             <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
+          </a>
         </div>
 
       </div>

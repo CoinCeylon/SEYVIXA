@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { consoleUrl } from '../../lib/console';
 import { ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
@@ -131,13 +132,13 @@ export const GovernedGovernanceSection: React.FC = () => {
             </ul>
 
             <div className="pt-2">
-              <Link 
-                to="/app/security" 
+              <a 
+                href={consoleUrl("/trust")} 
                 className="inline-flex items-center gap-1.5 text-xs font-bold text-[#111118] hover:text-[#7066D8] transition-colors"
               >
                 <span>{currentTab.linkText}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
+              </a>
             </div>
           </div>
 
