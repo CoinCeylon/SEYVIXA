@@ -1,16 +1,84 @@
 @import "tailwindcss";
 
-/* UI step 3: semantic colour tokens. Components already use text-foreground, bg-card, border-border,
-   text-muted-foreground, bg-muted, text-primary and bg-background, but none were defined, so those
-   elements rendered without colour. Light theme only. Text pairs meet WCAG AA (4.5:1). */
+/* Stitch re-skin (F9, Blueprint 4.3): design tokens taken from stitch_project_scope_builder, which match
+   the SEYVIXA landing page (frontend/). Light theme only.
+
+   The slate and indigo ramps are remapped onto the SEYVIXA palette so every component that still uses
+   slate-* / indigo-* utilities picks up the new theme without markup changes. Status colours (emerald,
+   amber, red, sky) keep the Tailwind defaults, which already pass contrast checks on their tints. */
 @theme {
-  --color-background: #f8fafc;
-  --color-foreground: #0f172a;
+  /* Semantic tokens used by existing components (text-foreground, bg-card, border-border, ...). */
+  --color-background: #f8f8fc;
+  --color-foreground: #111118;
   --color-card: #ffffff;
-  --color-muted: #f1f5f9;
-  --color-muted-foreground: #475569;
-  --color-border: #cbd5e1;
-  --color-primary: #4f46e5;
+  --color-muted: #f8f8fc;
+  --color-muted-foreground: #707074;
+  --color-border: #e8e8ee;
+  --color-primary: #584ebf;
+
+  /* Stitch named tokens. */
+  --color-accent: #7066d8;
+  --color-accent-hover: #8b85f0;
+  --color-accent-tint: #e9e8ff;
+  --color-accent-deep: #4033a6;
+  --color-light-border-hover: #d0cef2;
+  --color-gateway-bg: #111118;
+  --color-gateway-border: #2b2b3e;
+  --color-gateway-muted: #c9c9d6;
+  --color-ok: #207b58;
+  --color-warn: #8f6523;
+  --color-bad: #b74848;
+  --color-info: #0272ac;
+
+  /* Neutral ramp. */
+  --color-slate-50: #f8f8fc;
+  --color-slate-100: #f1f1f7;
+  --color-slate-200: #e8e8ee;
+  --color-slate-300: #d8d8e2;
+  --color-slate-400: #a4a4b0;
+  --color-slate-500: #707074;
+  --color-slate-600: #55555c;
+  --color-slate-700: #353540;
+  --color-slate-800: #23232f;
+  --color-slate-900: #111118;
+
+  /* Accent ramp. */
+  --color-indigo-50: #f4f3ff;
+  --color-indigo-100: #e9e8ff;
+  --color-indigo-200: #d0cef2;
+  --color-indigo-300: #b3aef0;
+  --color-indigo-400: #8b85f0;
+  --color-indigo-500: #7066d8;
+  --color-indigo-600: #7066d8;
+  --color-indigo-700: #584ebf;
+  --color-indigo-800: #4033a6;
+  --color-indigo-900: #4033a6;
+
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 12px;
+}
+
+html {
+  font-family: var(--font-sans);
+}
+
+/* Mono labels (hashes, IDs, reason codes, small uppercase labels) use the mono face. */
+code,
+kbd,
+samp,
+pre {
+  font-family: var(--font-mono);
+}
+
+/* Visible keyboard focus in the accent colour. */
+:focus-visible {
+  outline: 2px solid color-mix(in srgb, #7066d8 60%, transparent);
+  outline-offset: 2px;
 }
 
 /* Respect the OS "reduce motion" setting for spinners and pulses. */

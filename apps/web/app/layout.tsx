@@ -1,8 +1,5 @@
 import type { Metadata } from 'next';
-import PersistentLabels from './components/PersistentLabels';
-import JourneyBar from './components/JourneyBar';
-import MainNav from './components/MainNav';
-import { OwnerSession } from './components/RequestForm';
+import AppShell from './components/AppShell';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -17,28 +14,16 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body className="min-h-screen bg-slate-50 text-slate-900 font-sans antialiased">
-        <header className="border-b border-slate-200 bg-white">
-          <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4">
-            <div className="flex items-center space-x-2">
-              <span className="text-xl font-bold tracking-tight text-slate-900">
-                SEYVIXA <span className="text-indigo-600 font-semibold">TrustOS</span>
-              </span>
-            </div>
-            <MainNav />
-          </div>
-        </header>
-        <OwnerSession />
-
-        {/* Persistent Labels from Blueprint Section 4.3 */}
-        <PersistentLabels />
-
-        {/* Workflow Stage Indicator + "you are here / next" guidance (Blueprint Section 4.3) */}
-        <JourneyBar />
-
-        <div className="mx-auto max-w-7xl">
-          {children}
-        </div>
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link
+          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap"
+          rel="stylesheet"
+        />
+      </head>
+      <body className="min-h-screen bg-background text-foreground font-sans antialiased">
+        <AppShell>{children}</AppShell>
       </body>
     </html>
   );

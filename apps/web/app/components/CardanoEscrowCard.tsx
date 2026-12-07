@@ -34,7 +34,7 @@ export interface CardanoEscrowCardProps {
 
 // DV5 B, Blueprint 4.3/13: stored state is evidence from the gateway, not independent verification.
 export function StoredSettlementSummary({ detail }: { detail: ProcurementDetailResponse }) {
-  return <section aria-label="Stored Cardano Settlement" className="rounded-xl border border-slate-200 bg-white p-6 space-y-3 text-sm text-slate-800 shadow-sm">
+  return <section aria-label="Stored Cardano Settlement" className="rounded-lg border border-slate-200 bg-white p-6 space-y-3 text-sm text-slate-800">
     <h2 className="text-base font-bold text-slate-900">Stored escrow actions and settlements</h2>
     <p>Cardano testnet — test ADA has no monetary value. Buyer-controlled prototype escrow.</p>
     <p>Stored gateway data. Chain records have not been independently verified by this screen.</p>
@@ -183,7 +183,7 @@ export default function CardanoEscrowCard({
       ? liveExecution.result.external_ref
       : cardano.release_tx_id;
 
-  const controls = (<div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-4 text-xs">
+  const controls = (<div className="rounded-lg border border-slate-200 bg-slate-50 p-4 space-y-4 text-xs">
         <div>
           <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900">
             Live Escrow Prepare → Wallet Sign → Gateway Execute (Blueprint §7)
@@ -237,7 +237,7 @@ export default function CardanoEscrowCard({
             type="button"
             onClick={handleRunLockFlow}
             disabled={busyStep !== null}
-            className="px-3.5 py-2 rounded-lg bg-slate-900 text-white font-semibold hover:bg-slate-800 disabled:opacity-50"
+            className="px-3.5 py-2 rounded-md bg-slate-900 text-white font-semibold hover:bg-slate-800 disabled:opacity-50"
           >
             1. Prepare, Sign &amp; Execute Lock
           </button>
@@ -335,13 +335,13 @@ export default function CardanoEscrowCard({
   if (controlsOnly) return controls;
 
   return (
-    <div className="rounded-xl border border-border bg-card p-6 shadow-sm space-y-6">
+    <div className="rounded-lg border border-border bg-card p-6 space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-4">
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="flex h-3 w-3 rounded-full bg-blue-500" />
-            <h2 className="text-xl font-bold text-foreground">Cardano Preprod Escrow Settlement</h2>
+            <h2 className="text-base font-semibold text-foreground">Cardano Preprod Escrow Settlement</h2>
           </div>
           <p className="text-sm text-muted-foreground mt-1">
             Buyer-controlled prototype Aiken validator enforcing release and post-deadline refund on Cardano Preprod.

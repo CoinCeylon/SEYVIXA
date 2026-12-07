@@ -1,7 +1,9 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import GatewayNotice from '../components/GatewayNotice';
+import SignInRequired from '../components/SignInRequired';
+import { describeGatewayError } from '../../lib/gateway-status';
 import { TrustData } from '../components/PermissionsTable';
 import TrustArenaSummary from '../components/TrustArenaSummary';
 import ApprovalPanel from '../components/ApprovalPanel';
@@ -9,8 +11,6 @@ import ActionTwinPanel from '../components/ActionTwinPanel';
 import QuoteShieldPanel from '../components/QuoteShieldPanel';
 import {
   fetchProcurementWithFallback,
-  procurementAgents,
-  procurementSourceLabel,
   type ProcurementDetailResponse,
 } from '../../lib/api';
 
@@ -21,6 +21,7 @@ export default function TrustPage() {
   const [procurementDetail, setProcurementDetail] = useState<ProcurementDetailResponse | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const signedOut = error !== null && describeGatewayError(error).problem === 'signed-out';
   const [dataSource, setDataSource] = useState<'api' | 'mock' | null>(null);
   const [selectedQuoteId, setSelectedQuoteId] = useState<string>('');
   const [evaluatedActionId, setEvaluatedActionId] = useState<string>('');
@@ -48,7 +49,10 @@ export default function TrustPage() {
   }, []);
 
   useEffect(() => {
-    const selected = new URLSearchParams(window.location.search).get('procurement_id') || window.sessionStorage.getItem('seyvixa-procurement-id') || DEFAULT_PROCUREMENT_ID;
+    const selected =
+      new URLSearchParams(window.location.search).get('procurement_id') ||
+      window.sessionStorage.getItem('seyvixa-procurement-id') ||
+      DEFAULT_PROCUREMENT_ID;
     setActiveProcurementId(selected);
   }, []);
 
@@ -56,42 +60,55 @@ export default function TrustPage() {
     if (activeProcurementId) loadTrustData(activeProcurementId);
   }, [activeProcurementId, loadTrustData]);
 
+  const handleExportLog = () => {
+    if (!procurementDetail) return;
+    const blob = new Blob([JSON.stringify(procurementDetail.decision_log, null, 2)], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `seyvixa-decision-log-${procurementDetail.procurement.id.slice(0, 8)}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
 
   return (
-    <div className="min-h-screen bg-slate-50 py-8">
-      <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 space-y-8">
-        {/* Page Header & Live Status Bar */}
+    <main className="p-6">
+      <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-6">
+        {/* Stitch Page Header */}
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+          <div className="flex flex-col gap-1">
+            <h1 className="text-2xl font-bold leading-8 tracking-[-0.02em] text-slate-900">
               Trust &amp; Approval Centre
             </h1>
-            <p className="mt-1 text-sm text-slate-500">
-              Step 2: approve the purchase with your wallet signature. Below it you can see what the agents are allowed to do and what they did.
+            <p className="text-sm text-slate-500">
+              See what each agent may do, what the gateway decided, and approve the exact purchase.
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
             {dataSource === 'api' ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800 shadow-sm">
-                <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-                Live data from the gateway
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-ok/10 px-3 py-1 font-mono text-[11px] font-medium text-ok">
+                <span className="h-1.5 w-1.5 rounded-full bg-ok animate-pulse" />
+                Live gateway
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-xs font-medium text-amber-800 shadow-sm">
-                <span className="h-2 w-2 rounded-full bg-amber-500" />
-                Sample data (gateway not connected)
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-warn/10 px-3 py-1 font-mono text-[11px] font-medium text-warn">
+                <span className="h-1.5 w-1.5 rounded-full bg-warn" />
+                Sample data
               </span>
             )}
+
             <button
               type="button"
               onClick={() => loadTrustData(activeProcurementId)}
               disabled={isLoading}
               title="Refresh trust data"
-              className="inline-flex items-center rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:opacity-50"
+              className="inline-flex min-h-9 items-center rounded border border-border bg-white px-3 text-[13px] font-medium text-slate-900 transition-colors hover:border-light-border-hover hover:bg-slate-50 disabled:opacity-50"
             >
               <svg
-                className={`h-3.5 w-3.5 mr-1.5 ${isLoading ? 'animate-spin' : ''}`}
+                className={`mr-1.5 h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`}
                 fill="none"
                 viewBox="0 0 24 24"
                 stroke="currentColor"
@@ -105,30 +122,47 @@ export default function TrustPage() {
               </svg>
               Refresh
             </button>
+
+            <button
+              type="button"
+              onClick={handleExportLog}
+              disabled={!procurementDetail}
+              className="inline-flex min-h-9 shrink-0 items-center justify-center gap-2 rounded border border-border bg-white px-3.5 text-[13px] font-medium text-slate-900 transition-colors hover:border-light-border-hover hover:bg-slate-50 disabled:opacity-50"
+            >
+              <svg
+                className="h-4 w-4"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M12 15V3" />
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <path d="m7 10 5 5 5-5" />
+              </svg>
+              Export log
+            </button>
           </div>
         </div>
 
         {/* Error / Resilient Fallback Notice Banner */}
-        {error && <GatewayNotice message={error} onRetry={() => loadTrustData(activeProcurementId)} />}
+        {error && !signedOut && <GatewayNotice message={error} onRetry={() => loadTrustData(activeProcurementId)} />}
 
         {/* Loading State Skeleton (T9.10) */}
-        {isLoading && !procurementDetail ? (
-          <div aria-label="Loading trust centre data" className="space-y-8 animate-pulse" aria-busy="true">
-            <p className="text-sm font-medium text-slate-700">Loading from the gateway. This gives up after 8 seconds.</p>
-            <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
-              <div className="h-5 w-48 rounded bg-slate-200" />
-              <div className="h-4 w-72 rounded bg-slate-100" />
-              <div className="h-32 w-full rounded bg-slate-100" />
-            </div>
-            <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
-              <div className="h-5 w-48 rounded bg-slate-200" />
-              <div className="h-4 w-72 rounded bg-slate-100" />
-              <div className="h-32 w-full rounded bg-slate-100" />
-            </div>
-            <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
-              <div className="h-5 w-48 rounded bg-slate-200" />
-              <div className="h-4 w-72 rounded bg-slate-100" />
-              <div className="h-32 w-full rounded bg-slate-100" />
+        {signedOut ? (
+          <SignInRequired onRetry={() => loadTrustData(activeProcurementId)} />
+        ) : isLoading && !procurementDetail ? (
+          <div aria-label="Loading trust centre data" className="space-y-6 animate-pulse" aria-busy="true">
+            <p className="text-sm font-medium text-slate-700">
+              Loading from the gateway. This gives up after 8 seconds.
+            </p>
+            <div className="h-56 rounded-lg border border-border bg-white p-6" />
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+              <div className="h-72 rounded-lg border border-border bg-white p-6 lg:col-span-7" />
+              <div className="h-72 rounded-lg border border-border bg-white p-6 lg:col-span-5" />
             </div>
           </div>
         ) : (
@@ -168,21 +202,34 @@ export default function TrustPage() {
               />
             </section>
 
+            {/* SECTIONS B & C: Decision Log + Budget (7/5), then Agent Permissions */}
             {procurementDetail && (
               <>
                 <TrustData detail={procurementDetail} source={dataSource === 'api' ? 'api' : 'mock'} />
-                <details open className="rounded-xl border border-slate-200 bg-white shadow-sm">
+                <details open className="rounded-lg border border-border bg-white">
                   <summary className="flex min-h-11 cursor-pointer items-center justify-between px-6 py-3 text-sm font-semibold text-slate-900">
                     <span>TrustArena — Adversarial AI Security Benchmarks</span>
                     <span className="text-xs font-normal text-slate-600">Core 25 · SourceX 15 · ActionTwin · QuoteShield</span>
                   </summary>
-                  <div className="border-t border-slate-200 p-4"><TrustArenaSummary detail={procurementDetail} source={dataSource === 'api' ? 'api' : 'mock'} /></div>
+                  <div className="border-t border-border p-4">
+                    <TrustArenaSummary
+                      detail={procurementDetail}
+                      source={dataSource === 'api' ? 'api' : 'mock'}
+                    />
+                  </div>
                 </details>
               </>
             )}
           </>
         )}
+
+        {/* Stitch Footer Line */}
+        <footer className="pt-1">
+          <p className="text-[13px] text-slate-500">
+            Test networks only. Prototype escrow is buyer-controlled, not neutral or trustless.
+          </p>
+        </footer>
       </div>
-    </div>
+    </main>
   );
 }

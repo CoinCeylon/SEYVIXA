@@ -9,31 +9,69 @@ import DecisionLog from './DecisionLog';
 import { procurementAgents, procurementSourceLabel, type ProcurementDetailResponse } from '../../lib/api';
 
 // DV5 C, Blueprint 4.3/13: use the existing procurement response for all read-only rows.
+// Converted to Stitch trust_approval_centre layout: 7/5 row (Decision log + Budget), then Permissions.
 export function TrustData({ detail, source }: { detail: ProcurementDetailResponse; source: 'api' | 'mock' }) {
   const agents = procurementAgents(detail);
-  const grants = detail.permissions.map(p => ({ ...p, id: p.grant_id }));
+  const grants = detail.permissions.map((p) => ({ ...p, id: p.grant_id }));
   const events = detail.decision_log ?? [];
-  const summary = 'flex min-h-11 cursor-pointer items-center justify-between px-6 py-3 text-sm font-semibold text-slate-900';
-  return <div className="space-y-4">
-    <div className="flex flex-wrap items-center gap-2">
-      <span className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-medium ${source === 'api' ? 'border-emerald-300 bg-emerald-50 text-emerald-900' : 'border-amber-300 bg-amber-50 text-amber-900'}`}>
-        {procurementSourceLabel(source)}
-      </span>
-      {source === 'mock' ? <span className="text-xs text-slate-600">Sample data: the gateway is not connected, so nothing here is stored.</span> : null}
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center gap-2">
+        <span
+          className={`inline-flex items-center rounded-full border px-3 py-1 font-mono text-[11px] font-medium ${
+            source === 'api'
+              ? 'border-ok/30 bg-ok/10 text-ok'
+              : 'border-warn/30 bg-warn/10 text-warn'
+          }`}
+        >
+          {procurementSourceLabel(source)}
+        </span>
+        {source === 'mock' ? (
+          <span className="text-xs text-slate-500">
+            Sample data: the gateway is not connected, so nothing here is stored.
+          </span>
+        ) : null}
+      </div>
+
+      {/* SECTION B: Two-Column Row (7/5 Split) — Gateway decision log + Budget */}
+      <section aria-label="Gateway decision log and budget" className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+        <div className="lg:col-span-7">
+          <div className="mb-2 flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-slate-900">Gateway decision log</h2>
+            <span className="font-mono text-[11px] text-slate-500">
+              {events.length} {events.length === 1 ? 'decision' : 'decisions'}
+            </span>
+          </div>
+          <DecisionLog decisions={detail.decision_log} agents={agents} />
+        </div>
+
+        <section aria-label="Budget Reservations" className="lg:col-span-5">
+          <div className="mb-2 flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-slate-900">Budget</h2>
+            <span className="font-mono text-[11px] text-slate-500">Simulated LKR, not real money</span>
+          </div>
+          {'stub' in detail.budget && (
+            <p className="mb-3 rounded-lg border border-border bg-white p-4 text-sm text-slate-700">
+              Budget not available (gateway stub)
+            </p>
+          )}
+          <BudgetGauge budget={detail.budget} agents={agents} />
+        </section>
+      </section>
+
+      {/* SECTION C: Full-Width Agent Permissions */}
+      <section aria-label="Agent Permissions" className="space-y-2">
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-semibold text-slate-900">What the agents are allowed to do</h2>
+          <span className="font-mono text-[11px] text-slate-500">
+            {grants.length} {grants.length === 1 ? 'permission' : 'permissions'}
+          </span>
+        </div>
+        <PermissionsTable grants={grants} agents={agents} />
+      </section>
     </div>
-    <details open className="rounded-xl border border-slate-200 bg-white shadow-sm">
-      <summary className={summary}><span>What the agents are allowed to do</span><span className="text-xs font-normal text-slate-600">{grants.length} {grants.length === 1 ? 'permission' : 'permissions'}</span></summary>
-      <div className="border-t border-slate-200 p-4"><PermissionsTable grants={grants} agents={agents} /></div>
-    </details>
-    <details open className="rounded-xl border border-slate-200 bg-white shadow-sm">
-      <summary className={summary}><span>Budget</span><span className="text-xs font-normal text-slate-600">Simulated LKR, not real money</span></summary>
-      <section aria-label="Budget Reservations" className="border-t border-slate-200 p-4">{'stub' in detail.budget && <p className="mb-3 text-sm text-slate-700">Budget not available (gateway stub)</p>}<BudgetGauge budget={detail.budget} agents={agents} /></section>
-    </details>
-    <details className="rounded-xl border border-slate-200 bg-white shadow-sm">
-      <summary className={summary}><span>Gateway decision log</span><span className="text-xs font-normal text-slate-600">{events.length} {events.length === 1 ? 'decision' : 'decisions'}. Click to show.</span></summary>
-      <div className="border-t border-slate-200 p-4"><DecisionLog decisions={detail.decision_log} agents={agents} /></div>
-    </details>
-  </div>;
+  );
 }
 
 export interface GrantItem {
@@ -77,11 +115,11 @@ export default function PermissionsTable({
 
 
   return (
-    <div className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+    <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
       {/* Header */}
-      <div className="border-b border-slate-200 bg-slate-50/60 px-6 py-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="border-b border-slate-200 bg-white px-6 py-4 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+          <h2 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
             Agent Authority &amp; Grants
             <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700 border border-indigo-100">
               {grants.length} Grants
@@ -101,7 +139,7 @@ export default function PermissionsTable({
       {/* Table */}
       <div className="overflow-x-auto">
         <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-          <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-500">
+          <thead className="bg-white font-mono text-[11px] font-medium uppercase tracking-[0.1em] text-slate-500">
             <tr>
               <th scope="col" className="px-6 py-3.5">
                 Agent
