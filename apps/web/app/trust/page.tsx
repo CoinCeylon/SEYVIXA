@@ -2,6 +2,8 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import GatewayNotice from '../components/GatewayNotice';
+import SignInRequired from '../components/SignInRequired';
+import { describeGatewayError } from '../../lib/gateway-status';
 import { TrustData } from '../components/PermissionsTable';
 import TrustArenaSummary from '../components/TrustArenaSummary';
 import ApprovalPanel from '../components/ApprovalPanel';
@@ -17,6 +19,7 @@ export default function TrustPage() {
   const [procurementDetail, setProcurementDetail] = useState<ProcurementDetailResponse | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const signedOut = error !== null && describeGatewayError(error).problem === 'signed-out';
   const [dataSource, setDataSource] = useState<'api' | 'mock' | null>(null);
 
   const loadTrustData = useCallback(async (id: string) => {
@@ -138,10 +141,12 @@ export default function TrustPage() {
         </div>
 
         {/* Error / Resilient Fallback Notice Banner */}
-        {error && <GatewayNotice message={error} onRetry={() => loadTrustData(activeProcurementId)} />}
+        {error && !signedOut && <GatewayNotice message={error} onRetry={() => loadTrustData(activeProcurementId)} />}
 
         {/* Loading State Skeleton (T9.10) */}
-        {isLoading && !procurementDetail ? (
+        {signedOut ? (
+          <SignInRequired onRetry={() => loadTrustData(activeProcurementId)} />
+        ) : isLoading && !procurementDetail ? (
           <div aria-label="Loading trust centre data" className="space-y-6 animate-pulse" aria-busy="true">
             <p className="text-sm font-medium text-slate-700">
               Loading from the gateway. This gives up after 8 seconds.

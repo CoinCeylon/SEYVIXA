@@ -2,6 +2,8 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import GatewayNotice from '../components/GatewayNotice';
+import SignInRequired from '../components/SignInRequired';
+import { describeGatewayError } from '../../lib/gateway-status';
 import MidnightCard from '../components/MidnightCard';
 import CardanoEscrowCard, { StoredSettlementSummary } from '../components/CardanoEscrowCard';
 import ReceiptCard from '../components/ReceiptCard';
@@ -19,6 +21,7 @@ export default function SettlementPage() {
   const [detail, setDetail] = useState<ProcurementDetailResponse | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const signedOut = error !== null && describeGatewayError(error).problem === 'signed-out';
   const [dataSource, setDataSource] = useState<'api' | 'mock' | null>(null);
 
   const loadSettlementData = useCallback(async (id: string) => {
@@ -150,10 +153,12 @@ export default function SettlementPage() {
         </div>
 
         {/* Error / Resilient Fallback Notice Banner */}
-        {error && <GatewayNotice message={error} onRetry={() => loadSettlementData(activeProcurementId)} />}
+        {error && !signedOut && <GatewayNotice message={error} onRetry={() => loadSettlementData(activeProcurementId)} />}
 
         {/* Loading State Skeleton (T9.10) */}
-        {isLoading && !settlementData && !detail ? (
+        {signedOut ? (
+          <SignInRequired onRetry={() => loadSettlementData(activeProcurementId)} />
+        ) : isLoading && !settlementData && !detail ? (
           <div aria-label="Loading settlement data" className="space-y-6 animate-pulse" aria-busy="true">
             <p className="text-sm font-medium text-slate-700">
               Loading from the gateway. This gives up after 8 seconds.

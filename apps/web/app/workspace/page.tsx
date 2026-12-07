@@ -2,6 +2,8 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import GatewayNotice from '../components/GatewayNotice';
+import SignInRequired from '../components/SignInRequired';
+import { describeGatewayError } from '../../lib/gateway-status';
 import RequestForm from '../components/RequestForm';
 import IntentGuardPanel from '../components/IntentGuardPanel';
 import { WorkspaceData } from '../components/QuoteTable';
@@ -18,6 +20,7 @@ export default function WorkspacePage() {
   const [procurementDetail, setProcurementDetail] = useState<ProcurementDetailResponse | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const signedOut = error !== null && describeGatewayError(error).problem === 'signed-out';
   const [dataSource, setDataSource] = useState<'api' | 'mock' | null>(null);
   const [showRequestForm, setShowRequestForm] = useState<boolean>(false);
 
@@ -128,9 +131,10 @@ export default function WorkspacePage() {
             <button
               type="button"
               onClick={() => setShowRequestForm(true)}
+              disabled={signedOut}
               aria-haspopup="dialog"
               aria-expanded={showRequestForm}
-              className="inline-flex min-h-9 shrink-0 items-center justify-center rounded bg-accent px-4 text-[13px] font-medium text-white transition-colors hover:bg-accent-hover"
+              className="inline-flex min-h-9 shrink-0 items-center justify-center rounded bg-accent px-4 text-[13px] font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-50"
             >
               New procurement request
             </button>
@@ -138,7 +142,7 @@ export default function WorkspacePage() {
         </div>
 
         {/* Error / Resilient Fallback Notice Banner */}
-        {error && <GatewayNotice message={error} onRetry={() => loadProcurement(activeProcurementId)} />}
+        {error && !signedOut && <GatewayNotice message={error} onRetry={() => loadProcurement(activeProcurementId)} />}
 
         {/* Modal Overlay for Procurement Request Form (T9.5a, T9.9) */}
         {showRequestForm && (
@@ -171,7 +175,9 @@ export default function WorkspacePage() {
         )}
 
         {/* Loading State Skeleton (T9.10) */}
-        {isLoading && !procurementDetail ? (
+        {signedOut ? (
+          <SignInRequired onRetry={() => loadProcurement(activeProcurementId)} />
+        ) : isLoading && !procurementDetail ? (
           <div aria-label="Loading workspace data" className="space-y-6 animate-pulse" aria-busy="true">
             <p className="text-sm font-medium text-slate-700">
               Loading from the gateway. This gives up after 8 seconds.

@@ -33,7 +33,7 @@ export function describeGatewayError(message: string): GatewayNoticeText {
       body: 'It did not respond within 8 seconds, so sample data is shown. Check that the API is running, then retry.',
     };
   }
-  if (/\b(401|403)\b|unauthori[sz]ed|not signed in|session/i.test(m)) {
+  if (/\b(401|403)\b|unauthori[sz]ed|unauthenticated|not signed in|session/i.test(m)) {
     return {
       problem: 'signed-out',
       title: 'You are not signed in',
