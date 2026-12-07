@@ -7,8 +7,6 @@ import IntentGuardPanel from '../components/IntentGuardPanel';
 import { WorkspaceData } from '../components/QuoteTable';
 import {
   fetchProcurementWithFallback,
-  procurementAgents,
-  procurementSourceLabel,
   type ProcurementDetailResponse,
   type Procurement,
 } from '../../lib/api';
@@ -21,6 +19,7 @@ export default function WorkspacePage() {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [dataSource, setDataSource] = useState<'api' | 'mock' | null>(null);
+  const [showRequestForm, setShowRequestForm] = useState<boolean>(false);
 
   const loadProcurement = useCallback(async (id: string) => {
     setIsLoading(true);
@@ -41,7 +40,10 @@ export default function WorkspacePage() {
   }, []);
 
   useEffect(() => {
-    const selected = new URLSearchParams(window.location.search).get('procurement_id') || window.sessionStorage.getItem('seyvixa-procurement-id') || DEFAULT_PROCUREMENT_ID;
+    const selected =
+      new URLSearchParams(window.location.search).get('procurement_id') ||
+      window.sessionStorage.getItem('seyvixa-procurement-id') ||
+      DEFAULT_PROCUREMENT_ID;
     setActiveProcurementId(selected);
   }, []);
 
@@ -49,11 +51,20 @@ export default function WorkspacePage() {
     if (activeProcurementId) loadProcurement(activeProcurementId);
   }, [activeProcurementId, loadProcurement]);
 
+  useEffect(() => {
+    if (!showRequestForm) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowRequestForm(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showRequestForm]);
+
   const handleProcurementCreated = (newProc: Procurement, isLive: boolean) => {
     window.sessionStorage.setItem('seyvixa-procurement-id', newProc.id);
     setActiveProcurementId(newProc.id);
+    setShowRequestForm(false);
     if (!isLive && procurementDetail) {
-      // In offline mock mode, update local view immediately
       setProcurementDetail({
         ...procurementDetail,
         procurement: newProc,
@@ -64,42 +75,42 @@ export default function WorkspacePage() {
     }
   };
 
-
   return (
-    <div className="min-h-screen bg-slate-50 py-8">
-      <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 space-y-8">
-        {/* Page Header & Live Status Bar */}
+    <main className="p-6">
+      <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-6">
+        {/* a) Stitch Header Row */}
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+          <div className="flex flex-col gap-1">
+            <h1 className="text-2xl font-bold leading-8 tracking-[-0.02em] text-slate-900">
               Procurement Workspace
             </h1>
-            <p className="mt-1 text-sm text-slate-500">
-              Step 1: describe what you need and set a budget. The agent collects supplier quotes for you to compare.
+            <p className="text-sm text-slate-500">
+              Create requests, compare suppliers and watch what your agents do.
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
             {dataSource === 'api' ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800 shadow-sm">
-                <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-                Live data from the gateway
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-ok/10 px-3 py-1 font-mono text-[11px] font-medium text-ok">
+                <span className="h-1.5 w-1.5 rounded-full bg-ok animate-pulse" />
+                Live gateway
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-xs font-medium text-amber-800 shadow-sm">
-                <span className="h-2 w-2 rounded-full bg-amber-500" />
-                Sample data (gateway not connected)
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-warn/10 px-3 py-1 font-mono text-[11px] font-medium text-warn">
+                <span className="h-1.5 w-1.5 rounded-full bg-warn" />
+                Sample data
               </span>
             )}
+
             <button
               type="button"
               onClick={() => loadProcurement(activeProcurementId)}
               disabled={isLoading}
               title="Refresh procurement data"
-              className="inline-flex items-center rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:opacity-50"
+              className="inline-flex min-h-9 items-center rounded border border-border bg-white px-3 text-[13px] font-medium text-slate-900 transition-colors hover:border-light-border-hover hover:bg-slate-50 disabled:opacity-50"
             >
               <svg
-                className={`h-3.5 w-3.5 mr-1.5 ${isLoading ? 'animate-spin' : ''}`}
+                className={`mr-1.5 h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`}
                 fill="none"
                 viewBox="0 0 24 24"
                 stroke="currentColor"
@@ -113,30 +124,66 @@ export default function WorkspacePage() {
               </svg>
               Refresh
             </button>
+
+            <button
+              type="button"
+              onClick={() => setShowRequestForm(true)}
+              aria-haspopup="dialog"
+              aria-expanded={showRequestForm}
+              className="inline-flex min-h-9 shrink-0 items-center justify-center rounded bg-accent px-4 text-[13px] font-medium text-white transition-colors hover:bg-accent-hover"
+            >
+              New procurement request
+            </button>
           </div>
         </div>
 
         {/* Error / Resilient Fallback Notice Banner */}
         {error && <GatewayNotice message={error} onRetry={() => loadProcurement(activeProcurementId)} />}
 
-        {/* Screen 1 Component 1: Request Form (T9.5a, T9.9) */}
-        <section aria-label="Procurement Request">
-          <RequestForm onProcurementCreated={handleProcurementCreated} />
-        </section>
+        {/* Modal Overlay for Procurement Request Form (T9.5a, T9.9) */}
+        {showRequestForm && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="New procurement request"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[2px]"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setShowRequestForm(false);
+            }}
+          >
+            <div className="relative max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-lg bg-white shadow-xl">
+              <button
+                type="button"
+                onClick={() => setShowRequestForm(false)}
+                aria-label="Close modal"
+                className="absolute right-4 top-4 z-10 inline-flex h-8 w-8 items-center justify-center rounded border border-border bg-white text-slate-500 transition-colors hover:border-light-border-hover hover:bg-slate-50 hover:text-slate-900"
+              >
+                <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M18 6 6 18" />
+                  <path d="m6 6 12 12" />
+                </svg>
+              </button>
+              <section aria-label="Procurement Request">
+                <RequestForm onProcurementCreated={handleProcurementCreated} />
+              </section>
+            </div>
+          </div>
+        )}
 
         {/* Loading State Skeleton (T9.10) */}
         {isLoading && !procurementDetail ? (
-          <div aria-label="Loading workspace data" className="space-y-8 animate-pulse" aria-busy="true">
-            <p className="text-sm font-medium text-slate-700">Loading from the gateway. This gives up after 8 seconds.</p>
-            <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
-              <div className="h-5 w-48 rounded bg-slate-200" />
-              <div className="h-4 w-72 rounded bg-slate-100" />
-              <div className="h-32 w-full rounded bg-slate-100" />
+          <div aria-label="Loading workspace data" className="space-y-6 animate-pulse" aria-busy="true">
+            <p className="text-sm font-medium text-slate-700">
+              Loading from the gateway. This gives up after 8 seconds.
+            </p>
+            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-4">
+              {[0, 1, 2, 3].map((i) => (
+                <div key={i} className="h-32 rounded-lg border border-border bg-white p-6" />
+              ))}
             </div>
-            <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
-              <div className="h-5 w-48 rounded bg-slate-200" />
-              <div className="h-4 w-72 rounded bg-slate-100" />
-              <div className="h-32 w-full rounded bg-slate-100" />
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+              <div className="h-72 rounded-lg border border-border bg-white p-6 lg:col-span-7" />
+              <div className="h-72 rounded-lg border border-border bg-white p-6 lg:col-span-5" />
             </div>
           </div>
         ) : (
@@ -144,18 +191,32 @@ export default function WorkspacePage() {
             {procurementDetail && (
               <>
                 <WorkspaceData detail={procurementDetail} source={dataSource === 'api' ? 'api' : 'mock'} />
-                <details className="rounded-xl border border-slate-200 bg-white shadow-sm">
+                <details className="rounded-lg border border-border bg-white">
                   <summary className="flex min-h-11 cursor-pointer items-center justify-between px-6 py-3 text-sm font-semibold text-slate-900">
                     <span>AI requirement check</span>
-                    <span className="text-xs font-normal text-slate-600">Optional: how the AI read your request</span>
+                    <span className="text-xs font-normal text-slate-500">
+                      Optional: how the AI read your request
+                    </span>
                   </summary>
-                  <div className="border-t border-slate-200 p-4"><IntentGuardPanel detail={procurementDetail} source={dataSource === 'api' ? 'api' : 'mock'} /></div>
+                  <div className="border-t border-border p-4">
+                    <IntentGuardPanel
+                      detail={procurementDetail}
+                      source={dataSource === 'api' ? 'api' : 'mock'}
+                    />
+                  </div>
                 </details>
               </>
             )}
           </>
         )}
+
+        {/* e) Stitch Footer Line */}
+        <footer className="pt-1">
+          <p className="text-[13px] text-slate-500">
+            Test networks only. Prototype escrow is buyer-controlled, not neutral or trustless.
+          </p>
+        </footer>
       </div>
-    </div>
+    </main>
   );
 }

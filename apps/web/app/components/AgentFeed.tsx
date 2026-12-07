@@ -27,6 +27,7 @@ export interface AgentItem {
 interface AgentFeedProps {
   events?: PolicyEventItem[];
   agents?: AgentItem[];
+  isMockSource?: boolean;
 }
 
 export function formatActionLabel(action: string): string {
@@ -48,13 +49,15 @@ export function formatTime(isoString: string): string {
   try {
     const date = new Date(isoString);
     if (isNaN(date.getTime())) return isoString;
-    return date.toLocaleTimeString('en-US', {
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-      hour12: false,
-      timeZone: 'UTC',
-    }) + ' UTC';
+    return (
+      date.toLocaleTimeString('en-US', {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false,
+        timeZone: 'UTC',
+      }) + ' UTC'
+    );
   } catch {
     return isoString;
   }
@@ -63,6 +66,7 @@ export function formatTime(isoString: string): string {
 export default function AgentFeed({
   events = defaultEvents as PolicyEventItem[],
   agents = defaultAgents as AgentItem[],
+  isMockSource = false,
 }: AgentFeedProps) {
   const agentMap = React.useMemo(() => {
     const map = new Map<string, string>();
@@ -82,166 +86,116 @@ export default function AgentFeed({
     });
   }, [events]);
 
-  if (!sortedEvents || sortedEvents.length === 0) {
-    return (
-      <div className="rounded-xl border border-slate-200 bg-white p-8 text-center shadow-sm">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-slate-400">
-          <svg
-            className="h-6 w-6"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            aria-hidden="true"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth="2"
-              d="M13 10V3L4 14h7v7l9-11h-7z"
-            />
-          </svg>
-        </div>
-        <h3 className="mt-3 text-base font-semibold text-slate-900">No agent activity yet</h3>
-        <p className="mt-1 text-sm text-slate-500 max-w-md mx-auto">
-          Autonomous agent tool calls, search attempts, and proposals will stream into this feed.
-        </p>
-      </div>
-    );
-  }
-
   return (
-    <div className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
-      {/* Header */}
-      <div className="border-b border-slate-200 bg-slate-50/60 px-6 py-4 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-            Agent Activity Feed
-            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700 border border-slate-200">
-              {sortedEvents.length} Events (Newest First)
-            </span>
-          </h2>
-          <p className="mt-0.5 text-xs text-slate-500">
-            Real-time feed of agent proposals, protected tool calls, and gateway policy evaluations.
-          </p>
-        </div>
+    <article className="flex h-full flex-col justify-between gap-5 rounded-lg border border-border bg-white p-6">
+      <div className="flex flex-col gap-5">
+        {/* Stitch Card Header */}
+        <header className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <h2 className="text-sm font-semibold text-slate-900">
+              Agent activity ({sortedEvents.length} {sortedEvents.length === 1 ? 'event' : 'events'})
+            </h2>
+            {isMockSource && (
+              <span className="rounded-full border border-border bg-slate-50 px-2 py-0.5 font-mono text-[11px] text-slate-500">
+                Mock data
+              </span>
+            )}
+          </div>
+          <Link
+            href="/trust"
+            className="text-[13px] font-medium text-primary transition-colors hover:text-accent"
+          >
+            View gateway log
+          </Link>
+        </header>
 
-        <div className="inline-flex items-center gap-1.5 rounded-md bg-emerald-50 px-2.5 py-1 text-xs text-emerald-800 border border-emerald-200 font-medium">
-          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-          <span>Gateway Enforcement Active</span>
-        </div>
-      </div>
+        {!sortedEvents || sortedEvents.length === 0 ? (
+          <div className="rounded-lg border border-dashed border-border bg-slate-50 p-6 text-center">
+            <h3 className="text-sm font-semibold text-slate-900">No agent activity yet</h3>
+            <p className="mt-1 text-xs text-slate-500">
+              Autonomous agent tool calls, search attempts, and proposals will appear in this timeline.
+            </p>
+          </div>
+        ) : (
+          /* Vertical Timeline Feed matching Stitch procurement_workspace */
+          <ol className="relative ml-1 flex flex-col gap-5 border-l border-border pl-5">
+            {sortedEvents.map((evt) => {
+              const agentName = evt.agent_id ? agentMap.get(evt.agent_id) || 'Unknown Agent' : 'System Agent';
+              const isDenied = evt.decision === 'DENY';
+              const isApprovalRequired = evt.decision === 'APPROVAL_REQUIRED';
 
-      {/* Feed List */}
-      <div className="divide-y divide-slate-100">
-        {sortedEvents.map((evt) => {
-          const agentName = evt.agent_id ? agentMap.get(evt.agent_id) || 'Unknown Agent' : 'System Agent';
-          const isDenied = evt.decision === 'DENY';
-          const isApprovalRequired = evt.decision === 'APPROVAL_REQUIRED';
-          const isAllowed = evt.decision === 'ALLOW';
+              const dotColor = isDenied
+                ? 'bg-bad'
+                : isApprovalRequired
+                ? 'bg-warn'
+                : 'bg-ok';
 
-          return (
-            <div
-              key={evt.id}
-              className={`p-5 transition-colors ${
-                isDenied ? 'bg-rose-50/40 hover:bg-rose-50/70' : 'hover:bg-slate-50/80'
-              }`}
-            >
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                {/* Agent & Action */}
-                <div className="flex items-start sm:items-center gap-3">
-                  <div
-                    className={`mt-0.5 sm:mt-0 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-xs font-bold ${
-                      isDenied
-                        ? 'bg-rose-100 text-rose-700 border border-rose-200'
-                        : isApprovalRequired
-                        ? 'bg-amber-100 text-amber-700 border border-amber-200'
-                        : 'bg-emerald-100 text-emerald-700 border border-emerald-200'
-                    }`}
-                  >
-                    {isDenied ? '✕' : isApprovalRequired ? '!' : '✓'}
+              const badgeStyle = isDenied
+                ? 'bg-bad/10 text-bad'
+                : isApprovalRequired
+                ? 'bg-warn/10 text-warn'
+                : 'bg-ok/10 text-ok';
+
+              return (
+                <li key={evt.id} className="relative flex flex-col gap-1.5">
+                  <span
+                    className={`absolute -left-[25px] top-1.5 h-2 w-2 rounded-full ring-4 ring-white ${dotColor}`}
+                    aria-hidden="true"
+                  />
+
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center rounded-full border border-border bg-slate-50 px-2.5 py-0.5 font-mono text-[11px] text-slate-900">
+                      {agentName}
+                    </span>
+
+                    <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-mono text-[11px] font-medium ${badgeStyle}`}>
+                      <span className={`h-1.5 w-1.5 rounded-full ${dotColor}`} aria-hidden="true" />
+                      <span>{evt.decision}</span>
+                    </span>
                   </div>
 
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm font-semibold text-slate-900">{agentName}</span>
-                      <span className="text-xs text-slate-400 font-mono">
-                        {evt.agent_id ? evt.agent_id.slice(-4) : ''}
-                      </span>
-                    </div>
-                    <div className="text-xs font-medium text-slate-600">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <p className="text-[13px] text-slate-900">
                       {formatActionLabel(evt.action)}
                       {evt.resource && (
-                        <span className="ml-1.5 font-mono text-[11px] bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200 text-slate-700">
+                        <code className="ml-1.5 rounded border border-border bg-slate-50 px-1.5 py-0.5 font-mono text-[11px] text-slate-700">
                           {evt.resource}
-                        </span>
+                        </code>
                       )}
-                    </div>
+                    </p>
+                    <span className="shrink-0 font-mono text-[11px] tabular-nums text-slate-500">
+                      {formatTime(evt.created_at)}
+                    </span>
                   </div>
-                </div>
 
-                {/* Decision Badge & Timestamp */}
-                <div className="flex items-center gap-3 self-start sm:self-auto">
-                  <span className="text-xs font-mono text-slate-400">
-                    {formatTime(evt.created_at)}
-                  </span>
-
-                  {isAllowed && (
-                    <span className="inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 border border-emerald-200">
-                      ALLOW
-                    </span>
-                  )}
-
-                  {isApprovalRequired && (
-                    <span className="inline-flex items-center rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800 border border-amber-200">
-                      APPROVAL REQUIRED
-                    </span>
-                  )}
-
+                  {/* Denied Action Callout — Blueprint §4.3 Connection Rule */}
                   {isDenied && (
-                    <span className="inline-flex items-center rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-bold text-rose-700 border border-rose-200">
-                      DENY
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              {/* Special Denied Action Callout — Links to Screen 2 (/trust) */}
-              {isDenied && (
-                <div className="mt-3 ml-11 rounded-lg bg-rose-100/70 border border-rose-200 p-3 text-xs text-rose-900">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <span className="font-bold">Access Blocked:</span> Attempted to access unauthorized resource{' '}
-                      <code className="bg-rose-200/70 px-1 py-0.5 rounded font-mono font-semibold">
-                        {evt.resource}
-                      </code>{' '}
-                      (Reason: <span className="font-mono font-semibold">{evt.reason_code}</span>)
+                    <div className="mt-1 flex flex-wrap items-center justify-between gap-2 rounded border border-bad/25 bg-bad/[0.06] px-3 py-2 text-xs text-slate-900">
+                      <span>
+                        <span className="font-semibold text-bad">Blocked:</span>{' '}
+                        <code className="font-mono text-[11px]">{evt.reason_code}</code>
+                      </span>
+                      <Link
+                        href={`/trust#event-${evt.id}`}
+                        className="inline-flex items-center gap-1 font-mono text-[11px] font-medium text-bad hover:underline"
+                        title="Inspect policy denial on Screen 2 (Trust & Approval Centre)"
+                      >
+                        <span>Inspect in log</span>
+                        <span aria-hidden="true">→</span>
+                      </Link>
                     </div>
-                    {/* Blueprint Section 4.3 Connection Rule */}
-                    <Link
-                      href={`/trust#event-${evt.id}`}
-                      className="inline-flex items-center gap-1 rounded bg-rose-700 px-2.5 py-1 text-xs font-semibold text-white shadow-sm hover:bg-rose-800 transition-colors"
-                      title="Inspect policy denial on Screen 2 (Trust & Approval Centre)"
-                    >
-                      <span>View in Screen 2 Log</span>
-                      <span aria-hidden="true">→</span>
-                    </Link>
-                  </div>
-                </div>
-              )}
-            </div>
-          );
-        })}
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+        )}
       </div>
 
-      {/* Footer Info */}
-      <div className="border-t border-slate-100 bg-slate-50/50 px-6 py-3 text-xs text-slate-500 flex flex-wrap items-center justify-between gap-2">
-        <span>
-          Denied agent actions link directly to Screen 2 (Trust &amp; Approval Centre) audit log.
-        </span>
-        <span className="font-mono text-[11px] text-slate-400">
-          Blueprint §4.3 Connection Rule
-        </span>
-      </div>
-    </div>
+      <footer className="border-t border-border pt-3 text-[11px] text-slate-500 flex items-center justify-between gap-2">
+        <span>Denied actions link to the Trust &amp; Approval Centre audit log.</span>
+        <span className="font-mono text-slate-400">Newest first</span>
+      </footer>
+    </article>
   );
 }

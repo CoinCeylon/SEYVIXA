@@ -114,7 +114,7 @@ export default function ReceiptCard({
     ? 'VERIFIED'
     : 'REJECTED';
 
-  if (!isMockData) return <div className="rounded-xl border bg-white p-6 space-y-3">
+  if (!isMockData) return <div className="rounded-lg border bg-white p-6 space-y-3">
     <h2>Stored verification receipt</h2>
     <p>Receipt ID: {receipt.receipt_id}</p>
     <p>Trusted fingerprint: {PUBLISHED_RECEIPT_KEY_FINGERPRINT}</p>
@@ -125,13 +125,13 @@ export default function ReceiptCard({
   </div>;
 
   return (
-    <div className="rounded-xl border border-border bg-card p-6 shadow-sm space-y-6">
+    <div className="rounded-lg border border-border bg-card p-6 space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-4">
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="flex h-3 w-3 rounded-full bg-emerald-500" />
-            <h2 className="text-xl font-bold text-foreground">Cryptographic Verifiable Receipt</h2>
+            <h2 className="text-base font-semibold text-foreground">Cryptographic Verifiable Receipt</h2>
             {!apiVerifyReport && isMockData && (
               <span className="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-amber-100 text-amber-900 border border-amber-300">
                 MOCK RECEIPT PREVIEW
@@ -184,7 +184,7 @@ export default function ReceiptCard({
       </div>
 
       {/* Live Gateway Convenience Verify Control (`GET /api/receipts/:id/verify`, T8.6 / T9.3) */}
-      <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3 text-xs">
+      <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 space-y-3 text-xs">
         <div className="flex flex-col sm:flex-row sm:items-end gap-3">
           <div className="flex-1">
             <label htmlFor={receiptIdInputId} className="block font-semibold text-slate-800 mb-1">
@@ -206,7 +206,7 @@ export default function ReceiptCard({
             type="button"
             onClick={handleVerifyViaGateway}
             disabled={isVerifyingApi || !receiptIdInput.trim()}
-            className="px-4 py-2 rounded-lg bg-slate-900 text-white font-semibold hover:bg-slate-800 disabled:opacity-50 shrink-0"
+            className="px-4 py-2 rounded-md bg-slate-900 text-white font-semibold hover:bg-slate-800 disabled:opacity-50 shrink-0"
           >
             {isVerifyingApi ? 'Verifying Receipt...' : 'Verify Receipt via API'}
           </button>
@@ -299,7 +299,7 @@ export default function ReceiptCard({
                 onClick={() => setViewMode('full')}
                 className={`px-3 py-1 rounded-md font-medium transition-colors ${
                   viewMode === 'full'
-                    ? 'bg-background text-foreground shadow-sm'
+                    ? 'bg-background text-foreground'
                     : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
@@ -310,7 +310,7 @@ export default function ReceiptCard({
                 onClick={() => setViewMode('verification')}
                 className={`px-3 py-1 rounded-md font-medium transition-colors ${
                   viewMode === 'verification'
-                    ? 'bg-background text-foreground shadow-sm'
+                    ? 'bg-background text-foreground'
                     : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
@@ -426,7 +426,7 @@ export default function ReceiptCard({
       </div>
 
       {/* Interactive Tamper Demonstration Box (P0-7 Tamper Test) */}
-      <div className="p-4 rounded-xl border border-border bg-muted/30 space-y-3">
+      <div className="p-4 rounded-lg border border-border bg-muted/30 space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h4 className="text-xs font-bold uppercase tracking-wider text-foreground">
@@ -439,7 +439,7 @@ export default function ReceiptCard({
           <button
             type="button"
             onClick={handleToggleTamper}
-            className={`px-4 py-2 rounded-lg text-xs font-semibold cursor-pointer transition-colors shadow-sm shrink-0 ${
+            className={`px-4 py-2 rounded-lg text-xs font-semibold cursor-pointer transition-colors shrink-0 ${
               isTamperedDemo
                 ? 'bg-emerald-700 hover:bg-emerald-800 text-white'
                 : 'bg-red-700 hover:bg-red-800 text-white'

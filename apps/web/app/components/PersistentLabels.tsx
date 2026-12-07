@@ -1,15 +1,14 @@
+// Blueprint 4.3: two persistent labels on every screen. Slim strip under the top bar (Stitch layout).
 export default function PersistentLabels() {
   return (
-    <div className="bg-slate-100 border-b border-slate-200 px-6 py-2">
-      <div className="mx-auto max-w-7xl flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div className="inline-flex items-center gap-1.5 rounded-md bg-amber-50 px-2.5 py-1 text-amber-800 border border-amber-200 font-medium">
-          <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
-          <span>Simulated LKR budget — not real money</span>
-        </div>
-        <div className="inline-flex items-center gap-1.5 rounded-md bg-sky-50 px-2.5 py-1 text-sky-800 border border-sky-200 font-medium">
-          <span className="h-1.5 w-1.5 rounded-full bg-sky-500" />
+    <div className="min-h-8 border-b border-border bg-slate-50 px-6 py-1">
+      <div className="mx-auto flex w-full max-w-[1200px] flex-wrap items-center gap-x-4 gap-y-1 font-mono text-xs">
+        <span className="text-slate-500">Simulated LKR budget — not real money</span>
+        <span className="text-slate-300" aria-hidden="true">|</span>
+        <span className="inline-flex items-center gap-1.5 text-info">
+          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-info" aria-hidden="true" />
           <span>Cardano testnet — test ADA has no monetary value</span>
-        </div>
+        </span>
       </div>
     </div>
   );

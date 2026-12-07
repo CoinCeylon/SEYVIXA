@@ -25,7 +25,7 @@ export function OwnerSession() {
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const field = 'mt-1 block min-h-11 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-200';
-  return <details open className="mx-auto max-w-7xl px-6 py-3">
+  return <details open className="mx-auto w-full max-w-[1200px] px-6 py-3">
     <summary className="cursor-pointer text-sm font-semibold text-slate-800">Owner sign-in</summary>
     <p className="mt-1 text-xs text-slate-600">Sign in as the business owner to create requests and approve purchases. The demo owner login is in your .env file.</p>
     <form className="mt-3 flex flex-wrap items-end gap-3" onSubmit={async event => {
