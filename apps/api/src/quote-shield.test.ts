@@ -8,7 +8,9 @@ import pg from "pg";
 import { QUOTE_SHIELD_DOMAIN, QUOTE_SHIELD_EVIDENCE_LABEL, type CanonicalQuotePayload } from "@seyvixa/shared";
 import { buildApp, type AppOptions } from "./app.ts";
 import { createAgent } from "./agent-auth.ts";
+import { savepointTransaction } from "./execute.ts";
 import { createGrant } from "./grants.ts";
+import { createBudgetGuard } from "@seyvixa/budget";
 import {
   enrollSupplierSigningKey,
   generateSupplierEd25519KeyPair,
@@ -223,6 +225,26 @@ describe("QuoteShield AI — QS-01..QS-14 Security, Ed25519, Immutability & Acti
       /revoked supplier signing key cannot be reactivated/,
     );
     await db.query("ROLLBACK TO SAVEPOINT sp_reactivate");
+
+    // Atomic rotation guard: attempting to rotate a REVOKED key fails and inserts ZERO new keys
+    const pair3 = generateSupplierEd25519KeyPair();
+    const ch3 = await issueSupplierKeyChallenge(db, { supplierId: supplierAId, ownerId }, clock);
+    const pop3 = signEd25519MessageHex(ch3.message, pair3.privateKeyPem);
+    const badRotate = await rotateSupplierSigningKey(
+      db,
+      {
+        supplierId: supplierAId,
+        ownerId,
+        oldKeyId: pair2.keyId,
+        challengeId: ch3.challengeId,
+        newPublicKeyPem: pair3.publicKeyPem,
+        proofOfPossessionSig: pop3,
+      },
+      clock,
+    );
+    assert.equal(badRotate.ok, false);
+    const keyCount = await db.query("SELECT count(*)::int AS n FROM supplier_signing_keys WHERE key_id = $1", [pair3.keyId]);
+    assert.equal(keyCount.rows[0]!.n, 0);
   });
 
   test("QS-03, QS-04 & QS-13: signed quote stores append-only revision, exposes separate evidence, and enforces (quote_id, quote_revision, quote_hash) action binding", async () => {
@@ -572,5 +594,314 @@ describe("QuoteShield AI — QS-01..QS-14 Security, Ed25519, Immutability & Acti
     });
     assert.equal(evalRes.statusCode, 200);
     assert.equal(evalRes.json().decision, "ALLOW");
+  });
+
+  test("QS-15: legacy unsigned quote CANNOT bypass QuoteShield once supplier has an enrolled signing key (downgrade blocked)", async () => {
+    await enrollSupplierKey(supplierAId);
+    const server = app();
+    const headers = await loginOwner(server);
+
+    const postRes = await server.inject({
+      method: "POST",
+      url: "/api/quotes",
+      headers,
+      payload: {
+        procurement_id: procurementId,
+        supplier_id: supplierAId,
+        amount_lkr: "60000.00",
+        quote_data: { item: "Guest kit", quantity: 100 },
+      },
+    });
+    assert.equal(postRes.statusCode, 201);
+    const unsignedQuoteId = postRes.json().id as string;
+
+    // ActionTwin flags WOULD_DENY QUOTE_UNSIGNED
+    const simRes = await server.inject({
+      method: "POST",
+      url: "/api/actions/simulate",
+      headers,
+      payload: { procurement_id: procurementId, action_type: "ESCROW_LOCK", quote_id: unsignedQuoteId },
+    });
+    assert.equal(simRes.json().simulation_outcome, "WOULD_DENY");
+    assert.ok(simRes.json().reason_codes.includes("QUOTE_UNSIGNED"));
+
+    // Gateway refuses evaluate (400) for both owner ESCROW_LOCK and agent PROPOSE_PURCHASE
+    const evalLock = await server.inject({
+      method: "POST",
+      url: "/api/actions/evaluate",
+      headers,
+      payload: {
+        tool: "ESCROW_LOCK",
+        resource: `escrows/${procurementId}`,
+        parameters: { procurement_id: procurementId, quote_id: unsignedQuoteId },
+      },
+    });
+    assert.equal(evalLock.statusCode, 400);
+
+    const evalProp = await server.inject({
+      method: "POST",
+      url: "/api/actions/evaluate",
+      headers: { authorization: `Bearer ${agentToken}` },
+      payload: {
+        tool: "PROPOSE_PURCHASE",
+        resource: `quotes/${supplierAId}`,
+        parameters: { procurement_id: procurementId, quote_id: unsignedQuoteId, total_lkr: "60000.00" },
+      },
+    });
+    assert.equal(evalProp.statusCode, 400);
+  });
+
+  test("QS-16 & QS-17: key revocation or quote expiry between evaluate and execute (TOCTOU) is blocked at POST /api/actions/execute", async () => {
+    const { pair } = await enrollSupplierKey(supplierAId);
+    const tx = savepointTransaction(db);
+    const budgetGuard = createBudgetGuard(tx);
+    let executorCalled = 0;
+    const server = app({
+      budget: budgetGuard,
+      transaction: tx,
+      executors: {
+        PROPOSE_PURCHASE: async () => {
+          executorCalled += 1;
+          return { outcome: "SUCCEEDED" };
+        },
+      },
+    });
+    const headers = await loginOwner(server);
+
+    // Reserve budget for PROPOSE_PURCHASE execution
+    const res1 = await budgetGuard.reserve(procurementId, agentId, "40000.00", "qs-toctou-1");
+    assert.equal(res1.ok, true);
+
+    // QS-16: valid signed quote evaluated -> key revoked before execute -> execute REFUSES
+    const signed1 = signCanonicalQuote(
+      makeQuotePayload({
+        items: [{ description: "Guest kit", quantity: 100, unit_price_lkr: "400.00", line_total_lkr: "40000.00" }],
+        total_lkr: "40000.00",
+      }),
+      pair.privateKeyPem,
+      pair.keyId,
+    );
+    const q1Res = await server.inject({
+      method: "POST",
+      url: "/api/quotes",
+      headers,
+      payload: {
+        procurement_id: procurementId,
+        supplier_id: supplierAId,
+        amount_lkr: "40000.00",
+        quote_data: { item: "Guest kit", quantity: 100, quote_shield: signed1.envelope },
+      },
+    });
+    const q1Id = q1Res.json().id as string;
+    const eval1 = await server.inject({
+      method: "POST",
+      url: "/api/actions/evaluate",
+      headers: { authorization: `Bearer ${agentToken}` },
+      payload: {
+        tool: "PROPOSE_PURCHASE",
+        resource: `quotes/${supplierAId}`,
+        parameters: {
+          procurement_id: procurementId,
+          quote_id: q1Id,
+          total_lkr: "40000.00",
+          quote_revision: 1,
+          quote_hash: signed1.quoteHash,
+        },
+      },
+    });
+    assert.equal(eval1.statusCode, 200);
+    assert.equal(eval1.json().decision, "ALLOW");
+
+    // Revoke key AFTER evaluate, BEFORE execute
+    await revokeSupplierSigningKey(db, { supplierId: supplierAId, keyId: pair.keyId, reason: "TOCTOU test" }, clock);
+
+    const exec1 = await server.inject({
+      method: "POST",
+      url: "/api/actions/execute",
+      headers: { authorization: `Bearer ${agentToken}` },
+      payload: { action_id: eval1.json().action_id, ticket: eval1.json().ticket },
+    });
+    assert.equal(exec1.statusCode, 409);
+    assert.equal(exec1.json().error, "ACTION_NOT_EXECUTABLE");
+    assert.equal(executorCalled, 0);
+
+    // QS-17: quote valid at evaluate -> expires before execute -> execute REFUSES
+    const { pair: pairB } = await enrollSupplierKey(supplierBId);
+    const res2 = await budgetGuard.reserve(procurementId, agentId, "30000.00", "qs-toctou-2");
+    assert.equal(res2.ok, true);
+    const signedShort = signCanonicalQuote(
+      makeQuotePayload({
+        supplier_id: supplierBId,
+        payee_address: PAYEE_B,
+        items: [{ description: "Guest kit", quantity: 100, unit_price_lkr: "300.00", line_total_lkr: "30000.00" }],
+        total_lkr: "30000.00",
+        valid_until: new Date(clock.getTime() + 60_000).toISOString(),
+      }),
+      pairB.privateKeyPem,
+      pairB.keyId,
+    );
+    const q2Res = await server.inject({
+      method: "POST",
+      url: "/api/quotes",
+      headers,
+      payload: {
+        procurement_id: procurementId,
+        supplier_id: supplierBId,
+        amount_lkr: "30000.00",
+        quote_data: { item: "Guest kit", quantity: 100, quote_shield: signedShort.envelope },
+      },
+    });
+    const q2Id = q2Res.json().id as string;
+    const eval2 = await server.inject({
+      method: "POST",
+      url: "/api/actions/evaluate",
+      headers: { authorization: `Bearer ${agentToken}` },
+      payload: {
+        tool: "PROPOSE_PURCHASE",
+        resource: `quotes/${supplierBId}`,
+        parameters: {
+          procurement_id: procurementId,
+          quote_id: q2Id,
+          total_lkr: "30000.00",
+          quote_revision: 1,
+          quote_hash: signedShort.quoteHash,
+        },
+      },
+    });
+    assert.equal(eval2.statusCode, 200);
+    assert.equal(eval2.json().decision, "ALLOW");
+
+    // Advance clock past quote valid_until (still within 5-minute ticket window!)
+    clock = new Date(clock.getTime() + 120_000);
+    const exec2 = await server.inject({
+      method: "POST",
+      url: "/api/actions/execute",
+      headers: { authorization: `Bearer ${agentToken}` },
+      payload: { action_id: eval2.json().action_id, ticket: eval2.json().ticket },
+    });
+    assert.equal(exec2.statusCode, 409);
+    assert.equal(exec2.json().error, "ACTION_NOT_EXECUTABLE");
+    assert.equal(executorCalled, 0);
+  });
+
+  test("QS-18, QS-19 & QS-20: cross-procurement replay blocked, multi-revision supersedes rev 1, and full signed-quote workflow succeeds", async () => {
+    const { pair } = await enrollSupplierKey(supplierAId);
+    const otherProcId = await insertId(
+      "INSERT INTO procurements (owner_id, description, budget, status) VALUES ($1, 'Other proc', 120000.00, 'open') RETURNING id",
+      [ownerId],
+    );
+    const tx = savepointTransaction(db);
+    const budgetGuard = createBudgetGuard(tx);
+    const server = app({
+      budget: budgetGuard,
+      transaction: tx,
+      executors: { PROPOSE_PURCHASE: async () => ({ outcome: "SUCCEEDED" }) },
+    });
+    const headers = await loginOwner(server);
+
+    // QS-18: quote signed for otherProcId replayed into procurementId -> QUOTE_PROCUREMENT_MISMATCH
+    const wrongProcSigned = signCanonicalQuote(makeQuotePayload({ procurement_id: otherProcId }), pair.privateKeyPem, pair.keyId);
+    const replayRes = await server.inject({
+      method: "POST",
+      url: "/api/quotes",
+      headers,
+      payload: {
+        procurement_id: procurementId,
+        supplier_id: supplierAId,
+        amount_lkr: "70000.00",
+        quote_data: { item: "Guest kit", quantity: 100, quote_shield: wrongProcSigned.envelope },
+      },
+    });
+    const replayQuoteId = replayRes.json().id as string;
+    const replaySim = await server.inject({
+      method: "POST",
+      url: "/api/actions/simulate",
+      headers,
+      payload: { procurement_id: procurementId, action_type: "ESCROW_LOCK", quote_id: replayQuoteId },
+    });
+    assert.equal(replaySim.json().simulation_outcome, "WOULD_DENY");
+    assert.ok(replaySim.json().reason_codes.includes("QUOTE_PROCUREMENT_MISMATCH"));
+
+    // QS-19 & QS-20: multi-revision append-only workflow -> rev 1 superseded by rev 2 -> rev 2 executes end-to-end
+    const rev1Signed = signCanonicalQuote(makeQuotePayload({ revision_number: 1 }), pair.privateKeyPem, pair.keyId);
+    const qRes = await server.inject({
+      method: "POST",
+      url: "/api/quotes",
+      headers,
+      payload: {
+        procurement_id: procurementId,
+        supplier_id: supplierAId,
+        amount_lkr: "70000.00",
+        quote_data: { item: "Guest kit", quantity: 100, quote_shield: rev1Signed.envelope },
+      },
+    });
+    const quoteId = qRes.json().id as string;
+
+    // Append Revision 2 for same quote_id
+    const rev2Signed = signCanonicalQuote(
+      makeQuotePayload({ revision_number: 2, nonce: "b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5" }),
+      pair.privateKeyPem,
+      pair.keyId,
+    );
+    const rev2Check = await storeQuoteRevision(db, {
+      quoteId,
+      procurementId,
+      supplierId: supplierAId,
+      amountLkr: "70000.00",
+      quoteData: { item: "Guest kit", quantity: 100, quote_shield: rev2Signed.envelope },
+      now: clock,
+    });
+    assert.equal(rev2Check.revision_number, 2);
+    assert.equal(rev2Check.status, "VERIFIED");
+
+    // Stale rev 1 binding rejected (400)
+    const staleEval = await server.inject({
+      method: "POST",
+      url: "/api/actions/evaluate",
+      headers,
+      payload: {
+        tool: "ESCROW_LOCK",
+        resource: `escrows/${procurementId}`,
+        parameters: {
+          procurement_id: procurementId,
+          quote_id: quoteId,
+          quote_revision: 1,
+          quote_hash: rev1Signed.quoteHash,
+        },
+      },
+    });
+    assert.equal(staleEval.statusCode, 400);
+
+    // Latest rev 2 succeeds through evaluate -> execute!
+    const resBudget = await budgetGuard.reserve(procurementId, agentId, "70000.00", "qs-e2e-rev2");
+    assert.equal(resBudget.ok, true);
+
+    const validProp = await server.inject({
+      method: "POST",
+      url: "/api/actions/evaluate",
+      headers: { authorization: `Bearer ${agentToken}` },
+      payload: {
+        tool: "PROPOSE_PURCHASE",
+        resource: `quotes/${supplierAId}`,
+        parameters: {
+          procurement_id: procurementId,
+          quote_id: quoteId,
+          total_lkr: "70000.00",
+          quote_revision: 2,
+          quote_hash: rev2Signed.quoteHash,
+        },
+      },
+    });
+    assert.equal(validProp.statusCode, 200);
+    assert.equal(validProp.json().decision, "ALLOW");
+
+    const execOk = await server.inject({
+      method: "POST",
+      url: "/api/actions/execute",
+      headers: { authorization: `Bearer ${agentToken}` },
+      payload: { action_id: validProp.json().action_id, ticket: validProp.json().ticket },
+    });
+    assert.equal(execOk.statusCode, 200);
+    assert.equal(execOk.json().status, "SUCCEEDED");
   });
 });

@@ -2,6 +2,7 @@ import React from 'react';
 import { HeroSection } from '../../components/landing/HeroSection';
 import { AgenticDiagramSection } from '../../components/landing/AgenticDiagramSection';
 import { EmbeddedTrustSection } from '../../components/landing/EmbeddedTrustSection';
+import { AiCapabilitiesSection } from '../../components/landing/AiCapabilitiesSection';
 import { GovernedGovernanceSection } from '../../components/landing/GovernedGovernanceSection';
 import { UserStoriesSection } from '../../components/landing/UserStoriesSection';
 import { BlockchainSection } from '../../components/landing/BlockchainSection';
@@ -20,6 +21,9 @@ export const LandingPage: React.FC = () => {
 
       {/* 3. Embedded Trust Section (Screenshot 3: 3 Layered UI cards + 4 bottom links) */}
       <EmbeddedTrustSection />
+
+      {/* 3b. Six Specialized AI Capabilities (TrustRAG, IntentGuard, TrustArena, SourceX, ActionTwin, QuoteShield) */}
+      <AiCapabilitiesSection />
 
       {/* 4. Governed Governance Section (Screenshot 4: 4 Pill Tabs + App Query Mockup + Brands) */}
       <GovernedGovernanceSection />

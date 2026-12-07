@@ -262,21 +262,22 @@ async function prepareFromQuote(
     expectedQuoteHash,
     now,
   });
-  if (qs !== null) {
-    if (qs.hasSignedRevision) {
-      if (expectedRevision === undefined || expectedQuoteHash === undefined) {
-        throw new InvalidActionRequest();
-      }
-      if (qs.result.status !== "VERIFIED" || !qs.bindingOk) {
-        throw new InvalidActionRequest();
-      }
-      boundQuoteRevision = qs.result.revision_number;
-      boundQuoteHash = qs.result.quote_hash;
-    } else {
-      if (!qs.bindingOk) throw new InvalidActionRequest();
-      boundQuoteRevision = qs.result.revision_number;
-      boundQuoteHash = qs.result.quote_hash;
+  if (qs === null) throw new InvalidActionRequest();
+  // Prevent downgrade-to-unsigned bypass: if the quote is signed OR the supplier has an enrolled
+  // QuoteShield signing key, require live VERIFIED Ed25519 signature + explicit (quote_revision, quote_hash) binding.
+  if (qs.hasSignedRevision || qs.supplierHasEnrolledKey) {
+    if (expectedRevision === undefined || expectedQuoteHash === undefined) {
+      throw new InvalidActionRequest();
     }
+    if (qs.result.status !== "VERIFIED" || !qs.bindingOk) {
+      throw new InvalidActionRequest();
+    }
+    boundQuoteRevision = qs.result.revision_number;
+    boundQuoteHash = qs.result.quote_hash;
+  } else {
+    if (!qs.bindingOk) throw new InvalidActionRequest();
+    boundQuoteRevision = qs.result.revision_number;
+    boundQuoteHash = qs.result.quote_hash;
   }
 
   const payload = actionPayloadSchema.safeParse({

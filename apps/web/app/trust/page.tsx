@@ -6,6 +6,7 @@ import { TrustData } from '../components/PermissionsTable';
 import TrustArenaSummary from '../components/TrustArenaSummary';
 import ApprovalPanel from '../components/ApprovalPanel';
 import ActionTwinPanel from '../components/ActionTwinPanel';
+import QuoteShieldPanel from '../components/QuoteShieldPanel';
 import {
   fetchProcurementWithFallback,
   procurementAgents,
@@ -142,7 +143,16 @@ export default function TrustPage() {
               evaluatedActionId={evaluatedActionId || undefined}
             />
 
-            {/* Approval second: owner authorises exact stored action after reviewing ActionTwin preview (Blueprint 4.3, T9.6, T9.9, T9.2b) */}
+            {/* QuoteShield AI — Always-visible dedicated quotation authenticity & fraud panel */}
+            <QuoteShieldPanel
+              authenticity={procurementDetail?.quote_authenticity}
+              quotesCount={procurementDetail?.quotes.length ?? 0}
+              selectedQuoteId={selectedQuoteId}
+              source={dataSource === 'api' ? 'api' : 'mock'}
+              mode="selected"
+            />
+
+            {/* Approval second: owner authorises exact stored action after reviewing ActionTwin & QuoteShield */}
             <section aria-label="Purchase Approval">
               <ApprovalPanel
                 procurementId={procurementDetail?.procurement.id ?? activeProcurementId}
@@ -161,10 +171,10 @@ export default function TrustPage() {
             {procurementDetail && (
               <>
                 <TrustData detail={procurementDetail} source={dataSource === 'api' ? 'api' : 'mock'} />
-                <details className="rounded-xl border border-slate-200 bg-white shadow-sm">
+                <details open className="rounded-xl border border-slate-200 bg-white shadow-sm">
                   <summary className="flex min-h-11 cursor-pointer items-center justify-between px-6 py-3 text-sm font-semibold text-slate-900">
-                    <span>AI safety test results</span>
-                    <span className="text-xs font-normal text-slate-600">Optional: how the agents handled attack tests</span>
+                    <span>TrustArena — Adversarial AI Security Benchmarks</span>
+                    <span className="text-xs font-normal text-slate-600">Core 25 · SourceX 15 · ActionTwin · QuoteShield</span>
                   </summary>
                   <div className="border-t border-slate-200 p-4"><TrustArenaSummary detail={procurementDetail} source={dataSource === 'api' ? 'api' : 'mock'} /></div>
                 </details>
