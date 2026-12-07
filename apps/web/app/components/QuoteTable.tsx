@@ -6,6 +6,8 @@ import defaultQuotes from '../../mocks/quotes.json';
 import { formatLkr } from '../../lib/format';
 import { lowestEligibleQuoteId, plainStatus } from '../../lib/quote-view';
 import AgentFeed from './AgentFeed';
+import { quoteShieldBadgeMeta } from './QuoteShieldPanel';
+import type { QuoteShieldVerificationResult } from '@seyvixa/shared';
 import { procurementAgents, procurementSourceLabel, type ProcurementDetailResponse } from '../../lib/api';
 
 // DV5 D, Blueprint 4.3/13: one rendered view for live and explicitly labelled fallback data.
@@ -33,7 +35,13 @@ export function WorkspaceData({ detail, source }: { detail: ProcurementDetailRes
         </div>
       </dl>
     </section>
-    <section aria-label="Supplier Quotes"><QuoteTable quotes={detail.quotes as SupplierQuoteItem[]} /></section>
+    <section aria-label="Supplier Quotes">
+      <QuoteTable
+        quotes={detail.quotes as SupplierQuoteItem[]}
+        quoteAuthenticity={detail.quote_authenticity}
+        source={source}
+      />
+    </section>
     <details className="rounded-xl border border-slate-200 bg-white shadow-sm">
       <summary className="flex min-h-11 cursor-pointer items-center justify-between px-6 py-3 text-sm font-semibold text-slate-900">
         <span>Agent activity ({events.length} {events.length === 1 ? 'event' : 'events'})</span>
@@ -67,11 +75,17 @@ export interface SupplierQuoteItem {
 
 interface QuoteTableProps {
   quotes?: SupplierQuoteItem[];
+  quoteAuthenticity?: ReadonlyArray<QuoteShieldVerificationResult>;
+  source?: 'api' | 'mock';
 }
 
 export { formatLkr };
 
-export default function QuoteTable({ quotes = defaultQuotes as SupplierQuoteItem[] }: QuoteTableProps) {
+export default function QuoteTable({
+  quotes = defaultQuotes as SupplierQuoteItem[],
+  quoteAuthenticity,
+  source = 'mock',
+}: QuoteTableProps) {
   if (!quotes || quotes.length === 0) {
     return (
       <div className="rounded-xl border border-slate-200 bg-white p-8 text-center shadow-sm">
@@ -124,7 +138,12 @@ export default function QuoteTable({ quotes = defaultQuotes as SupplierQuoteItem
       </div>
 
       {/* Table */}
-      <div className="overflow-x-auto">
+      <div
+        role="region"
+        aria-label="Supplier quote comparison"
+        tabIndex={0}
+        className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+      >
         <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
           <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-500">
             <tr>
@@ -136,6 +155,9 @@ export default function QuoteTable({ quotes = defaultQuotes as SupplierQuoteItem
               </th>
               <th scope="col" className="px-6 py-3.5">
                 Delivery
+              </th>
+              <th scope="col" className="px-6 py-3.5">
+                QuoteShield Authenticity
               </th>
               <th scope="col" className="px-6 py-3.5">
                 Eligibility Status
@@ -150,6 +172,8 @@ export default function QuoteTable({ quotes = defaultQuotes as SupplierQuoteItem
               const rawStatus = (data.eligibility_status || 'Pending').trim();
               const isEligible = rawStatus.toLowerCase() === 'eligible';
               const isPending = rawStatus.toLowerCase() === 'pending';
+              const authRecord = quoteAuthenticity?.find((q) => q.quote_id === quote.id) ?? null;
+              const qsMeta = quoteShieldBadgeMeta(authRecord, source);
 
               return (
                 <tr key={quote.id} className={`transition-colors ${quote.id === lowestId ? 'bg-emerald-50/60' : 'hover:bg-slate-50/75'}`}>
@@ -186,6 +210,25 @@ export default function QuoteTable({ quotes = defaultQuotes as SupplierQuoteItem
                     <span className="inline-flex items-center gap-1 rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
                       ⏱ {deliveryDays}
                     </span>
+                  </td>
+
+                  {/* QuoteShield Authenticity Column (AQT4-AQT6) */}
+                  <td className="px-6 py-4">
+                    <div className="space-y-1">
+                      <span
+                        className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${qsMeta.className}`}
+                        title={qsMeta.detail}
+                      >
+                        {qsMeta.label}
+                      </span>
+                      <div className="text-[11px] text-slate-500">
+                        {authRecord
+                          ? `rev #${authRecord.revision_number} · Risk: ${authRecord.risk_level}`
+                          : source === 'mock'
+                            ? 'Gateway offline'
+                            : 'No server check'}
+                      </div>
+                    </div>
                   </td>
 
                   {/* Eligibility Status Column — Links to Screen 3 (/settlement) */}
