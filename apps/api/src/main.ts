@@ -56,6 +56,7 @@ const onSettlementSucceeded: SettlementSucceededHook | undefined = hasReceiptSig
 
 const midnightIndexerUrl = process.env.MIDNIGHT_INDEXER_URL?.trim() ?? "";
 const midnightContractAddress = process.env.MIDNIGHT_ELIGIBILITY_CONTRACT_ADDRESS?.trim() ?? "";
+const midnightRequireLivePreview = process.env.MIDNIGHT_REQUIRE_LIVE_PREVIEW?.trim() === "true";
 const midnightVerifier =
   midnightIndexerUrl.length > 0 && midnightContractAddress.length > 0
     ? createMidnightPreviewVerifier({
@@ -72,6 +73,7 @@ const app = buildApp({
   escrow: config.escrow,
   escrowPrepare: { scriptAddress: config.escrow.scriptAddress, fetcher: provider, evaluator: provider },
   midnightVerifier,
+  midnightRequireLivePreview,
   budget: createBudgetGuard(transaction),
   transaction,
   chain,

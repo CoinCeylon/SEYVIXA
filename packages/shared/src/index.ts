@@ -13,4 +13,5 @@ export * from "./quote-shield.ts";
 export * from "./workflow.ts";
 export * from "./sourcex.ts";
 export * from "./escrow-lifecycle.ts";
+export * from "./midnight.ts";
 export * from "./client.ts";

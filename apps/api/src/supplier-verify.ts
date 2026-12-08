@@ -6,7 +6,12 @@
 
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
-import { idSchema } from "@seyvixa/shared";
+import {
+  idSchema,
+  MIDNIGHT_LEVEL_1_UI_LABEL,
+  MIDNIGHT_LEVEL_2_UI_LABEL,
+  type MidnightVerificationEvidence,
+} from "@seyvixa/shared";
 import type { Queryable } from "./agent-auth.ts";
 import {
   consumeMidnightChallenge,
@@ -38,6 +43,8 @@ export interface MidnightProofVerifyOutput {
   readonly level: 1 | 2;
   /** On-chain Midnight Preview transaction hash (64-hex) when verified at Level 1. */
   readonly txHash?: string;
+  /** Verified Midnight Preview contract address when verified at Level 1. */
+  readonly contractAddress?: string;
   readonly reason?: string;
 }
 
@@ -48,17 +55,21 @@ export interface MidnightProofVerifier {
 /**
  * Real Midnight Preview testnet indexer verifier for `contracts/midnight/eligibility/supplier_eligibility.compact`.
  * Queries the Preview GraphQL indexer for the submitted `tx_hash`, confirms execution against the deployed
- * contract address, and verifies public ledger outputs (`last_verified_supplier`, `last_challenge_nonce`).
- * Fails closed on any network, schema, or contract-state mismatch.
+ * contract address, validates issuer/expiry metadata, and verifies public ledger outputs
+ * (`last_verified_supplier`, `last_challenge_nonce`). Fails closed on any network, timeout, schema, or state mismatch.
  */
 export function createMidnightPreviewVerifier(config: {
   readonly indexerUrl: string;
   readonly contractAddress: string;
+  readonly allowlistedIssuerRef?: string;
+  readonly timeoutMs?: number;
   readonly fetch?: typeof globalThis.fetch;
 }): MidnightProofVerifier {
   const fetchFn = config.fetch ?? globalThis.fetch;
   const endpoint = config.indexerUrl.trim();
   const expectedContract = config.contractAddress.trim().toLowerCase();
+  const expectedIssuer = config.allowlistedIssuerRef ?? ALLOWLISTED_ISSUER_REF;
+  const timeoutMs = config.timeoutMs ?? 8_000;
 
   return {
     async verify(input: MidnightProofVerifyInput): Promise<MidnightProofVerifyOutput> {
@@ -67,8 +78,31 @@ export function createMidnightPreviewVerifier(config: {
         return {
           valid: false,
           level: 1,
-          reason: "Midnight Preview verification requires a valid 64-hex tx_hash in proof.",
+          contractAddress: expectedContract,
+          reason: "Midnight Preview verification requires a valid 64-hex tx_hash in proof (boolean verified=true is never trusted).",
         };
+      }
+
+      // If issuer or expiry metadata is supplied alongside the Preview tx, enforce them fail-closed
+      const suppliedIssuer = input.proof.issuer_ref ?? input.proof.issuer;
+      if (suppliedIssuer !== undefined && String(suppliedIssuer) !== expectedIssuer) {
+        return {
+          valid: false,
+          level: 1,
+          contractAddress: expectedContract,
+          reason: `Issuer mismatch: credential issued by '${String(suppliedIssuer)}', expected allowlisted registry '${expectedIssuer}'.`,
+        };
+      }
+      if (input.proof.expiry_date !== undefined && input.proof.expiry_date !== null) {
+        const exp = new Date(String(input.proof.expiry_date));
+        if (Number.isNaN(exp.getTime()) || exp < input.verificationTime) {
+          return {
+            valid: false,
+            level: 1,
+            contractAddress: expectedContract,
+            reason: `Credential expired or invalid expiry_date (${String(input.proof.expiry_date)}).`,
+          };
+        }
       }
 
       const query = `query VerifyEligibilityTx($hash: HexEncoded!) {
@@ -82,9 +116,12 @@ export function createMidnightPreviewVerifier(config: {
       }`;
 
       let body: unknown;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
       try {
         const res = await fetchFn(endpoint, {
           method: "POST",
+          signal: controller.signal,
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ query, variables: { hash: rawTxHash } }),
         });
@@ -92,16 +129,23 @@ export function createMidnightPreviewVerifier(config: {
           return {
             valid: false,
             level: 1,
+            contractAddress: expectedContract,
             reason: `Midnight Preview indexer returned HTTP ${String(res.status)}.`,
           };
         }
         body = await res.json();
-      } catch {
+      } catch (err) {
+        const isAbort = err instanceof Error && err.name === "AbortError";
         return {
           valid: false,
           level: 1,
-          reason: "Midnight Preview indexer unreachable (fail closed).",
+          contractAddress: expectedContract,
+          reason: isAbort
+            ? `Midnight Preview indexer timed out after ${timeoutMs}ms (fail closed).`
+            : "Midnight Preview indexer unreachable (fail closed).",
         };
+      } finally {
+        clearTimeout(timer);
       }
 
       const txs = (body as { data?: { transactions?: Array<{ hash?: string; contractActions?: Array<{ address?: string; state?: unknown }> }> } })?.data?.transactions;
@@ -109,6 +153,7 @@ export function createMidnightPreviewVerifier(config: {
         return {
           valid: false,
           level: 1,
+          contractAddress: expectedContract,
           reason: "Transaction not found on Midnight Preview indexer.",
         };
       }
@@ -120,6 +165,7 @@ export function createMidnightPreviewVerifier(config: {
         return {
           valid: false,
           level: 1,
+          contractAddress: expectedContract,
           reason: "Midnight Preview transaction does not target the configured eligibility contract.",
         };
       }
@@ -137,6 +183,7 @@ export function createMidnightPreviewVerifier(config: {
         return {
           valid: false,
           level: 1,
+          contractAddress: expectedContract,
           reason: "Midnight Preview contract state does not bind both supplier_id and single-use challenge_nonce.",
         };
       }
@@ -145,6 +192,7 @@ export function createMidnightPreviewVerifier(config: {
         valid: true,
         level: 1,
         txHash: rawTxHash,
+        contractAddress: expectedContract,
       };
     },
   };
@@ -182,6 +230,12 @@ export type VerifyResponse = {
   verification_reference: string;
   fallback_label: string;
   verification_mode: "midnight_preview_zk" | "simulated_fallback";
+  verification_level: 1 | 2;
+  verification_level_label: typeof MIDNIGHT_LEVEL_1_UI_LABEL | typeof MIDNIGHT_LEVEL_2_UI_LABEL;
+  verified_at: string;
+  challenge_nonce: string;
+  credential_expiry?: string;
+  contract_address?: string;
   midnight_tx_hash?: string;
   reason?: string;
 };
@@ -247,6 +301,7 @@ export async function verifyProof(
     verificationDate?: string;
     now?: Date;
     midnightVerifier?: MidnightProofVerifier;
+    requireLivePreview?: boolean;
   },
 ): Promise<SupplierVerifyResult> {
   const now = input.now ?? new Date();
@@ -299,8 +354,13 @@ export async function verifyProof(
   let isValid = true;
   let failureReason: string | undefined;
   let verificationMode: "midnight_preview_zk" | "simulated_fallback" = "simulated_fallback";
+  let verificationLevel: 1 | 2 = 2;
   let fallbackLabel = MIDNIGHT_LEVEL_2_LABEL;
   let midnightTxHash: string | undefined;
+  let contractAddress: string | undefined;
+  const rawExpiry = input.proof.expiry_date ? new Date(String(input.proof.expiry_date)) : null;
+  const credentialExpiryIso =
+    rawExpiry !== null && !Number.isNaN(rawExpiry.getTime()) ? rawExpiry.toISOString() : undefined;
 
   if (input.midnightVerifier !== undefined) {
     const zkResult = await input.midnightVerifier.verify({
@@ -311,18 +371,27 @@ export async function verifyProof(
     });
     isValid = zkResult.valid;
     failureReason = zkResult.reason;
+    contractAddress = zkResult.contractAddress;
     if (zkResult.level === 1) {
       verificationMode = "midnight_preview_zk";
+      verificationLevel = 1;
       fallbackLabel = MIDNIGHT_LEVEL_1_LABEL;
       midnightTxHash = zkResult.txHash;
     }
+  } else if (input.requireLivePreview === true) {
+    isValid = false;
+    verificationMode = "midnight_preview_zk";
+    verificationLevel = 1;
+    fallbackLabel = MIDNIGHT_LEVEL_1_LABEL;
+    failureReason =
+      "MIDNIGHT_PREVIEW_UNAVAILABLE: Live Midnight Preview verifier is not configured; fail closed without simulated fallback.";
   } else {
     const proofSubjectId = String(input.proof.subject_id ?? input.proof.supplier_id ?? "");
     const proofIssuerRef = String(input.proof.issuer_ref ?? input.proof.issuer ?? "");
     const proofChallenge = String(input.proof.challenge_nonce ?? input.proof.challenge ?? "");
-    const proofExpiryDate = input.proof.expiry_date ? new Date(String(input.proof.expiry_date)) : null;
+    const proofExpiryDate = rawExpiry;
 
-    // Assertion 1: Subject binding
+    // Assertion 1: Subject binding (never trust a bare boolean such as { verified: true })
     if (proofSubjectId !== input.supplierId) {
       isValid = false;
       failureReason = `Subject mismatch: credential subject (${proofSubjectId}) does not match evaluated supplier (${input.supplierId})`;
@@ -365,6 +434,38 @@ export async function verifyProof(
       ? `midnight_preview_tx:${midnightTxHash}`
       : `midnight_simulated_${challenge.id.slice(0, 8)}_${now.getTime().toString(16)}`;
 
+  // Persist append-only verification evidence if migration 0006 is applied
+  try {
+    await db.query(
+      `INSERT INTO midnight_verifications
+         (procurement_id, owner_id, supplier_id, credential_issuer, credential_expiry,
+          verification_level, verification_mode, preview_tx_hash, contract_address,
+          challenge_nonce, verified_at, valid, failure_reason, verification_reference)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+      [
+        input.procurementId,
+        input.ownerId,
+        input.supplierId,
+        ALLOWLISTED_ISSUER_REF,
+        credentialExpiryIso ? new Date(credentialExpiryIso) : null,
+        verificationLevel,
+        verificationMode,
+        midnightTxHash ?? null,
+        contractAddress ?? null,
+        challenge.nonce,
+        now,
+        isValid,
+        failureReason ?? null,
+        verificationRef,
+      ],
+    );
+  } catch (err: unknown) {
+    const pgCode = (err as { code?: string } | null)?.code;
+    if (pgCode !== "42P01") throw err;
+  }
+
+  const levelUiLabel = verificationLevel === 1 ? MIDNIGHT_LEVEL_1_UI_LABEL : MIDNIGHT_LEVEL_2_UI_LABEL;
+
   return {
     kind: "VERIFIED",
     data: {
@@ -375,8 +476,67 @@ export async function verifyProof(
       verification_reference: verificationRef,
       fallback_label: fallbackLabel,
       verification_mode: verificationMode,
+      verification_level: verificationLevel,
+      verification_level_label: levelUiLabel,
+      verified_at: now.toISOString(),
+      challenge_nonce: challenge.nonce,
+      ...(credentialExpiryIso ? { credential_expiry: credentialExpiryIso } : {}),
+      ...(contractAddress ? { contract_address: contractAddress } : {}),
       ...(midnightTxHash ? { midnight_tx_hash: midnightTxHash } : {}),
       ...(failureReason ? { reason: failureReason } : {}),
     },
   };
+}
+
+export async function listMidnightVerifications(
+  db: Queryable,
+  ownerId: string,
+  procurementId: string,
+): Promise<MidnightVerificationEvidence[]> {
+  try {
+    const res = await db.query(
+      `SELECT mv.id, mv.procurement_id, mv.supplier_id, s.name AS supplier_name,
+              mv.credential_issuer, mv.credential_expiry, mv.verification_level,
+              mv.verification_mode, mv.preview_tx_hash, mv.contract_address,
+              mv.challenge_nonce, mv.verified_at, mv.valid, mv.failure_reason,
+              mv.verification_reference
+         FROM midnight_verifications mv
+         LEFT JOIN suppliers s ON s.id = mv.supplier_id
+        WHERE mv.procurement_id = $1 AND mv.owner_id = $2
+        ORDER BY mv.verified_at DESC
+        LIMIT 20`,
+      [procurementId.toLowerCase(), ownerId],
+    );
+    return res.rows.map((r) => {
+      const level = Number(r.verification_level) === 1 ? 1 : 2;
+      return {
+        id: String(r.id),
+        procurement_id: String(r.procurement_id),
+        supplier_id: String(r.supplier_id),
+        supplier_name: typeof r.supplier_name === "string" ? r.supplier_name : null,
+        credential_issuer: String(r.credential_issuer),
+        credential_expiry:
+          r.credential_expiry instanceof Date
+            ? r.credential_expiry.toISOString()
+            : typeof r.credential_expiry === "string"
+              ? r.credential_expiry
+              : null,
+        verification_level: level,
+        verification_level_label: level === 1 ? MIDNIGHT_LEVEL_1_UI_LABEL : MIDNIGHT_LEVEL_2_UI_LABEL,
+        verification_mode:
+          r.verification_mode === "midnight_preview_zk" ? "midnight_preview_zk" : "simulated_fallback",
+        preview_tx_hash: typeof r.preview_tx_hash === "string" ? r.preview_tx_hash : null,
+        contract_address: typeof r.contract_address === "string" ? r.contract_address : null,
+        challenge_nonce: String(r.challenge_nonce),
+        verified_at: r.verified_at instanceof Date ? r.verified_at.toISOString() : String(r.verified_at),
+        valid: Boolean(r.valid),
+        failure_reason: typeof r.failure_reason === "string" ? r.failure_reason : null,
+        verification_reference: String(r.verification_reference),
+      };
+    });
+  } catch (err: unknown) {
+    const pgCode = (err as { code?: string } | null)?.code;
+    if (pgCode === "42P01") return [];
+    throw err;
+  }
 }
