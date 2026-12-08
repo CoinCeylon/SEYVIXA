@@ -49,7 +49,14 @@ beforeEach(async () => {
   db = new pg.Client({ connectionString: databaseUrl });
   await db.connect();
   await db.query("BEGIN");
-  ownerId = await insertId("INSERT INTO users (name, role) VALUES ('WF Owner', 'owner') RETURNING id");
+  ownerId = await insertId(
+    "INSERT INTO users (name, role, owner_address, payment_pubkey, payment_key_hash) VALUES ('WF Owner', 'owner', $1, $2, $3) RETURNING id",
+    [
+      "addr_test1qz2fxv2umyhttkxyxp8x0dlpdt3k6cwng5pxj3jhsydzer3n0d3vllmyqwsx5wktcd8cc3sq835lu7drv2xwl2wywfgs68faae",
+      "bb".repeat(32),
+      "aa".repeat(28),
+    ],
+  );
   otherOwnerId = await insertId("INSERT INTO users (name, role) VALUES ('Other Owner', 'owner') RETURNING id");
   supplierId = await insertId("INSERT INTO suppliers (name, payee_address) VALUES ('Supplier A', $1) RETURNING id", [PAYEE_A]);
   procurementId = await insertId(

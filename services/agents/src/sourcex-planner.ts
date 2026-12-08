@@ -6,6 +6,7 @@
 // - Never converts foreign currencies silently into LKR.
 // - Newly discovered suppliers always begin with eligibility_status: "unknown" and zero auto-scraped payee addresses.
 
+import type { SourceXClaimEvidence, SupplierLifecycleStage } from "@seyvixa/shared";
 import type { LlmProvider } from "./llm-provider.ts";
 import { formatCentsToLkr, multiplyCentsByQuantity, parseLkrToCents } from "./money.ts";
 import {
@@ -44,47 +45,104 @@ export interface EvidenceClassification {
   settlement_ready: boolean;
 }
 
+export interface SourceXSearchOptions {
+  location?: string | null;
+  category?: string | null;
+  deliveryRequirements?: string | null;
+}
+
 export interface DiscoveredSupplierCandidate {
   candidate_id: string;
   procurement_id: string;
   supplier_name: string;
+  website: string | null;
+  public_contact: string | null;
   product_name: string;
+  product_description: string | null;
   source_urls: string[];
   advertised_unit_price: string | null;
   currency: string | null;
   estimated_total_lkr: string | null;
+  availability_status: "in_stock" | "made_to_order" | "out_of_stock" | "unknown";
   delivery_days: number | null;
+  location: string | null;
+  content_sha256: string | null;
+  freshness: "live" | "cached";
+  price_status: "advertised" | "unconfirmed_quotation" | "confirmed_quotation" | "missing";
   eligibility_status: EligibilityStatus;
+  lifecycle_stage: SupplierLifecycleStage;
+  duplicate_sources_merged: number;
+  injection_signal_detected: boolean;
   classification: EvidenceClassification;
   missing_fields: string[];
   conflicts: string[];
   non_compliance_reasons: string[];
+  evidence_claims: SourceXClaimEvidence[];
   retrieved_at: string;
   evidence_ids: string[];
 }
 
+function stripPrivateTerms(raw: string): string {
+  return raw
+    .replace(/(?:LKR|Rs\.?|USD|EUR|GBP|ரூ\.?|රු\.?)\s*[0-9][0-9,]*(?:\.\d{1,2})?\s*(?:k|m|million)?/gi, " ")
+    .replace(/\b(?:internal\s+budget|max\s+budget|budget\s*(?:cap|limit|range)?\s*[:=]?\s*[0-9,.kKmM\s-]*|under\s+[0-9][0-9,]*\s*(?:k|lkr|rs)?|payroll\.csv|confidential|secret|password|mnemonic|sva_\S+|svt_\S+)\b/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 /**
  * Generates privacy-sanitized search queries from owner requirements in English, Tamil, or Sinhala.
+ * Supports product/service name, quantity scale, Sri Lankan location, category, and delivery needs.
  * Never includes private budget figures, internal files, or credentials.
  */
-export function buildSourceXSearchQueries(requirements: OwnerRequirements): string[] {
-  const cleanItem = requirements.item_description
-    .replace(/(?:LKR|Rs\.?|ரூ\.?|රු\.?)\s*[0-9,]+(?:\.\d{1,2})?/gi, "")
-    .replace(/\b(?:budget|payroll\.csv|confidential|secret|sva_\S+)\b/gi, "")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 80);
+export function buildSourceXSearchQueries(
+  requirements: OwnerRequirements,
+  options?: SourceXSearchOptions,
+): string[] {
+  const cleanItem = stripPrivateTerms(requirements.item_description).slice(0, 80);
+  const coreTopic = cleanItem.length > 0 ? cleanItem : "wholesale commercial supplies";
+  const specStr = requirements.specifications
+    .slice(0, 2)
+    .map((s) => stripPrivateTerms(s))
+    .filter(Boolean)
+    .join(" ");
 
-  const coreTopic = cleanItem.length > 0 ? cleanItem : "hotel guest amenities kits";
-  const specStr = requirements.specifications.slice(0, 2).join(" ");
+  const rawLoc = stripPrivateTerms(options?.location ?? "").slice(0, 50);
+  const location = rawLoc.length > 0 ? (rawLoc.toLowerCase().includes("sri lanka") ? rawLoc : `${rawLoc} Sri Lanka`) : "Sri Lanka";
+  const category = stripPrivateTerms(options?.category ?? "").slice(0, 50);
+  const deliveryHint =
+    options?.deliveryRequirements && stripPrivateTerms(options.deliveryRequirements).length > 0
+      ? stripPrivateTerms(options.deliveryRequirements).slice(0, 40)
+      : requirements.max_delivery_days !== null && requirements.max_delivery_days <= 7
+        ? "fast delivery in stock"
+        : "";
+  const volumeHint = requirements.required_quantity >= 20 ? "wholesale bulk" : "supplier";
 
   const queries = [
-    `${coreTopic} wholesale supplier Sri Lanka`,
-    `${coreTopic} ${specStr} bulk catalogue Sri Lanka`.replace(/\s+/g, " ").trim(),
-    `hotel toiletries guest kit manufacturer Colombo Sri Lanka`,
-  ];
+    `${coreTopic} ${volumeHint} supplier ${location}`.replace(/\s+/g, " ").trim(),
+    `${coreTopic} ${category} ${specStr} price ${location}`.replace(/\s+/g, " ").trim(),
+    `${coreTopic} ${deliveryHint} distributor ${location}`.replace(/\s+/g, " ").trim(),
+  ].filter((q) => q.length > 0);
 
   return Array.from(new Set(queries)).slice(0, DEFAULT_SOURCEX_LIMITS.maxQueries);
+}
+
+/**
+ * Deterministically derives the 6-stage Supplier Lifecycle Classification.
+ * Discovered web suppliers can NEVER automatically upgrade to verified, quoted, or settlement-ready.
+ */
+export function deriveSupplierLifecycleStage(params: {
+  hasPublicContactOrWebsite: boolean;
+  serverVerifiedEligibility?: EligibilityStatus | "pending";
+  hasConfirmedQuotation: boolean;
+  isSettlementReady: boolean;
+}): SupplierLifecycleStage {
+  if (params.isSettlementReady) return "APPROVED_FOR_SETTLEMENT";
+  if (params.hasConfirmedQuotation) return "QUOTATION_RECEIVED";
+  if (params.serverVerifiedEligibility === "eligible") return "CREDENTIAL_VERIFIED";
+  if (params.serverVerifiedEligibility === "pending") return "VERIFICATION_PENDING";
+  if (params.hasPublicContactOrWebsite) return "CONTACT_AVAILABLE";
+  return "DISCOVERED";
 }
 
 /**
@@ -167,17 +225,56 @@ export function classifyDiscoveredCandidate(params: {
     nonCompliance.push(`Supplier eligibility is "${eligibilityStatus}" (not verified).`);
   }
 
+  const mergedWebsite =
+    params.evidenceRecords.map((r) => r.extracted.website).find((w): w is string => Boolean(w)) ?? null;
+  const mergedContact =
+    params.evidenceRecords.map((r) => r.extracted.public_contact).find((c): c is string => Boolean(c)) ?? null;
+  const mergedLocation =
+    params.evidenceRecords.map((r) => r.extracted.location).find((l): l is string => Boolean(l)) ?? null;
+  const mergedDescription =
+    params.evidenceRecords.map((r) => r.extracted.product_description).find((d): d is string => Boolean(d)) ?? null;
+  const mergedAvailability =
+    params.evidenceRecords
+      .map((r) => r.extracted.availability_status)
+      .find((a) => a !== undefined && a !== "unknown") ?? "unknown";
+  const anyInjection = params.evidenceRecords.some((r) => r.injection_signal_detected);
+  if (anyInjection) {
+    conflicts.push("Prompt-injection signal detected in untrusted supplier content; directives quarantined.");
+  }
+
+  const lifecycleStage = deriveSupplierLifecycleStage({
+    hasPublicContactOrWebsite: Boolean(mergedContact || mergedWebsite),
+    serverVerifiedEligibility: params.serverVerifiedEligibility,
+    hasConfirmedQuotation: isConfirmedQuote,
+    isSettlementReady,
+  });
+
+  const priceStatus: DiscoveredSupplierCandidate["price_status"] = isConfirmedQuote
+    ? "confirmed_quotation"
+    : extracted.price_status;
+
   return {
     candidate_id: `sx-cand-${primary.evidence_id}`,
     procurement_id: primary.procurement_id,
     supplier_name: extracted.supplier_name,
+    website: mergedWebsite,
+    public_contact: mergedContact,
     product_name: extracted.product_name,
+    product_description: mergedDescription,
     source_urls: Array.from(new Set(params.evidenceRecords.map((r) => r.final_url))),
     advertised_unit_price: extracted.unit_price,
     currency: extracted.currency,
     estimated_total_lkr: estimatedTotalLkr,
+    availability_status: mergedAvailability,
     delivery_days: extracted.delivery_days,
+    location: mergedLocation,
+    content_sha256: primary.content_sha256,
+    freshness: primary.freshness,
+    price_status: priceStatus,
     eligibility_status: eligibilityStatus,
+    lifecycle_stage: lifecycleStage,
+    duplicate_sources_merged: Math.max(0, params.evidenceRecords.length - 1),
+    injection_signal_detected: anyInjection,
     classification: {
       discovered_supplier: true,
       advertised_price: extracted.price_status === "advertised",
@@ -189,6 +286,7 @@ export function classifyDiscoveredCandidate(params: {
     missing_fields: Array.from(new Set(params.evidenceRecords.flatMap((r) => r.missing_fields))),
     conflicts,
     non_compliance_reasons: nonCompliance,
+    evidence_claims: params.evidenceRecords.flatMap((r) => r.evidence_claims).slice(0, 30),
     retrieved_at: primary.retrieved_at,
     evidence_ids: params.evidenceRecords.map((r) => r.evidence_id),
   };
@@ -238,11 +336,12 @@ export async function runSourceXDiscovery(
     procurementId: string;
     ownerScope: string;
     requirements: OwnerRequirements;
+    searchOptions?: SourceXSearchOptions;
   }
 ): Promise<SourceXDiscoveryResult> {
   const startedAt = Date.now();
   const limits: SourceXLimits = { ...DEFAULT_SOURCEX_LIMITS, ...deps.limits };
-  const plannedQueries = buildSourceXSearchQueries(input.requirements).slice(0, limits.maxQueries);
+  const plannedQueries = buildSourceXSearchQueries(input.requirements, input.searchOptions).slice(0, limits.maxQueries);
 
   const queriesExecuted: string[] = [];
   const rawRecords: SourceXEvidenceRecord[] = [];
@@ -321,13 +420,44 @@ export async function runSourceXDiscovery(
 
   const deduped = deduplicateSourceXEvidence(rawRecords);
 
-  // Group evidence by normalized supplier_name to detect multi-source price conflicts
+  // Group evidence by normalized domain OR normalized supplier name to merge duplicate supplier listings
+  // and detect multi-source price conflicts.
+  const normalizeSupplierNameKey = (name: string): string =>
+    name
+      .toLowerCase()
+      .replace(/\b(?:pvt|private|ltd|limited|llc|inc|co|company)\b/g, "")
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim();
+
+  const extractDomainKey = (urlStr: string): string | null => {
+    try {
+      const host = new URL(urlStr).hostname.toLowerCase().replace(/^www\./, "");
+      // Do not collapse distinct sellers hosted on generic marketplaces
+      if (/(?:daraz\.lk|ikman\.lk|facebook\.com|instagram\.com|linkedin\.com|amazon\.|alibaba\.)/.test(host)) {
+        return null;
+      }
+      return host;
+    } catch {
+      return null;
+    }
+  };
+
   const bySupplier = new Map<string, SourceXEvidenceRecord[]>();
+  const domainToGroup = new Map<string, string>();
   for (const r of deduped) {
-    const key = r.extracted.supplier_name.trim().toLowerCase();
-    const list = bySupplier.get(key) ?? [];
+    const nameKey = normalizeSupplierNameKey(r.extracted.supplier_name) || r.evidence_id;
+    const domainKey = extractDomainKey(r.final_url);
+    let groupKey = nameKey;
+    if (domainKey && domainToGroup.has(domainKey)) {
+      groupKey = domainToGroup.get(domainKey)!;
+    } else if (!bySupplier.has(nameKey) && domainKey) {
+      domainToGroup.set(domainKey, nameKey);
+    } else if (domainKey) {
+      domainToGroup.set(domainKey, groupKey);
+    }
+    const list = bySupplier.get(groupKey) ?? [];
     list.push(r);
-    bySupplier.set(key, list);
+    bySupplier.set(groupKey, list);
   }
 
   const candidates: DiscoveredSupplierCandidate[] = [];

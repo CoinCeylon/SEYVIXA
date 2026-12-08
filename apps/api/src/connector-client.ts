@@ -111,8 +111,16 @@ export function createConnectorClient(options: ConnectorClientOptions): Connecto
       body: JSON.stringify(body),
     });
     if (!res.ok) {
-      await res.body?.cancel?.().catch(() => {});
-      throw new ConnectorError(res.status);
+      let safeCode: string | undefined;
+      try {
+        const errJson = (await res.json()) as { error?: unknown } | null;
+        if (typeof errJson?.error === "string" && /^[A-Z0-9_]{3,64}$/.test(errJson.error)) {
+          safeCode = errJson.error;
+        }
+      } catch {
+        await res.body?.cancel?.().catch(() => {});
+      }
+      throw new ConnectorError(res.status, undefined, safeCode);
     }
     return readJsonWithByteLimit(res, maxBytes);
   }
