@@ -96,6 +96,7 @@ import {
   runOwnerSourceXDiscovery,
   type SourceXLlmExtractor,
 } from "./sourcex-live.ts";
+import { getEscrowLifecycle, reconcileProcurementEscrow } from "./escrow-lifecycle.ts";
 
 // Returns the session's owner id, or null when there is no valid session (T2.1, decisions D19 and D35).
 export type GetSessionOwnerId = (request: FastifyRequest) => Promise<string | null>;
@@ -540,6 +541,12 @@ export function buildApp(options: AppOptions): FastifyInstance {
         : undefined;
     const workflow = await getOwnedProcurementWorkflow(db, ownerId, id).catch(() => null);
     const sourcexHistory = await listSourceXSearchRuns(db, ownerId, id).catch(() => []);
+    const escrowLifecycle = await getEscrowLifecycle(db, ownerId, id, {
+      escrow: options.escrow,
+      chain: options.chain,
+      transaction: options.transaction,
+      onSettlementSucceeded: options.onSettlementSucceeded,
+    }).catch(() => undefined);
     const response = procurementDetailResponseSchema.parse({
       procurement,
       quotes,
@@ -551,6 +558,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
       ...(quoteAuthenticity !== undefined ? { quote_authenticity: quoteAuthenticity } : {}),
       ...(workflow !== null ? { workflow } : {}),
       ...(sourcexHistory.length > 0 ? { sourcex_history: sourcexHistory } : {}),
+      ...(escrowLifecycle !== undefined ? { escrow_lifecycle: escrowLifecycle } : {}),
     });
     return reply.code(200).send(response);
   });
@@ -800,6 +808,32 @@ export function buildApp(options: AppOptions): FastifyInstance {
     // is wrapped and flagged. It is not stored and not logged.
     const data = result.data === undefined ? {} : { data: { kind: "connector_data", untrusted: true, content: result.data } };
     return reply.code(200).send({ action_id: result.actionId, status: result.status, external_ref: result.externalRef, ...data });
+  });
+
+  // Cardano Preprod Escrow Reconciliation & 9-State Lifecycle Status (DP03):
+  // Strictly owner-session-only; reconciles EXECUTING/UNKNOWN actions against Preprod and returns authoritative state.
+  app.post("/api/procurements/:id/escrow/reconcile", async (request, reply) => {
+    const ownerId = await sessionOwner(request);
+    if (ownerId === null) return reply.code(401).send({ error: "UNAUTHENTICATED" });
+    const params = paramsSchema.safeParse(request.params);
+    if (!params.success) return reply.code(400).send({ error: "INVALID_REQUEST" });
+    const outcome = await reconcileProcurementEscrow(
+      db,
+      ownerId,
+      params.data.id,
+      {
+        escrow: options.escrow,
+        chain: options.chain,
+        transaction: options.transaction,
+        onSettlementSucceeded: options.onSettlementSucceeded,
+      },
+      now(),
+    );
+    if (!outcome.ok) return reply.code(outcome.status).send({ error: outcome.error, message: outcome.message });
+    return reply.code(200).send({
+      lifecycle: outcome.lifecycle,
+      reconciled_count: outcome.reconciled_count,
+    });
   });
 
   // T7.6, Blueprint 6.5, 6.7 and 7: the three escrow prepare endpoints. Owner comes from the session only.
