@@ -1,0 +1,69 @@
+'use client';
+
+import React from 'react';
+import GatewayNotice from '../../components/GatewayNotice';
+import PermissionsTable from '../../components/PermissionsTable';
+import SignInRequired from '../../components/SignInRequired';
+import DataProvenanceBadge from '../../components/ui/DataProvenanceBadge';
+import PageHeader from '../../components/ui/PageHeader';
+import ProcurementSelector from '../../components/ui/ProcurementSelector';
+import { NoProcurementState, SkeletonLoader } from '../../components/ui/Primitives';
+import { procurementAgents } from '../../../lib/api';
+import {
+  DEFAULT_PROCUREMENT_ID,
+  useActiveProcurement,
+} from '../../../lib/procurement-context';
+
+export default function AgentPermissionsPage() {
+  const {
+    procurementId,
+    setProcurementId,
+    clearProcurement,
+    detail,
+    source,
+    loading,
+    error,
+    signedOut,
+    refresh,
+  } = useActiveProcurement();
+
+  const agents = detail ? procurementAgents(detail) : [];
+  const grants = detail ? detail.permissions.map((p) => ({ ...p, id: p.grant_id })) : [];
+
+  return (
+    <main className="p-6">
+      <div className="mx-auto max-w-[1200px] space-y-6">
+        <PageHeader
+          title="Agent Permissions"
+          subtitle="Scoped, time-bounded, revocable capability grants enforced by the SEYVIXA Policy Gateway."
+          breadcrumbs={[{ label: 'Trust & Security' }, { label: 'Agent Permissions' }]}
+          badge={
+            <DataProvenanceBadge
+              state={!detail ? 'UNAVAILABLE' : source === 'api' ? 'DETERMINISTIC FALLBACK' : 'CACHED'}
+            />
+          }
+        />
+
+        <ProcurementSelector
+          procurementId={procurementId}
+          onSelect={setProcurementId}
+          onClear={clearProcurement}
+          onRefresh={refresh}
+          loading={loading}
+        />
+
+        {error && !signedOut && <GatewayNotice message={error} onRetry={refresh} />}
+
+        {signedOut ? (
+          <SignInRequired onRetry={refresh} />
+        ) : !procurementId ? (
+          <NoProcurementState onSelectDefault={() => setProcurementId(DEFAULT_PROCUREMENT_ID)} />
+        ) : loading && !detail ? (
+          <SkeletonLoader rows={3} />
+        ) : detail ? (
+          <PermissionsTable grants={grants} agents={agents} />
+        ) : null}
+      </div>
+    </main>
+  );
+}

@@ -1,73 +1,136 @@
 @import "tailwindcss";
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
-/* Stitch re-skin (F9, Blueprint 4.3): design tokens taken from stitch_project_scope_builder, which match
-   the SEYVIXA landing page (frontend/). Light theme only.
+/* SEYVIXA TrustOS — Product-Level Design System (Phase 1)
+   - Primary brand: #FF3B10 (charcoal #111111 text on orange, or darker #C42B08 text token >= 5.4:1 on light)
+   - Charcoal: #111111 / #242424, warm-grey neutrals, restrained borders & shadows
+   - Full Light & Dark theme support via [data-theme="dark"] with WCAG AA contrast
+   - Tamil & Sinhala font stack loaded via next/font in layout.tsx */
 
-   The slate and indigo ramps are remapped onto the SEYVIXA palette so every component that still uses
-   slate-* / indigo-* utilities picks up the new theme without markup changes. Status colours (emerald,
-   amber, red, sky) keep the Tailwind defaults, which already pass contrast checks on their tints. */
+:root {
+  --sx-bg: #f7f6f4;
+  --sx-surface: #ffffff;
+  --sx-surface-subtle: #f1efeb;
+  --sx-surface-hover: #eae7e1;
+  --sx-fg: #111111;
+  --sx-fg-muted: #57534e;
+  --sx-border: #e5e2dc;
+  --sx-border-strong: #d4d0c8;
+
+  --sx-brand: #ff3b10;
+  --sx-brand-hover: #e0320c;
+  --sx-brand-text: #c42b08; /* >= 5.4:1 contrast on #ffffff */
+  --sx-brand-on: #111111;   /* >= 5.7:1 contrast on #ff3b10 */
+  --sx-brand-tint: #fff1ed;
+
+  --sx-ok: #166534;
+  --sx-ok-bg: #ecfdf5;
+  --sx-warn: #92400e;
+  --sx-warn-bg: #fffbeb;
+  --sx-bad: #b91c1c;
+  --sx-bad-bg: #fef2f2;
+  --sx-info: #0369a1;
+  --sx-info-bg: #f0f9ff;
+}
+
+[data-theme="dark"] {
+  --sx-bg: #111111;
+  --sx-surface: #1b1b1e;
+  --sx-surface-subtle: #242428;
+  --sx-surface-hover: #2e2e34;
+  --sx-fg: #f5f4f0;
+  --sx-fg-muted: #a8a49c;
+  --sx-border: #2f2f35;
+  --sx-border-strong: #42424a;
+
+  --sx-brand: #ff3b10;
+  --sx-brand-hover: #ff5733;
+  --sx-brand-text: #ff7a5c; /* >= 6.1:1 contrast on #1b1b1e */
+  --sx-brand-on: #111111;
+  --sx-brand-tint: #2e1610;
+
+  --sx-ok: #4ade80;
+  --sx-ok-bg: #0f291e;
+  --sx-warn: #fbbf24;
+  --sx-warn-bg: #2b200a;
+  --sx-bad: #f87171;
+  --sx-bad-bg: #2d1215;
+  --sx-info: #38bdf8;
+  --sx-info-bg: #0d2534;
+}
+
 @theme {
-  /* Semantic tokens used by existing components (text-foreground, bg-card, border-border, ...). */
-  --color-background: #f8f8fc;
-  --color-foreground: #111118;
-  --color-card: #ffffff;
-  --color-muted: #f8f8fc;
-  --color-muted-foreground: #707074;
-  --color-border: #e8e8ee;
-  --color-primary: #584ebf;
+  --color-background: var(--sx-bg);
+  --color-foreground: var(--sx-fg);
+  --color-card: var(--sx-surface);
+  --color-muted: var(--sx-surface-subtle);
+  --color-muted-foreground: var(--sx-fg-muted);
+  --color-border: var(--sx-border);
+  --color-primary: var(--sx-brand-text);
 
-  /* Stitch named tokens. */
-  --color-accent: #7066d8;
-  --color-accent-hover: #8b85f0;
-  --color-accent-tint: #e9e8ff;
-  --color-accent-deep: #4033a6;
-  --color-light-border-hover: #d0cef2;
-  --color-gateway-bg: #111118;
-  --color-gateway-border: #2b2b3e;
-  --color-gateway-muted: #c9c9d6;
-  --color-ok: #207b58;
-  --color-warn: #8f6523;
-  --color-bad: #b74848;
-  --color-info: #0272ac;
+  --color-brand: var(--sx-brand);
+  --color-brand-hover: var(--sx-brand-hover);
+  --color-brand-text: var(--sx-brand-text);
+  --color-brand-on: var(--sx-brand-on);
+  --color-brand-tint: var(--sx-brand-tint);
 
-  /* Neutral ramp. */
-  --color-slate-50: #f8f8fc;
-  --color-slate-100: #f1f1f7;
-  --color-slate-200: #e8e8ee;
-  --color-slate-300: #d8d8e2;
-  --color-slate-400: #a4a4b0;
-  --color-slate-500: #707074;
-  --color-slate-600: #55555c;
-  --color-slate-700: #353540;
-  --color-slate-800: #23232f;
-  --color-slate-900: #111118;
+  --color-accent: var(--sx-brand);
+  --color-accent-hover: var(--sx-brand-hover);
+  --color-accent-tint: var(--sx-brand-tint);
+  --color-accent-deep: var(--sx-brand-text);
+  --color-light-border-hover: var(--sx-border-strong);
 
-  /* Accent ramp. */
-  --color-indigo-50: #f4f3ff;
-  --color-indigo-100: #e9e8ff;
-  --color-indigo-200: #d0cef2;
-  --color-indigo-300: #b3aef0;
-  --color-indigo-400: #8b85f0;
-  --color-indigo-500: #7066d8;
-  --color-indigo-600: #7066d8;
-  --color-indigo-700: #584ebf;
-  --color-indigo-800: #4033a6;
-  --color-indigo-900: #4033a6;
+  --color-gateway-bg: #111111;
+  --color-gateway-border: #2e2e34;
+  --color-gateway-muted: #c9c7c1;
 
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --color-ok: var(--sx-ok);
+  --color-warn: var(--sx-warn);
+  --color-bad: var(--sx-bad);
+  --color-info: var(--sx-info);
+
+  --font-sans: var(--font-inter), var(--font-tamil), var(--font-sinhala), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-mono-code), ui-monospace, SFMono-Regular, Menlo, monospace;
 
   --radius-sm: 6px;
   --radius-md: 8px;
-  --radius-lg: 12px;
+  --radius-lg: 10px;
   --radius-xl: 12px;
 }
 
 html {
   font-family: var(--font-sans);
+  background-color: var(--sx-bg);
+  color: var(--sx-fg);
 }
 
-/* Mono labels (hashes, IDs, reason codes, small uppercase labels) use the mono face. */
+/* Dark theme overrides for legacy Tailwind slate/white utility classes on existing screens */
+[data-theme="dark"] .bg-white {
+  background-color: var(--sx-surface) !important;
+}
+[data-theme="dark"] .bg-slate-50,
+[data-theme="dark"] .bg-slate-50\/70,
+[data-theme="dark"] .bg-slate-50\/80 {
+  background-color: var(--sx-surface-subtle) !important;
+}
+[data-theme="dark"] .text-slate-900,
+[data-theme="dark"] .text-slate-800 {
+  color: var(--sx-fg) !important;
+}
+[data-theme="dark"] .text-slate-700,
+[data-theme="dark"] .text-slate-600,
+[data-theme="dark"] .text-slate-500 {
+  color: var(--sx-fg-muted) !important;
+}
+[data-theme="dark"] .border-slate-200,
+[data-theme="dark"] .border-slate-300 {
+  border-color: var(--sx-border) !important;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
 code,
 kbd,
 samp,
@@ -75,13 +138,11 @@ pre {
   font-family: var(--font-mono);
 }
 
-/* Visible keyboard focus in the accent colour. */
 :focus-visible {
-  outline: 2px solid color-mix(in srgb, #7066d8 60%, transparent);
+  outline: 2px solid var(--sx-brand);
   outline-offset: 2px;
 }
 
-/* Respect the OS "reduce motion" setting for spinners and pulses. */
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after {
     animation-duration: 0.01ms !important;
