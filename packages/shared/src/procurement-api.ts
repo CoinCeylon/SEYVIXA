@@ -20,6 +20,7 @@ import {
 import { actionTwinSimulationResultSchema } from "./action-twin.ts";
 import { quoteShieldVerificationResultSchema } from "./quote-shield.ts";
 import { procurementWorkflowSchema } from "./workflow.ts";
+import { sourceXSearchRunSchema } from "./sourcex.ts";
 
 const MAX_QUOTE_DATA_BYTES = 8 * 1024;
 
@@ -99,5 +100,7 @@ export const procurementDetailResponseSchema = z.strictObject({
   quote_authenticity: z.array(quoteShieldVerificationResultSchema).optional(),
   // Connected owner-controlled AI procurement workflow state & append-only audit history.
   workflow: procurementWorkflowSchema.nullable().optional(),
+  // SourceX AI Live Supplier Discovery search history (owner-scoped, additive).
+  sourcex_history: z.array(sourceXSearchRunSchema).max(25).optional(),
 });
 export type ProcurementDetailResponse = z.infer<typeof procurementDetailResponseSchema>;

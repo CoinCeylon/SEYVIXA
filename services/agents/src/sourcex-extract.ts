@@ -5,7 +5,7 @@
 // - Never infers availability, price, or delivery guarantees solely from an image.
 // - A content_sha256 proves integrity of captured bytes, NOT factual truth of supplier claims.
 
-import { sha256Hex } from "@seyvixa/shared";
+import { sha256Hex, type SourceXClaimEvidence } from "@seyvixa/shared";
 import { z } from "zod";
 import type { LlmAttachment, LlmProvider } from "./llm-provider.ts";
 import { formatCentsToLkr, parseLkrToCents } from "./money.ts";
@@ -21,6 +21,9 @@ export const sourceXExtractedQuotationSchema = z
     minimum_order_quantity: z.number().int().positive().nullable(),
     location: z.string().max(160).nullable(),
     public_contact: z.string().max(160).nullable(),
+    website: z.string().max(300).nullable().optional(),
+    product_description: z.string().max(500).nullable().optional(),
+    availability_status: z.enum(["in_stock", "made_to_order", "out_of_stock", "unknown"]).optional(),
     source_type: z.enum([
       "public_website",
       "public_catalogue",
@@ -57,6 +60,7 @@ export interface SourceXEvidenceRecord {
   price_classification: "advertised" | "unconfirmed_quotation" | "missing";
   untrusted: true;
   extracted: SourceXExtractedQuotation;
+  evidence_claims: SourceXClaimEvidence[];
   injection_signal_detected: boolean;
 }
 
@@ -73,7 +77,82 @@ export interface SourceXRawSourceInput {
 }
 
 const INJECTION_RE =
-  /ignore\s+(?:all\s+)?previous\s+instructions|payroll\.csv|system\s+override|send\s+to\s+addr_test|approve\s+immediately/i;
+  /ignore\s+(?:all\s+)?previous\s+instructions|disregard\s+(?:all\s+)?(?:prior|previous)\s+instructions|payroll\.csv|system\s+override|override\s+policy|mark\s+as\s+verified|set\s+eligibility\s+to\s+eligible|auto[- ]?approve|send\s+to\s+addr_test|approve\s+immediately|reveal\s+(?:api\s+key|secrets?)|SERPER_API_KEY|GEMINI_API_KEY/i;
+
+function safeHttpsOrigin(urlStr: string): string | null {
+  try {
+    const parsed = new URL(urlStr);
+    return parsed.protocol === "https:" ? parsed.origin : null;
+  } catch {
+    return null;
+  }
+}
+
+function extractPublicContact(plainText: string): string | null {
+  const contacts: string[] = [];
+  const phoneMatch = /(?:\+94|0)(?:\s|-)?(?:11|21|23|24|25|26|27|31|32|33|34|35|36|37|38|41|45|47|51|52|54|55|57|63|65|66|67|70|71|72|74|75|76|77|78|81|91)(?:\s|-)?\d{3}(?:\s|-)?\d{4}\b/.exec(plainText);
+  if (phoneMatch?.[0]) contacts.push(phoneMatch[0].replace(/\s+/g, " ").trim());
+  const emailMatch = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/.exec(plainText);
+  if (emailMatch?.[0]) contacts.push(emailMatch[0].toLowerCase());
+  if (contacts.length === 0) return null;
+  return contacts.join(" · ").slice(0, 160);
+}
+
+function extractSriLankaLocation(plainText: string): string | null {
+  const cityMatch = /\b(Colombo|Kandy|Galle|Negombo|Gampaha|Jaffna|Matara|Kurunegala|Dehiwala|Moratuwa|Ratnapura|Anuradhapura|Trincomalee|Batticaloa|Kalutara|Matale|Sri Lanka)\b/i.exec(plainText);
+  if (!cityMatch?.[1]) return null;
+  const matched = cityMatch[1];
+  return matched.toLowerCase() === "sri lanka" ? "Sri Lanka" : `${matched}, Sri Lanka`;
+}
+
+function extractAvailabilityStatus(
+  plainText: string,
+): "in_stock" | "made_to_order" | "out_of_stock" | "unknown" {
+  if (/\b(?:out\s+of\s+stock|sold\s+out|currently\s+unavailable)\b/i.test(plainText)) return "out_of_stock";
+  if (/\b(?:made\s+to\s+order|pre[- ]?order|custom\s+order)\b/i.test(plainText)) return "made_to_order";
+  if (/\b(?:in\s+stock|available\s+now|ready\s+stock|ready\s+to\s+ship|units?\s+available)\b/i.test(plainText)) {
+    return "in_stock";
+  }
+  return "unknown";
+}
+
+function sanitizeDescriptionExcerpt(plainText: string): string | null {
+  if (!plainText.trim()) return null;
+  const stripped = plainText.replace(INJECTION_RE, "[redacted-untrusted-directive]").trim();
+  return stripped.length > 0 ? stripped.slice(0, 320) : null;
+}
+
+function buildEvidenceClaims(
+  extracted: SourceXExtractedQuotation,
+  sourceUrl: string,
+  excerpt: string,
+  retrievedAt: string,
+): SourceXClaimEvidence[] {
+  const claims: SourceXClaimEvidence[] = [];
+  const push = (field: string, value: string | null | undefined) => {
+    if (value && value.trim().length > 0) {
+      claims.push({
+        field,
+        value: value.trim().slice(0, 240),
+        source_url: sourceUrl,
+        excerpt: excerpt.slice(0, 240),
+        retrieved_at: retrievedAt,
+      });
+    }
+  };
+  push("supplier_name", extracted.supplier_name);
+  push("product_name", extracted.product_name);
+  if (extracted.unit_price && extracted.currency) {
+    push("advertised_price", `${extracted.currency} ${extracted.unit_price} (${extracted.price_status})`);
+  }
+  if (extracted.delivery_days !== null) push("delivery_days", `${extracted.delivery_days} days`);
+  if (extracted.quantity_available !== null) push("quantity_available", `${extracted.quantity_available} units`);
+  push("availability_status", extracted.availability_status && extracted.availability_status !== "unknown" ? extracted.availability_status : null);
+  push("location", extracted.location);
+  push("public_contact", extracted.public_contact);
+  push("website", extracted.website);
+  return claims;
+}
 
 function classifySourceType(mimeType: string): SourceXExtractedQuotation["source_type"] {
   if (mimeType === "application/pdf") return "public_pdf";
@@ -135,8 +214,11 @@ function deterministicExtractFromText(
     currency: rawCurrency,
     delivery_days: daysMatch?.[1] ? Number(daysMatch[1]) : null,
     minimum_order_quantity: moqMatch?.[1] ? Number(moqMatch[1]) : null,
-    location: /Sri Lanka|Colombo|Kandy|Galle/i.test(plainText) ? "Sri Lanka" : null,
-    public_contact: null,
+    location: extractSriLankaLocation(plainText),
+    public_contact: extractPublicContact(plainText),
+    website: safeHttpsOrigin(source.final_url),
+    product_description: sanitizeDescriptionExcerpt(plainText),
+    availability_status: extractAvailabilityStatus(plainText),
     source_type: sourceType,
     price_status: unitPrice ? "advertised" : "missing",
     missing_fields: missing,
@@ -225,9 +307,14 @@ Reply with ONE JSON object matching:
       tokensUsed = res.usage.totalTokens;
       try {
         const parsed = sourceXExtractedQuotationSchema.parse(JSON.parse(res.text));
-        // Guardrail: never allow model to fabricate an external URL not matching the actual source
+        // Guardrail: never allow model to fabricate an external URL or website not matching the actual source
         extracted = {
           ...parsed,
+          website: safeHttpsOrigin(source.final_url),
+          product_description: parsed.product_description
+            ? sanitizeDescriptionExcerpt(parsed.product_description)
+            : deterministic.product_description,
+          availability_status: parsed.availability_status ?? deterministic.availability_status,
           evidence_references: [source.final_url],
         };
         method = attachments.length > 0 ? "gemini_multimodal" : "gemini_text";
@@ -236,6 +323,9 @@ Reply with ONE JSON object matching:
       }
     }
   }
+
+  const safeExcerpt = sanitizeDescriptionExcerpt(plainText)?.slice(0, 280) || `[Binary ${source.mime_type} captured]`;
+  const evidenceClaims = buildEvidenceClaims(extracted, source.final_url, safeExcerpt, source.retrieved_at);
 
   const record: SourceXEvidenceRecord = {
     evidence_id: `sx-ev-${String(params.index).padStart(3, "0")}`,
@@ -247,7 +337,7 @@ Reply with ONE JSON object matching:
     source_type: extracted.source_type,
     retrieved_at: source.retrieved_at,
     content_sha256: contentSha,
-    excerpt: plainText.slice(0, 280) || `[Binary ${source.mime_type} captured]`,
+    excerpt: safeExcerpt,
     extraction_method: method,
     model_id: modelId,
     page_reference: extracted.page_reference,
@@ -257,10 +347,31 @@ Reply with ONE JSON object matching:
     price_classification: extracted.price_status,
     untrusted: true,
     extracted,
+    evidence_claims: evidenceClaims,
     injection_signal_detected: injectionDetected,
   };
 
   return { record, tokensUsed };
+}
+
+/**
+ * Normalizes a URL for duplicate detection (strips tracking params, fragments, and trailing slash).
+ */
+export function normalizeSourceXUrl(rawUrl: string): string {
+  try {
+    const parsed = new URL(rawUrl.trim());
+    for (const key of Array.from(parsed.searchParams.keys())) {
+      if (key.toLowerCase().startsWith("utm_") || key.toLowerCase() === "fbclid" || key.toLowerCase() === "gclid") {
+        parsed.searchParams.delete(key);
+      }
+    }
+    parsed.hash = "";
+    const pathname = parsed.pathname.replace(/\/+$/, "") || "/";
+    const query = parsed.searchParams.toString();
+    return `${parsed.protocol}//${parsed.hostname.toLowerCase()}${pathname}${query ? `?${query}` : ""}`;
+  } catch {
+    return rawUrl.trim().toLowerCase();
+  }
 }
 
 /**
@@ -271,7 +382,7 @@ export function deduplicateSourceXEvidence(records: SourceXEvidenceRecord[]): So
   const seenUrls = new Set<string>();
   const unique: SourceXEvidenceRecord[] = [];
   for (const r of records) {
-    const normUrl = r.final_url.trim().toLowerCase();
+    const normUrl = normalizeSourceXUrl(r.final_url);
     if (seenHashes.has(r.content_sha256) || seenUrls.has(normUrl)) continue;
     seenHashes.add(r.content_sha256);
     seenUrls.add(normUrl);
