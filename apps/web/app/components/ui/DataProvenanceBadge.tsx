@@ -177,7 +177,7 @@ export default function DataProvenanceBadge({
   return (
     <span
       title={fullTooltip}
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold tracking-wide ${cfg.tone} ${className}`}
+      className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold tracking-wide ${cfg.tone} ${className}`}
     >
       {cfg.icon}
       <span>{state}</span>

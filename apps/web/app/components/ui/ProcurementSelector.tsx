@@ -47,7 +47,7 @@ export default function ProcurementSelector({
         autoCorrect="off"
         autoCapitalize="none"
         spellCheck={false}
-        className="min-h-8 w-72 max-w-full rounded border border-border bg-background px-2.5 py-1 font-mono text-[11px] text-foreground"
+        className="min-h-8 w-full min-w-0 sm:w-72 rounded border border-border bg-background px-2.5 py-1 font-mono text-[11px] text-foreground"
       />
       <button
         type="submit"

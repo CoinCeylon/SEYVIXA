@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 /* SEYVIXA TrustOS — Product-Level Design System (Phase 1)
    - Primary brand: #FF3B10 (charcoal #111111 text on orange, or darker #C42B08 text token >= 5.4:1 on light)
