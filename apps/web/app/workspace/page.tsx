@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import GatewayNotice from '../components/GatewayNotice';
 import RequestForm from '../components/RequestForm';
 import IntentGuardPanel from '../components/IntentGuardPanel';
+import WorkflowPanel from '../components/WorkflowPanel';
 import { WorkspaceData } from '../components/QuoteTable';
 import {
   fetchProcurementWithFallback,
@@ -143,6 +144,14 @@ export default function WorkspacePage() {
           <>
             {procurementDetail && (
               <>
+                <WorkflowPanel
+                  procurementId={procurementDetail.procurement.id}
+                  detail={procurementDetail}
+                  source={dataSource === 'api' ? 'api' : 'mock'}
+                  onWorkflowUpdated={() => {
+                    if (dataSource === 'api') void loadProcurement(procurementDetail.procurement.id);
+                  }}
+                />
                 <WorkspaceData detail={procurementDetail} source={dataSource === 'api' ? 'api' : 'mock'} />
                 <details open className="rounded-xl border border-slate-200 bg-white shadow-sm">
                   <summary className="flex min-h-11 cursor-pointer items-center justify-between px-6 py-3 text-sm font-semibold text-slate-900">

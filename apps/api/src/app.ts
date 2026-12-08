@@ -16,7 +16,9 @@ import {
   procurementDetailResponseSchema,
   positiveLkrAmountSchema,
   timestampSchema,
+  workflowControlRequestSchema,
   type ReasonCode,
+  type WorkflowStep,
 } from "@seyvixa/shared";
 import {
   InvalidActionRequest,
@@ -87,6 +89,7 @@ import {
   type OwnerLogin,
 } from "./session.ts";
 import { simulateAction, type ActionTwinExplanationEnhancer } from "./action-twin.ts";
+import { executeWorkflowControl, getOwnedProcurementWorkflow } from "./workflow.ts";
 
 // Returns the session's owner id, or null when there is no valid session (T2.1, decisions D19 and D35).
 export type GetSessionOwnerId = (request: FastifyRequest) => Promise<string | null>;
@@ -165,6 +168,9 @@ export type AppOptions = {
   // ActionTwin AI (AQT2, AQT3): optional Gemini explainer & simulate rate limit override for tests.
   actionTwinExplainer?: ActionTwinExplanationEnhancer;
   simulateRateLimitMax?: number;
+  // Connected owner-controlled workflow test hooks.
+  workflowStepTimeoutMs?: number;
+  workflowBeforeStep?: (step: WorkflowStep) => Promise<void>;
   logger?: false | { stream?: NodeJS.WritableStream; level?: string };
   now?: () => Date;
 };
@@ -524,6 +530,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
       quotes.length > 0
         ? await listProcurementQuoteAuthenticity(db, ownerId, id, now()).catch(() => undefined)
         : undefined;
+    const workflow = await getOwnedProcurementWorkflow(db, ownerId, id).catch(() => null);
     const response = procurementDetailResponseSchema.parse({
       procurement,
       quotes,
@@ -533,8 +540,35 @@ export function buildApp(options: AppOptions): FastifyInstance {
       ...summary,
       ...(actionTwinBaseline ? { action_twin: actionTwinBaseline } : {}),
       ...(quoteAuthenticity !== undefined ? { quote_authenticity: quoteAuthenticity } : {}),
+      ...(workflow !== null ? { workflow } : {}),
     });
     return reply.code(200).send(response);
+  });
+
+  // Connected Owner-Controlled AI Procurement Workflow (start, retry, cancel, approve, reject).
+  // Strict owner-session-only (agent bearer credentials receive 401); owner isolation enforced (404).
+  app.post("/api/procurements/:id/workflow", async (request, reply) => {
+    const ownerId = await sessionOwner(request);
+    if (ownerId === null) return reply.code(401).send({ error: "UNAUTHENTICATED" });
+    const params = paramsSchema.safeParse(request.params);
+    const body = workflowControlRequestSchema.safeParse(request.body);
+    if (!params.success || !body.success) return reply.code(400).send({ error: "INVALID_REQUEST" });
+    const outcome = await executeWorkflowControl(db, ownerId, params.data.id, body.data, {
+      integrityKey,
+      escrow: options.escrow,
+      budget: options.budget,
+      getBudget: options.getBudget,
+      actionTwinExplainer: options.actionTwinExplainer,
+      now,
+      stepTimeoutMs: options.workflowStepTimeoutMs,
+      beforeStep: options.workflowBeforeStep,
+    });
+    if (!outcome.ok) return reply.code(outcome.status).send({ error: outcome.error, message: outcome.message });
+    request.log.info(
+      { event: "workflow_control", owner_id: ownerId, procurement_id: outcome.workflow.procurement_id, status: outcome.workflow.status },
+      "procurement workflow updated",
+    );
+    return reply.code(200).send({ workflow: outcome.workflow });
   });
 
   // ActionTwin AI (AQT2, AQT3, Blueprint §7 addendum): strict owner-session-only, rate-limited,
