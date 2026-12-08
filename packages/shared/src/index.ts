@@ -12,4 +12,5 @@ export * from "./action-twin.ts";
 export * from "./quote-shield.ts";
 export * from "./workflow.ts";
 export * from "./sourcex.ts";
+export * from "./escrow-lifecycle.ts";
 export * from "./client.ts";

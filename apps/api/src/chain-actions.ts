@@ -88,6 +88,21 @@ export async function inspectForTransition(
   now: Date,
 ): Promise<{ ok: true; prepared: PreparedChainTx } | { ok: false; code: ReasonCode }> {
   if (signedTx === undefined) return { ok: false, code: "TX_MISMATCH" };
+  // Duplicate escrow guard: never allow a second ESCROW_LOCK for a procurement that already has one in flight or confirmed.
+  if (action.action_type === "ESCROW_LOCK") {
+    const dupLock = await tx.query(
+      `SELECT 1 FROM actions
+        WHERE procurement_id = $1
+          AND action_type = 'ESCROW_LOCK'
+          AND id <> $2
+          AND status IN ('EXECUTING', 'UNKNOWN', 'SUCCEEDED')
+        LIMIT 1`,
+      [action.procurement_id, action.id],
+    );
+    if (dupLock.rows.length > 0) {
+      return { ok: false, code: "ACTION_NOT_EXECUTABLE" };
+    }
+  }
   const reader = inspectionReader(tx);
   const inspected = await inspectSignedTx(signedTx, action.id, { db: reader });
   if (!inspected.ok) return { ok: false, code: "TX_MISMATCH" };
