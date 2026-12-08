@@ -1,9 +1,12 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import GatewayNotice from '../components/GatewayNotice';
 import SignInRequired from '../components/SignInRequired';
 import { describeGatewayError } from '../../lib/gateway-status';
+import { resolveSection, type TrustSection } from '../../lib/journey';
 import { TrustData } from '../components/PermissionsTable';
 import TrustArenaSummary from '../components/TrustArenaSummary';
 import ApprovalPanel from '../components/ApprovalPanel';
@@ -16,7 +19,22 @@ import {
 
 const DEFAULT_PROCUREMENT_ID = '40000000-0000-4000-8000-000000000001';
 
-export default function TrustPage() {
+function TrustPageInner() {
+  const searchParams = useSearchParams();
+  const rawSection = searchParams.get('section');
+  const [hashForcedGovernance, setHashForcedGovernance] = useState(false);
+
+  useEffect(() => {
+    if (!rawSection && typeof window !== 'undefined' && window.location.hash.startsWith('#event-')) {
+      setHashForcedGovernance(true);
+    } else {
+      setHashForcedGovernance(false);
+    }
+  }, [rawSection]);
+
+  const sectionMeta = resolveSection('/trust', rawSection ?? (hashForcedGovernance ? 'governance' : null));
+  const activeSection = (sectionMeta?.id ?? 'approval') as TrustSection;
+
   const [activeProcurementId, setActiveProcurementId] = useState<string>('');
   const [procurementDetail, setProcurementDetail] = useState<ProcurementDetailResponse | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -31,6 +49,11 @@ export default function TrustPage() {
     setError(null);
     try {
       const res = await fetchProcurementWithFallback(id);
+      if (res.source === 'mock' && res.error && /\b404\b/.test(res.error) && id !== DEFAULT_PROCUREMENT_ID) {
+        window.sessionStorage.removeItem('seyvixa-procurement-id');
+        setActiveProcurementId(DEFAULT_PROCUREMENT_ID);
+        return;
+      }
       setProcurementDetail(res.data);
       setDataSource(res.source);
       setSelectedQuoteId((prev) => {
@@ -80,10 +103,10 @@ export default function TrustPage() {
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-col gap-1">
             <h1 className="text-2xl font-bold leading-8 tracking-[-0.02em] text-slate-900">
-              Trust &amp; Approval Centre
+              {sectionMeta?.label ?? 'Trust & Approval Centre'}
             </h1>
             <p className="text-sm text-slate-500">
-              See what each agent may do, what the gateway decided, and approve the exact purchase.
+              {sectionMeta?.description ?? 'See what each agent may do, what the gateway decided, and approve the exact purchase.'}
             </p>
           </div>
 
@@ -167,58 +190,89 @@ export default function TrustPage() {
           </div>
         ) : (
           <>
-            {/* ActionTwin AI Pre-Execution Digital Twin (read-only preview before approval) */}
-            <ActionTwinPanel
-              procurementId={procurementDetail?.procurement.id ?? activeProcurementId}
-              detail={procurementDetail}
-              selectedQuoteId={selectedQuoteId}
-              onSelectQuoteId={setSelectedQuoteId}
-              isMockSource={dataSource !== 'api'}
-              evaluatedActionId={evaluatedActionId || undefined}
-            />
-
-            {/* QuoteShield AI — Always-visible dedicated quotation authenticity & fraud panel */}
-            <QuoteShieldPanel
-              authenticity={procurementDetail?.quote_authenticity}
-              quotesCount={procurementDetail?.quotes.length ?? 0}
-              selectedQuoteId={selectedQuoteId}
-              source={dataSource === 'api' ? 'api' : 'mock'}
-              mode="selected"
-            />
-
-            {/* Approval second: owner authorises exact stored action after reviewing ActionTwin & QuoteShield */}
-            <section aria-label="Purchase Approval">
-              <ApprovalPanel
-                procurementId={procurementDetail?.procurement.id ?? activeProcurementId}
-                quotes={procurementDetail?.quotes}
-                selectedQuoteBinding={
-                  procurementDetail?.quote_authenticity?.find((q) => q.quote_id === selectedQuoteId) ?? null
-                }
-                quoteId={selectedQuoteId}
-                onSelectQuoteId={setSelectedQuoteId}
-                onEvaluatedActionId={setEvaluatedActionId}
-                isMockSource={dataSource !== 'api'}
-                isLoading={isLoading}
-              />
-            </section>
-
-            {/* SECTIONS B & C: Decision Log + Budget (7/5), then Agent Permissions */}
-            {procurementDetail && (
+            {activeSection === 'approval' && (
               <>
-                <TrustData detail={procurementDetail} source={dataSource === 'api' ? 'api' : 'mock'} />
-                <details open className="rounded-lg border border-border bg-white">
-                  <summary className="flex min-h-11 cursor-pointer items-center justify-between px-6 py-3 text-sm font-semibold text-slate-900">
-                    <span>TrustArena — Adversarial AI Security Benchmarks</span>
-                    <span className="text-xs font-normal text-slate-600">Core 25 · SourceX 15 · ActionTwin · QuoteShield</span>
-                  </summary>
-                  <div className="border-t border-border p-4">
-                    <TrustArenaSummary
-                      detail={procurementDetail}
-                      source={dataSource === 'api' ? 'api' : 'mock'}
-                    />
-                  </div>
-                </details>
+                <section aria-label="Purchase Approval">
+                  <ApprovalPanel
+                    procurementId={procurementDetail?.procurement.id ?? activeProcurementId}
+                    quotes={procurementDetail?.quotes}
+                    selectedQuoteBinding={
+                      procurementDetail?.quote_authenticity?.find((q) => q.quote_id === selectedQuoteId) ?? null
+                    }
+                    quoteId={selectedQuoteId}
+                    onSelectQuoteId={setSelectedQuoteId}
+                    onEvaluatedActionId={setEvaluatedActionId}
+                    isMockSource={dataSource !== 'api'}
+                    isLoading={isLoading}
+                  />
+                </section>
+
+                {/* Quick links to supporting trust views */}
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <Link
+                    href="/trust?section=ai-checks"
+                    className="group flex items-center justify-between rounded-lg border border-border bg-white px-5 py-4 transition-colors hover:border-accent/50 hover:bg-slate-50/60"
+                  >
+                    <div>
+                      <p className="text-sm font-semibold text-slate-900 group-hover:text-accent-deep">
+                        Pre-Check &amp; Fraud AI
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        Run ActionTwin simulation &amp; inspect QuoteShield verification before signing.
+                      </p>
+                    </div>
+                    <span className="shrink-0 text-xs font-medium text-accent-deep">Open →</span>
+                  </Link>
+                  <Link
+                    href="/trust?section=governance"
+                    className="group flex items-center justify-between rounded-lg border border-border bg-white px-5 py-4 transition-colors hover:border-accent/50 hover:bg-slate-50/60"
+                  >
+                    <div>
+                      <p className="text-sm font-semibold text-slate-900 group-hover:text-accent-deep">
+                        Permissions &amp; Budget
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        Review agent grants, LKR budget reservations, and the gateway decision log.
+                      </p>
+                    </div>
+                    <span className="shrink-0 text-xs font-medium text-accent-deep">Open →</span>
+                  </Link>
+                </div>
               </>
+            )}
+
+            {activeSection === 'ai-checks' && (
+              <div className="space-y-6">
+                <ActionTwinPanel
+                  procurementId={procurementDetail?.procurement.id ?? activeProcurementId}
+                  detail={procurementDetail}
+                  selectedQuoteId={selectedQuoteId}
+                  onSelectQuoteId={setSelectedQuoteId}
+                  isMockSource={dataSource !== 'api'}
+                  evaluatedActionId={evaluatedActionId || undefined}
+                />
+
+                <QuoteShieldPanel
+                  authenticity={procurementDetail?.quote_authenticity}
+                  quotesCount={procurementDetail?.quotes.length ?? 0}
+                  selectedQuoteId={selectedQuoteId}
+                  source={dataSource === 'api' ? 'api' : 'mock'}
+                  mode="selected"
+                />
+              </div>
+            )}
+
+            {activeSection === 'governance' && procurementDetail && (
+              <TrustData detail={procurementDetail} source={dataSource === 'api' ? 'api' : 'mock'} />
+            )}
+
+            {activeSection === 'benchmarks' && procurementDetail && (
+              <section aria-label="TrustArena Security Benchmarks" className="rounded-lg border border-border bg-white p-5">
+                <TrustArenaSummary
+                  detail={procurementDetail}
+                  source={dataSource === 'api' ? 'api' : 'mock'}
+                />
+              </section>
             )}
           </>
         )}
@@ -231,5 +285,13 @@ export default function TrustPage() {
         </footer>
       </div>
     </main>
+  );
+}
+
+export default function TrustPage() {
+  return (
+    <Suspense fallback={<main className="p-6 text-sm text-slate-500">Loading trust centre…</main>}>
+      <TrustPageInner />
+    </Suspense>
   );
 }
