@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { consoleUrl } from '../../lib/console';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import { 
@@ -61,11 +62,11 @@ export const CoreFeatures: React.FC = () => {
                 <li className="flex items-center gap-2"><Check className="w-4 h-4 text-[#27976B]" /> Visual DAG explorer in the real-time console</li>
               </ul>
               <div className="pt-2">
-                <Link to="/app/authority">
+                <a href={consoleUrl("/trust")}>
                   <Button variant="secondary" size="sm" rightIcon={<ArrowRight className="w-3.5 h-3.5" />}>
                     Open AuthorityGraph
                   </Button>
-                </Link>
+                </a>
               </div>
             </div>
 
@@ -151,11 +152,11 @@ export const CoreFeatures: React.FC = () => {
                 Grant temporary, limited and verifiable authority to AI agents. Rather than issuing persistent API keys or raw credentials, passports contain ephemeral mathematical boundaries with hard financial ceilings.
               </p>
               <div className="pt-2">
-                <Link to="/app/passports">
+                <a href={consoleUrl("/settlement")}>
                   <Button variant="secondary" size="sm" rightIcon={<ArrowRight className="w-3.5 h-3.5" />}>
                     Issue Permission Passports
                   </Button>
-                </Link>
+                </a>
               </div>
             </div>
           </div>
@@ -171,11 +172,11 @@ export const CoreFeatures: React.FC = () => {
                 Inspect sensitive actions before execution. Allow safe actions, block unauthorized operations immediately, and request human-in-the-loop approval when risk thresholds are exceeded.
               </p>
               <div className="pt-2">
-                <Link to="/app/security">
+                <a href={consoleUrl("/trust")}>
                   <Button variant="secondary" size="sm" rightIcon={<ArrowRight className="w-3.5 h-3.5" />}>
                     View Live Firewall Console
                   </Button>
-                </Link>
+                </a>
               </div>
             </div>
 

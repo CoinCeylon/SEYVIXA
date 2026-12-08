@@ -13,6 +13,7 @@ import {
   ACTION_TWIN_SNAPSHOT_TTL_MS,
   ApiError,
   actionTwinSimulationResultSchema,
+  procurementWorkflowSchema,
   type ActionTwinActionType,
   type ActionTwinCheck,
   type ActionTwinFieldDiff,
@@ -21,6 +22,8 @@ import {
   type ActionTwinSimulateRequest,
   type ActionTwinSimulationResult,
   type ProcurementDetailResponse,
+  type ProcurementWorkflow,
+  type WorkflowControlRequest,
 } from '@seyvixa/shared';
 import {
   WalletError,
@@ -336,6 +339,26 @@ export async function postEvaluateEscrow(
     },
     options,
   );
+}
+
+/**
+ * Calls the owner-controlled connected AI procurement workflow route (`POST /api/procurements/:id/workflow`).
+ * Requires an authenticated owner session cookie (`credentials: 'include'`). Never uses mock execution.
+ */
+export async function postWorkflowControl(
+  procurementId: string,
+  input: WorkflowControlRequest,
+  options?: GatewayFetchOptions,
+): Promise<ProcurementWorkflow> {
+  const raw = await gatewayJsonRequest<{ workflow: unknown }>(
+    `/api/procurements/${encodeURIComponent(procurementId)}/workflow`,
+    {
+      method: 'POST',
+      body: JSON.stringify(input),
+    },
+    options,
+  );
+  return procurementWorkflowSchema.parse(raw.workflow);
 }
 
 /**

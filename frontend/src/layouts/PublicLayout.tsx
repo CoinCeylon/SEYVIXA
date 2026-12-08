@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { consoleUrl } from '../lib/console';
 import { Outlet, Link, useLocation } from 'react-router-dom';
 import { Logo } from '../components/common/Logo';
 import { CookieConsent } from '../components/common/CookieConsent';
@@ -75,9 +76,9 @@ export const PublicLayout: React.FC = () => {
         <span className="inline-block w-2 h-2 rounded-full bg-[#27976B] animate-pulse" />
         <span className="text-[#9E9EA4]">UniHack 2026:</span>
         <span className="font-medium text-white">Universal AI Agent Trust Infrastructure is Live.</span>
-        <Link to="/app/overview" className="text-[#9B8CFF] hover:underline font-semibold ml-2 inline-flex items-center gap-1">
+        <a href={consoleUrl("/workspace")} className="text-[#9B8CFF] hover:underline font-semibold ml-2 inline-flex items-center gap-1">
           Launch Console <ArrowRight className="w-3 h-3" />
-        </Link>
+        </a>
       </div>
 
       {/* Main Header (Exact Cube.dev 64px Header) */}
@@ -150,9 +151,9 @@ export const PublicLayout: React.FC = () => {
             <Link to="/login" className="text-sm font-semibold text-[#111118] hover:text-[#7066D8] transition-colors">
               Sign In
             </Link>
-            <Link to="/app/overview" className="cube-btn-primary">
+            <a href={consoleUrl("/workspace")} className="cube-btn-primary">
               Get started
-            </Link>
+            </a>
           </div>
 
           {/* Mobile Menu Button */}
@@ -205,9 +206,9 @@ export const PublicLayout: React.FC = () => {
               <Link to="/login" onClick={() => setMobileMenuOpen(false)} className="cube-btn-secondary w-full text-center">
                 Log in
               </Link>
-              <Link to="/app/overview" onClick={() => setMobileMenuOpen(false)} className="cube-btn-primary w-full text-center">
+              <a href={consoleUrl("/workspace")} onClick={() => setMobileMenuOpen(false)} className="cube-btn-primary w-full text-center">
                 Get started
-              </Link>
+              </a>
             </div>
           </div>
         )}
@@ -249,12 +250,12 @@ export const PublicLayout: React.FC = () => {
                 Platform
               </h4>
               <ul className="space-y-2.5 text-sm text-[#707074]">
-                <li><Link to="/app/overview" className="hover:text-[#111118] transition-colors">Overview</Link></li>
-                <li><Link to="/app/agents" className="hover:text-[#111118] transition-colors">Agent Gateway</Link></li>
-                <li><Link to="/app/authority" className="hover:text-[#111118] transition-colors">AuthorityGraph</Link></li>
-                <li><Link to="/app/security" className="hover:text-[#111118] transition-colors">Security Center</Link></li>
-                <li><Link to="/app/moneyguard" className="hover:text-[#111118] transition-colors">MoneyGuard</Link></li>
-                <li><Link to="/app/escrow" className="hover:text-[#111118] transition-colors flex items-center gap-1.5"><CardanoIcon className="w-3.5 h-3.5" color="#0033ad" /><span>Cardano Escrow</span></Link></li>
+                <li><a href={consoleUrl("/workspace")} className="hover:text-[#111118] transition-colors">Overview</a></li>
+                <li><a href={consoleUrl("/workspace")} className="hover:text-[#111118] transition-colors">Agent Gateway</a></li>
+                <li><a href={consoleUrl("/trust")} className="hover:text-[#111118] transition-colors">AuthorityGraph</a></li>
+                <li><a href={consoleUrl("/trust")} className="hover:text-[#111118] transition-colors">Security Center</a></li>
+                <li><a href={consoleUrl("/workspace")} className="hover:text-[#111118] transition-colors">MoneyGuard</a></li>
+                <li><a href={consoleUrl("/settlement")} className="hover:text-[#111118] transition-colors flex items-center gap-1.5"><CardanoIcon className="w-3.5 h-3.5" color="#0033ad" /><span>Cardano Escrow</span></a></li>
               </ul>
             </div>
 
@@ -266,8 +267,8 @@ export const PublicLayout: React.FC = () => {
               <ul className="space-y-2.5 text-sm text-[#707074]">
                 <li><a href="#diagram" className="hover:text-[#111118] transition-colors">Documentation</a></li>
                 <li><a href="#blockchain" className="hover:text-[#111118] transition-colors">Developers & APIs</a></li>
-                <li><Link to="/app/privacy" className="hover:text-[#111118] transition-colors flex items-center gap-1.5"><MidnightIcon className="w-3.5 h-3.5 text-[#111118]" /><span>Midnight ZK Privacy</span></Link></li>
-                <li><Link to="/app/proofpack" className="hover:text-[#111118] transition-colors">Audit & Reports</Link></li>
+                <li><a href={consoleUrl("/settlement")} className="hover:text-[#111118] transition-colors flex items-center gap-1.5"><MidnightIcon className="w-3.5 h-3.5 text-[#111118]" /><span>Midnight ZK Privacy</span></a></li>
+                <li><a href={consoleUrl("/workspace")} className="hover:text-[#111118] transition-colors">Audit & Reports</a></li>
                 <li><Link to="/login" className="hover:text-[#111118] transition-colors">Security Whitepaper</Link></li>
               </ul>
             </div>

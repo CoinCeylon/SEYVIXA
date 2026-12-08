@@ -1,4 +1,5 @@
 import React from 'react';
+import { consoleUrl } from '../../lib/console';
 import { ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
@@ -15,7 +16,7 @@ export const LatestChangelogSection: React.FC = () => {
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 text-left">
             {/* Card 1: Apps */}
-            <Link to="/app/passports" className="group space-y-3 block">
+            <a href={consoleUrl("/settlement")} className="group space-y-3 block">
               <div className="w-full rounded-2xl overflow-hidden border border-[#2B2B3E] bg-[#161722] shadow-card aspect-[16/10] flex items-center justify-center transition-all group-hover:border-[#7066D8]">
                 <img
                   src="https://static.cube.dev/blog/2026/11/apps-in-cube/cover.png"
@@ -32,10 +33,10 @@ export const LatestChangelogSection: React.FC = () => {
                   November 19, 2026
                 </p>
               </div>
-            </Link>
+            </a>
 
             {/* Card 2: ChatGPT */}
-            <Link to="/app/security" className="group space-y-3 block">
+            <a href={consoleUrl("/trust")} className="group space-y-3 block">
               <div className="w-full rounded-2xl overflow-hidden border border-[#2B2B3E] bg-[#161722] shadow-card aspect-[16/10] flex items-center justify-center transition-all group-hover:border-[#7066D8]">
                 <img
                   src="https://static.cube.dev/blog/2026/11/cube-in-chatgpt/cover-v2.png"
@@ -52,10 +53,10 @@ export const LatestChangelogSection: React.FC = () => {
                   November 12, 2026
                 </p>
               </div>
-            </Link>
+            </a>
 
             {/* Card 3: Data Model Factory */}
-            <Link to="/app/authority" className="group space-y-3 block">
+            <a href={consoleUrl("/trust")} className="group space-y-3 block">
               <div className="w-full rounded-2xl overflow-hidden border border-[#2B2B3E] bg-[#161722] shadow-card aspect-[16/10] flex items-center justify-center transition-all group-hover:border-[#7066D8]">
                 <img
                   src="https://static.cube.dev/blog/2026/10/data-modeling-is-becoming-system-design/cover-v2.jpg"
@@ -72,7 +73,7 @@ export const LatestChangelogSection: React.FC = () => {
                   October 29, 2026
                 </p>
               </div>
-            </Link>
+            </a>
           </div>
         </div>
 
@@ -125,13 +126,13 @@ export const LatestChangelogSection: React.FC = () => {
           </div>
 
           <div className="pt-2">
-            <Link 
-              to="/app/overview" 
+            <a 
+              href={consoleUrl("/workspace")} 
               className="inline-flex items-center gap-1.5 text-xs font-bold text-[#111118] hover:text-[#7066D8] transition-colors"
             >
               <span>See what's new in SEYVIXA</span>
               <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
+            </a>
           </div>
         </div>
 

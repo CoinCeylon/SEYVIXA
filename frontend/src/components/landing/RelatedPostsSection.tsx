@@ -1,4 +1,5 @@
 import React from 'react';
+import { consoleUrl } from '../../lib/console';
 import { ArrowRight, BookOpen, FileCode2, ShieldAlert } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
@@ -9,21 +10,21 @@ export const RelatedPostsSection: React.FC = () => {
       title: 'Deploying Cardano Plutus Smart Contracts for Autonomous Agent Escrow',
       date: 'Feb 2026',
       desc: 'How conditional delivery milestones prevent rogue AI tool invocation from draining enterprise treasury balances.',
-      link: '/app/escrow',
+      link: '/settlement',
     },
     {
       badge: 'ZERO-KNOWLEDGE PRIVACY',
       title: 'Midnight Compact ZK-SNARKs: Preserving Corporate Solvency Privacy',
       date: 'Feb 2026',
       desc: 'Proving enterprise purchasing authority to external suppliers without disclosing tax numbers or banking statements.',
-      link: '/app/privacy',
+      link: '/settlement',
     },
     {
       badge: 'MATHEMATICAL FORMULATION',
       title: 'AuthorityGraph: Preventing Multi-Agent Privilege Escalation via Directed Acyclic Graphs',
       date: 'Jan 2026',
       desc: 'Why hierarchical subagents must inherit strictly bounded capability subsets, preventing circular privilege escalations.',
-      link: '/app/authority',
+      link: '/trust',
     },
   ];
 
@@ -36,10 +37,10 @@ export const RelatedPostsSection: React.FC = () => {
             <span className="t-eyebrow">RESEARCH & UPDATES</span>
             <h2 className="t-heading-lg text-[#111118] mt-1">Latest in SEYVIXA</h2>
           </div>
-          <Link to="/app/proofpack" className="text-xs font-semibold text-[#7066D8] hover:underline flex items-center gap-1">
+          <a href={consoleUrl("/workspace")} className="text-xs font-semibold text-[#7066D8] hover:underline flex items-center gap-1">
             <span>View all engineering publications</span>
             <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
+          </a>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
