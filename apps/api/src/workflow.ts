@@ -24,6 +24,7 @@ import {
 import { simulateAction, type ActionTwinExplanationEnhancer } from "./action-twin.ts";
 import {
   getOwnedProcurement,
+  getOwnerWallet,
   listDecisionLog,
   listPermissions,
   listQuotes,
@@ -974,6 +975,8 @@ export async function executeWorkflowControl(
     });
 
     // Step 9: ACTION_TWIN_SIMULATE (pure read-only preview)
+    const ownerWallet = await getOwnerWallet(db, ownerId);
+    const simActionType = ownerWallet !== null ? "ESCROW_LOCK" : "PROPOSE_PURCHASE";
     const sim = await runWithTimeout(
       async () => {
         if (deps.beforeStep) await deps.beforeStep("ACTION_TWIN_SIMULATE");
@@ -982,7 +985,7 @@ export async function executeWorkflowControl(
           ownerId,
           {
             procurement_id: procId,
-            action_type: "ESCROW_LOCK",
+            action_type: simActionType,
             quote_id: selectedQuote.id,
             language,
           },
