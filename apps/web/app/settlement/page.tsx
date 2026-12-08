@@ -212,17 +212,21 @@ export default function SettlementPage() {
                 mode="evidence"
               />
             </section>
-            <details className="rounded-lg border border-border bg-white">
+            <details open={Boolean(detail.midnight_verifications && detail.midnight_verifications.length > 0)} className="rounded-lg border border-border bg-white">
               <summary className="flex min-h-11 cursor-pointer items-center justify-between px-6 py-3 text-sm font-semibold text-slate-900">
                 <span>Supplier eligibility check</span>
                 <span className="font-mono text-[11px] font-normal text-slate-500">
-                  Simulated issuer — click to show
+                  {detail.midnight_verifications?.[0]?.verification_level_label ?? 'Simulated issuer — click to show'}
                 </span>
               </summary>
               <section aria-label="Midnight Verification" className="border-t border-border p-5">
-                <p className="text-sm text-slate-700">
-                  Midnight eligibility not available from the stored procurement response. Issuer is simulated.
-                </p>
+                {detail.midnight_verifications && detail.midnight_verifications.length > 0 ? (
+                  <MidnightCard evidence={detail.midnight_verifications[0]} isMockData={false} />
+                ) : (
+                  <p className="text-sm text-slate-700">
+                    Midnight eligibility not available from the stored procurement response. Issuer is simulated.
+                  </p>
+                )}
               </section>
             </details>
           </>

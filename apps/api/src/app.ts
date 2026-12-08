@@ -59,6 +59,7 @@ import {
 import {
   issueChallenge,
   issueChallengeRequestSchema,
+  listMidnightVerifications,
   verifyProof,
   verifyProofRequestSchema,
   type MidnightProofVerifier,
@@ -155,6 +156,8 @@ export type AppOptions = {
   receiptVerify?: ReceiptVerifyRouteDeps;
   // T5.5 / T5.4-R: optional live Midnight Preview ZK proof verifier. When omitted, POST /api/suppliers/:id/verify stays honestly at Level 2.
   midnightVerifier?: MidnightProofVerifier;
+  // DP04: when true, refuse simulated fallback if midnightVerifier is not configured.
+  midnightRequireLivePreview?: boolean;
   // The budget guard (T4.1a) for POST /api/budget/reservations. Without it that route answers 500.
   budget?: BudgetGuard;
   // Optional bounded LLM extractor for SourceX AI live supplier discovery (DP02).
@@ -547,6 +550,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
       transaction: options.transaction,
       onSettlementSucceeded: options.onSettlementSucceeded,
     }).catch(() => undefined);
+    const midnightVerifications = await listMidnightVerifications(db, ownerId, id).catch(() => []);
     const response = procurementDetailResponseSchema.parse({
       procurement,
       quotes,
@@ -559,6 +563,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
       ...(workflow !== null ? { workflow } : {}),
       ...(sourcexHistory.length > 0 ? { sourcex_history: sourcexHistory } : {}),
       ...(escrowLifecycle !== undefined ? { escrow_lifecycle: escrowLifecycle } : {}),
+      ...(midnightVerifications.length > 0 ? { midnight_verifications: midnightVerifications } : {}),
     });
     return reply.code(200).send(response);
   });
@@ -962,6 +967,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
         verificationDate: parse.data.verification_date,
         now: options.now?.(),
         midnightVerifier: options.midnightVerifier,
+        requireLivePreview: options.midnightRequireLivePreview,
       });
       if (result.kind === "BAD_REQUEST") {
         return reply.code(result.status).send({ error: result.reason });

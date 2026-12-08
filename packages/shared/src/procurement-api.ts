@@ -22,6 +22,7 @@ import { quoteShieldVerificationResultSchema } from "./quote-shield.ts";
 import { procurementWorkflowSchema } from "./workflow.ts";
 import { sourceXSearchRunSchema } from "./sourcex.ts";
 import { escrowLifecycleSummarySchema } from "./escrow-lifecycle.ts";
+import { midnightVerificationEvidenceSchema } from "./midnight.ts";
 
 const MAX_QUOTE_DATA_BYTES = 8 * 1024;
 
@@ -105,5 +106,7 @@ export const procurementDetailResponseSchema = z.strictObject({
   sourcex_history: z.array(sourceXSearchRunSchema).max(25).optional(),
   // Cardano Preprod 9-state escrow lifecycle summary (server-derived, additive).
   escrow_lifecycle: escrowLifecycleSummarySchema.optional(),
+  // Midnight Preview / Level 2 supplier eligibility verification evidence (append-only, additive).
+  midnight_verifications: z.array(midnightVerificationEvidenceSchema).max(25).optional(),
 });
 export type ProcurementDetailResponse = z.infer<typeof procurementDetailResponseSchema>;
