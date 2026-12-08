@@ -10,4 +10,5 @@ export * from "./procurement-api.ts";
 export * from "./proposal.ts";
 export * from "./action-twin.ts";
 export * from "./quote-shield.ts";
+export * from "./workflow.ts";
 export * from "./client.ts";
