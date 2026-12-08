@@ -217,6 +217,22 @@ export async function prepareEscrowLock(
     return { ok: false, status: 409, error: "ACTION_NOT_EXECUTABLE" };
   }
 
+  // Prevent duplicate escrow creation: refuse if this procurement already has an active or confirmed lock.
+  const existingLock = await db.query(
+    `SELECT 1
+       FROM actions
+      WHERE procurement_id = $1
+        AND owner_id = $2
+        AND action_type = 'ESCROW_LOCK'
+        AND id <> $3
+        AND status IN ('EXECUTING', 'UNKNOWN', 'SUCCEEDED')
+      LIMIT 1`,
+    [action.procurement_id, ownerId, action.id],
+  );
+  if (existingLock.rows.length > 0) {
+    return { ok: false, status: 409, error: "ACTION_NOT_EXECUTABLE" };
+  }
+
   const reader: LockTxDataReader = {
     async getActionById(id: string): Promise<StoredLockActionRecord | null> {
       return id === action.id ? action : null;

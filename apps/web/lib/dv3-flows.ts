@@ -15,6 +15,7 @@ import {
   actionTwinSimulationResultSchema,
   procurementWorkflowSchema,
   sourceXSearchRunSchema,
+  escrowLifecycleSummarySchema,
   type ActionTwinActionType,
   type ActionTwinCheck,
   type ActionTwinFieldDiff,
@@ -26,6 +27,7 @@ import {
   type ProcurementWorkflow,
   type SourceXDiscoverRequest,
   type SourceXSearchRun,
+  type EscrowLifecycleSummary,
   type WorkflowControlRequest,
 } from '@seyvixa/shared';
 import {
@@ -385,6 +387,25 @@ export async function postSourceXDiscover(
   const run = sourceXSearchRunSchema.parse(raw.run);
   const history = Array.isArray(raw.history) ? raw.history.map((item) => sourceXSearchRunSchema.parse(item)) : [run];
   return { run, history };
+}
+
+/**
+ * Triggers owner-authenticated Cardano Preprod escrow reconciliation (`POST /api/procurements/:id/escrow/reconcile`).
+ * Queries Preprod chain status for open EXECUTING/UNKNOWN actions and returns the authoritative 9-state lifecycle.
+ */
+export async function postEscrowReconcile(
+  procurementId: string,
+  options?: GatewayFetchOptions,
+): Promise<{ lifecycle: EscrowLifecycleSummary; reconciled_count: number }> {
+  const raw = await gatewayJsonRequest<{ lifecycle: unknown; reconciled_count: unknown }>(
+    `/api/procurements/${encodeURIComponent(procurementId)}/escrow/reconcile`,
+    { method: 'POST', body: JSON.stringify({}) },
+    options,
+  );
+  return {
+    lifecycle: escrowLifecycleSummarySchema.parse(raw.lifecycle),
+    reconciled_count: typeof raw.reconciled_count === 'number' ? raw.reconciled_count : 0,
+  };
 }
 
 /**
