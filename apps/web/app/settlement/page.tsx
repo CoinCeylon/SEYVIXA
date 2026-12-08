@@ -1,9 +1,12 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import GatewayNotice from '../components/GatewayNotice';
 import SignInRequired from '../components/SignInRequired';
 import { describeGatewayError } from '../../lib/gateway-status';
+import { resolveSection, type SettlementSection } from '../../lib/journey';
 import MidnightCard from '../components/MidnightCard';
 import CardanoEscrowCard, { StoredSettlementSummary } from '../components/CardanoEscrowCard';
 import ReceiptCard from '../components/ReceiptCard';
@@ -16,7 +19,11 @@ import {
 
 const DEFAULT_PROCUREMENT_ID = '40000000-0000-4000-8000-000000000001';
 
-export default function SettlementPage() {
+function SettlementPageInner() {
+  const searchParams = useSearchParams();
+  const sectionMeta = resolveSection('/settlement', searchParams.get('section'));
+  const activeSection = (sectionMeta?.id ?? 'escrow') as SettlementSection;
+
   const [activeProcurementId, setActiveProcurementId] = useState<string>('');
   const [settlementData, setSettlementData] = useState<SettlementData | null>(null);
   const [detail, setDetail] = useState<ProcurementDetailResponse | null>(null);
@@ -30,6 +37,11 @@ export default function SettlementPage() {
     setError(null);
     try {
       const res = await fetchSettlementWithFallback(id);
+      if (res.source === 'mock' && res.error && /\b404\b/.test(res.error) && id !== DEFAULT_PROCUREMENT_ID) {
+        window.sessionStorage.removeItem('seyvixa-procurement-id');
+        setActiveProcurementId(DEFAULT_PROCUREMENT_ID);
+        return;
+      }
       setSettlementData(res.source === 'mock' ? res.data : null);
       setDetail(res.source === 'api' ? res.data : null);
       setDataSource(res.source);
@@ -85,10 +97,10 @@ export default function SettlementPage() {
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-col gap-1">
             <h1 className="text-2xl font-bold leading-8 tracking-[-0.02em] text-slate-900">
-              Settlement &amp; Proof Centre
+              {sectionMeta?.label ?? 'Settlement & Proof Centre'}
             </h1>
             <p className="text-sm text-slate-500">
-              Independent evidence: private supplier eligibility, the testnet escrow, and a signed receipt.
+              {sectionMeta?.description ?? 'Independent evidence: private supplier eligibility, the testnet escrow, and a signed receipt.'}
             </p>
           </div>
 
@@ -170,106 +182,149 @@ export default function SettlementPage() {
           </div>
         ) : detail ? (
           <>
-            <section aria-label="Cardano Escrow Settlement" className="space-y-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-base font-semibold text-slate-900">1. Escrow on Cardano testnet</h2>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-info/10 px-2.5 py-0.5 font-mono text-[11px] font-medium text-info">
-                  <span className="h-1.5 w-1.5 rounded-full bg-info" aria-hidden="true" />
-                  Cardano testnet escrow (buyer-controlled prototype)
-                </span>
-              </div>
-              <p className="text-xs text-slate-500">
-                A buyer-controlled prototype, not neutral or trustless. Test ADA has no monetary value.
-              </p>
-              <StoredSettlementSummary detail={detail} />
-            </section>
+            {activeSection === 'escrow' && (
+              <>
+                <section aria-label="Cardano Escrow Settlement" className="space-y-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-base font-semibold text-slate-900">Escrow on Cardano testnet</h2>
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-info/10 px-2.5 py-0.5 font-mono text-[11px] font-medium text-info">
+                      <span className="h-1.5 w-1.5 rounded-full bg-info" aria-hidden="true" />
+                      Cardano testnet escrow (buyer-controlled prototype)
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500">
+                    A buyer-controlled prototype, not neutral or trustless. Test ADA has no monetary value.
+                  </p>
+                  <StoredSettlementSummary detail={detail} />
+                </section>
 
-            <section aria-label="Verifiable Receipt" className="space-y-3">
-              <h2 className="text-base font-semibold text-slate-900">2. Signed receipt</h2>
-              {detail.receipt_id ? (
-                <ReceiptCard
-                  key={detail.receipt_id}
-                  receipt={{
-                    receipt_id: detail.receipt_id,
-                    verified: false,
-                    tampered: false,
-                    key_fingerprint: '',
-                  }}
-                  isMockData={false}
-                />
-              ) : (
-                <p className="rounded-lg border border-border bg-white p-6 text-sm text-slate-600">
-                  No stored verification receipt available.
-                </p>
-              )}
-            </section>
-            <section aria-label="QuoteShield Separate Verification Evidence" className="space-y-2">
-              <h2 className="text-base font-semibold text-slate-900">3. Quotation authenticity evidence (separate from receipt.v0)</h2>
-              <QuoteShieldPanel
-                authenticity={detail.quote_authenticity}
-                quotesCount={detail.quotes.length}
-                source="api"
-                mode="evidence"
-              />
-            </section>
-            <details className="rounded-lg border border-border bg-white">
-              <summary className="flex min-h-11 cursor-pointer items-center justify-between px-6 py-3 text-sm font-semibold text-slate-900">
-                <span>Supplier eligibility check</span>
-                <span className="font-mono text-[11px] font-normal text-slate-500">
-                  Simulated issuer — click to show
-                </span>
-              </summary>
-              <section aria-label="Midnight Verification" className="border-t border-border p-5">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <Link
+                    href="/settlement?section=receipt"
+                    className="group flex items-center justify-between rounded-lg border border-border bg-white px-5 py-4 transition-colors hover:border-accent/50 hover:bg-slate-50/60"
+                  >
+                    <div>
+                      <p className="text-sm font-semibold text-slate-900 group-hover:text-accent-deep">
+                        Signed Receipt &amp; Audit
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        Verify cryptographic receipt.v0 and QuoteShield authenticity evidence.
+                      </p>
+                    </div>
+                    <span className="shrink-0 text-xs font-medium text-accent-deep">Open →</span>
+                  </Link>
+                  <Link
+                    href="/settlement?section=eligibility"
+                    className="group flex items-center justify-between rounded-lg border border-border bg-white px-5 py-4 transition-colors hover:border-accent/50 hover:bg-slate-50/60"
+                  >
+                    <div>
+                      <p className="text-sm font-semibold text-slate-900 group-hover:text-accent-deep">
+                        Supplier Eligibility (ZK)
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        Inspect Midnight zero-knowledge eligibility disclosure (simulated issuer).
+                      </p>
+                    </div>
+                    <span className="shrink-0 text-xs font-medium text-accent-deep">Open →</span>
+                  </Link>
+                </div>
+              </>
+            )}
+
+            {activeSection === 'receipt' && (
+              <div className="space-y-6">
+                <section aria-label="Verifiable Receipt" className="space-y-3">
+                  <h2 className="text-base font-semibold text-slate-900">Signed receipt</h2>
+                  {detail.receipt_id ? (
+                    <ReceiptCard
+                      key={detail.receipt_id}
+                      receipt={{
+                        receipt_id: detail.receipt_id,
+                        verified: false,
+                        tampered: false,
+                        key_fingerprint: '',
+                      }}
+                      isMockData={false}
+                    />
+                  ) : (
+                    <p className="rounded-lg border border-border bg-white p-6 text-sm text-slate-600">
+                      No stored verification receipt available.
+                    </p>
+                  )}
+                </section>
+                <section aria-label="QuoteShield Separate Verification Evidence" className="space-y-2">
+                  <h2 className="text-base font-semibold text-slate-900">
+                    Quotation authenticity evidence (separate from receipt.v0)
+                  </h2>
+                  <QuoteShieldPanel
+                    authenticity={detail.quote_authenticity}
+                    quotesCount={detail.quotes.length}
+                    source="api"
+                    mode="evidence"
+                  />
+                </section>
+              </div>
+            )}
+
+            {activeSection === 'eligibility' && (
+              <section aria-label="Midnight Verification" className="rounded-lg border border-border bg-white p-6 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-base font-semibold text-slate-900">Supplier eligibility check</h2>
+                  <span className="rounded-full bg-warn/10 px-2.5 py-0.5 font-mono text-[11px] font-medium text-warn">
+                    Simulated issuer
+                  </span>
+                </div>
                 <p className="text-sm text-slate-700">
                   Midnight eligibility not available from the stored procurement response. Issuer is simulated.
                 </p>
               </section>
-            </details>
+            )}
           </>
         ) : (
           <>
-            {/* Escrow first, then receipt; eligibility last and collapsed (UI step 4, Blueprint 4.3, T9.7, T9.9, T9.3) */}
-            <section aria-label="Cardano Escrow Settlement" className="space-y-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-base font-semibold text-slate-900">1. Escrow on Cardano testnet</h2>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-info/10 px-2.5 py-0.5 font-mono text-[11px] font-medium text-info">
-                  <span className="h-1.5 w-1.5 rounded-full bg-info" aria-hidden="true" />
-                  Cardano testnet escrow (buyer-controlled prototype)
-                </span>
+            {activeSection === 'escrow' && (
+              <section aria-label="Cardano Escrow Settlement" className="space-y-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-base font-semibold text-slate-900">Escrow on Cardano testnet</h2>
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-info/10 px-2.5 py-0.5 font-mono text-[11px] font-medium text-info">
+                    <span className="h-1.5 w-1.5 rounded-full bg-info" aria-hidden="true" />
+                    Cardano testnet escrow (buyer-controlled prototype)
+                  </span>
+                </div>
+                <CardanoEscrowCard
+                  cardano={settlementData?.cardano}
+                  procurementId={activeProcurementId}
+                  isMockData={true}
+                />
+              </section>
+            )}
+
+            {activeSection === 'receipt' && (
+              <div className="space-y-6">
+                <section aria-label="Verifiable Receipt" className="space-y-3">
+                  <h2 className="text-base font-semibold text-slate-900">Signed receipt</h2>
+                  <ReceiptCard receipt={settlementData?.receipt} isMockData={true} />
+                </section>
+
+                <section aria-label="QuoteShield Separate Verification Evidence" className="space-y-2">
+                  <h2 className="text-base font-semibold text-slate-900">
+                    Quotation authenticity evidence (separate from receipt.v0)
+                  </h2>
+                  <QuoteShieldPanel
+                    authenticity={null}
+                    quotesCount={0}
+                    source="mock"
+                    mode="evidence"
+                  />
+                </section>
               </div>
-              <CardanoEscrowCard
-                cardano={settlementData?.cardano}
-                procurementId={activeProcurementId}
-                isMockData={true}
-              />
-            </section>
+            )}
 
-            <section aria-label="Verifiable Receipt" className="space-y-3">
-              <h2 className="text-base font-semibold text-slate-900">2. Signed receipt</h2>
-              <ReceiptCard receipt={settlementData?.receipt} isMockData={true} />
-            </section>
-
-            <section aria-label="QuoteShield Separate Verification Evidence" className="space-y-2">
-              <h2 className="text-base font-semibold text-slate-900">3. Quotation authenticity evidence (separate from receipt.v0)</h2>
-              <QuoteShieldPanel
-                authenticity={null}
-                quotesCount={0}
-                source="mock"
-                mode="evidence"
-              />
-            </section>
-
-            <details className="rounded-lg border border-border bg-white">
-              <summary className="flex min-h-11 cursor-pointer items-center justify-between px-6 py-3 text-sm font-semibold text-slate-900">
-                <span>Supplier eligibility check</span>
-                <span className="font-mono text-[11px] font-normal text-slate-500">
-                  Simulated issuer — click to show
-                </span>
-              </summary>
-              <section aria-label="Midnight Verification" className="border-t border-border p-4">
+            {activeSection === 'eligibility' && (
+              <section aria-label="Midnight Verification" className="rounded-lg border border-border bg-white p-5">
                 <MidnightCard data={settlementData?.midnight} isMockData={true} />
               </section>
-            </details>
+            )}
           </>
         )}
 
@@ -281,5 +336,13 @@ export default function SettlementPage() {
         </footer>
       </div>
     </main>
+  );
+}
+
+export default function SettlementPage() {
+  return (
+    <Suspense fallback={<main className="p-6 text-sm text-slate-500">Loading settlement centre…</main>}>
+      <SettlementPageInner />
+    </Suspense>
   );
 }

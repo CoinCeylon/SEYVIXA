@@ -1,9 +1,11 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import GatewayNotice from '../components/GatewayNotice';
 import SignInRequired from '../components/SignInRequired';
 import { describeGatewayError } from '../../lib/gateway-status';
+import { resolveSection, type WorkspaceSection } from '../../lib/journey';
 import RequestForm from '../components/RequestForm';
 import IntentGuardPanel from '../components/IntentGuardPanel';
 import { WorkspaceData } from '../components/QuoteTable';
@@ -15,7 +17,11 @@ import {
 
 const DEFAULT_PROCUREMENT_ID = '40000000-0000-4000-8000-000000000001';
 
-export default function WorkspacePage() {
+function WorkspacePageInner() {
+  const searchParams = useSearchParams();
+  const sectionMeta = resolveSection('/workspace', searchParams.get('section'));
+  const activeSection = (sectionMeta?.id ?? 'overview') as WorkspaceSection;
+
   const [activeProcurementId, setActiveProcurementId] = useState<string>('');
   const [procurementDetail, setProcurementDetail] = useState<ProcurementDetailResponse | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -29,6 +35,11 @@ export default function WorkspacePage() {
     setError(null);
     try {
       const res = await fetchProcurementWithFallback(id);
+      if (res.source === 'mock' && res.error && /\b404\b/.test(res.error) && id !== DEFAULT_PROCUREMENT_ID) {
+        window.sessionStorage.removeItem('seyvixa-procurement-id');
+        setActiveProcurementId(DEFAULT_PROCUREMENT_ID);
+        return;
+      }
       setProcurementDetail(res.data);
       setDataSource(res.source);
       if (res.source === 'mock' && res.error) {
@@ -64,7 +75,9 @@ export default function WorkspacePage() {
   }, [showRequestForm]);
 
   const handleProcurementCreated = (newProc: Procurement, isLive: boolean) => {
-    window.sessionStorage.setItem('seyvixa-procurement-id', newProc.id);
+    if (isLive) {
+      window.sessionStorage.setItem('seyvixa-procurement-id', newProc.id);
+    }
     setActiveProcurementId(newProc.id);
     setShowRequestForm(false);
     if (!isLive && procurementDetail) {
@@ -78,6 +91,11 @@ export default function WorkspacePage() {
     }
   };
 
+  const handleResetToDemoProcurement = () => {
+    window.sessionStorage.removeItem('seyvixa-procurement-id');
+    setActiveProcurementId(DEFAULT_PROCUREMENT_ID);
+  };
+
   return (
     <main className="p-6">
       <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-6">
@@ -85,10 +103,12 @@ export default function WorkspacePage() {
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-col gap-1">
             <h1 className="text-2xl font-bold leading-8 tracking-[-0.02em] text-slate-900">
-              Procurement Workspace
+              {sectionMeta?.label === 'Overview'
+                ? 'Procurement Workspace'
+                : sectionMeta?.label ?? 'Procurement Workspace'}
             </h1>
             <p className="text-sm text-slate-500">
-              Create requests, compare suppliers and watch what your agents do.
+              {sectionMeta?.description ?? 'Create requests, compare suppliers and watch what your agents do.'}
             </p>
           </div>
 
@@ -103,6 +123,16 @@ export default function WorkspacePage() {
                 <span className="h-1.5 w-1.5 rounded-full bg-warn" />
                 Sample data
               </span>
+            )}
+
+            {activeProcurementId && activeProcurementId !== DEFAULT_PROCUREMENT_ID && (
+              <button
+                type="button"
+                onClick={handleResetToDemoProcurement}
+                className="inline-flex min-h-9 items-center rounded border border-border bg-white px-3 text-[13px] font-medium text-slate-700 transition-colors hover:border-light-border-hover hover:bg-slate-50"
+              >
+                Demo request
+              </button>
             )}
 
             <button
@@ -196,19 +226,20 @@ export default function WorkspacePage() {
           <>
             {procurementDetail && (
               <>
-                <WorkspaceData detail={procurementDetail} source={dataSource === 'api' ? 'api' : 'mock'} />
-                <details open className="rounded-lg border border-border bg-white">
-                  <summary className="flex min-h-11 cursor-pointer items-center justify-between px-6 py-3 text-sm font-semibold text-slate-900">
-                    <span>IntentGuard AI · SourceX AI · TrustRAG</span>
-                    <span className="text-xs font-normal text-slate-600">Multilingual requirements, live supplier discovery &amp; permission-aware retrieval</span>
-                  </summary>
-                  <div className="border-t border-border p-4">
+                {activeSection === 'ai' ? (
+                  <section aria-label="IntentGuard AI, SourceX AI, and TrustRAG" className="rounded-lg border border-border bg-white p-5">
                     <IntentGuardPanel
                       detail={procurementDetail}
                       source={dataSource === 'api' ? 'api' : 'mock'}
                     />
-                  </div>
-                </details>
+                  </section>
+                ) : (
+                  <WorkspaceData
+                    detail={procurementDetail}
+                    source={dataSource === 'api' ? 'api' : 'mock'}
+                    section={activeSection}
+                  />
+                )}
               </>
             )}
           </>
@@ -222,5 +253,13 @@ export default function WorkspacePage() {
         </footer>
       </div>
     </main>
+  );
+}
+
+export default function WorkspacePage() {
+  return (
+    <Suspense fallback={<main className="p-6 text-sm text-slate-500">Loading workspace…</main>}>
+      <WorkspacePageInner />
+    </Suspense>
   );
 }

@@ -84,11 +84,217 @@ function WorkspaceStats({ detail }: { detail: ProcurementDetailResponse }) {
   );
 }
 
-export function WorkspaceData({ detail, source }: { detail: ProcurementDetailResponse; source: 'api' | 'mock' }) {
+export function WorkspaceData({
+  detail,
+  source,
+  section = 'all',
+}: {
+  detail: ProcurementDetailResponse;
+  source: 'api' | 'mock';
+  section?: 'all' | 'overview' | 'quotes' | 'activity';
+}) {
   const events = detail.decision_log ?? [];
   const allowCount = events.filter((e) => e.decision === 'ALLOW').length;
   const denyCount = events.filter((e) => e.decision === 'DENY').length;
   const approvalCount = events.filter((e) => e.decision === 'APPROVAL_REQUIRED').length;
+  const quotesCount = (detail.quotes ?? []).length;
+
+  const requestSummaryStrip = (
+    <section
+      aria-label="Stored procurement"
+      className="flex flex-col gap-4 rounded-lg border border-border bg-white p-5 sm:flex-row sm:items-center sm:justify-between"
+    >
+      <div className="space-y-1 min-w-0">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-sm font-semibold text-slate-900">Your purchase request</h2>
+          <span
+            className={`inline-flex items-center rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-medium ${
+              source === 'api'
+                ? 'border-ok/30 bg-ok/10 text-ok'
+                : 'border-warn/30 bg-warn/10 text-warn'
+            }`}
+          >
+            {procurementSourceLabel(source)}
+          </span>
+          <span className="font-mono text-[11px] text-slate-500">
+            {detail.procurement.id.slice(0, 8)}…
+          </span>
+        </div>
+        <p className="text-sm text-slate-700">{detail.procurement.description}</p>
+      </div>
+
+      <dl className="flex shrink-0 flex-wrap items-center gap-6 border-t border-border pt-3 text-sm sm:border-t-0 sm:pt-0">
+        <div>
+          <dt className="font-mono text-[11px] uppercase tracking-[0.1em] text-slate-500">Status</dt>
+          <dd className="mt-0.5 text-[13px] font-medium text-slate-900">
+            Status: {plainStatus(detail.procurement.status)}
+          </dd>
+        </div>
+        <div>
+          <dt className="font-mono text-[11px] uppercase tracking-[0.1em] text-slate-500">
+            Budget (simulated LKR)
+          </dt>
+          <dd className="mt-0.5 font-mono text-[13px] font-semibold tabular-nums text-slate-900">
+            {formatLkr(detail.procurement.budget)}
+          </dd>
+        </div>
+      </dl>
+    </section>
+  );
+
+  const gatewayCard = (
+    <article className="flex flex-col justify-between gap-6 rounded-lg border border-gateway-border bg-gateway-bg p-6 text-white lg:flex-row lg:items-center">
+      <div className="flex flex-col gap-1">
+        <h2 className="text-sm font-semibold text-white">Gateway</h2>
+        <p className="text-[13px] text-gateway-muted">
+          The gateway decides every protected action. Agents never hold credentials.
+        </p>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-6">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-col gap-1 rounded border border-gateway-border px-3 py-2">
+            <div className="flex items-center gap-1.5">
+              <span className="h-1.5 w-1.5 rounded-full bg-ok" aria-hidden="true" />
+              <span className="font-mono text-[11px] uppercase tracking-[0.1em] text-gateway-muted">ALLOW</span>
+            </div>
+            <span className="font-mono text-xl font-bold tabular-nums text-white">{allowCount}</span>
+          </div>
+
+          <div className="flex flex-col gap-1 rounded border border-gateway-border px-3 py-2">
+            <div className="flex items-center gap-1.5">
+              <span className="h-1.5 w-1.5 rounded-full bg-bad" aria-hidden="true" />
+              <span className="font-mono text-[11px] uppercase tracking-[0.1em] text-gateway-muted">DENY</span>
+            </div>
+            <span className="font-mono text-xl font-bold tabular-nums text-white">{denyCount}</span>
+          </div>
+
+          <div className="flex flex-col gap-1 rounded border border-gateway-border px-3 py-2">
+            <div className="flex items-center gap-1.5">
+              <span className="h-1.5 w-1.5 rounded-full bg-warn" aria-hidden="true" />
+              <span className="font-mono text-[11px] uppercase tracking-[0.1em] text-gateway-muted">
+                APPROVAL_REQUIRED
+              </span>
+            </div>
+            <span className="font-mono text-xl font-bold tabular-nums text-white">{approvalCount}</span>
+          </div>
+        </div>
+
+        <Link
+          href="/trust"
+          className="inline-flex shrink-0 items-center justify-center rounded border border-gateway-border px-4 py-2 text-[13px] font-medium text-white transition-colors hover:border-gateway-muted"
+        >
+          Open Trust &amp; Approval Centre
+        </Link>
+      </div>
+    </article>
+  );
+
+  if (section === 'overview') {
+    return (
+      <div className="space-y-6">
+        <WorkspaceStats detail={detail} />
+        {requestSummaryStrip}
+
+        {/* Quick Section Cards so users can jump straight to the task they need */}
+        <section aria-label="Workspace sections" className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          <Link
+            href="/workspace?section=quotes"
+            className="group flex flex-col justify-between gap-3 rounded-lg border border-border bg-white p-5 transition-colors hover:border-accent/50 hover:bg-slate-50/60"
+          >
+            <div className="space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="font-mono text-[11px] uppercase tracking-[0.1em] text-slate-500">Step 1 · Compare</span>
+                <span className="rounded-full bg-accent-tint px-2 py-0.5 font-mono text-[11px] font-medium text-accent-deep">
+                  {quotesCount} quotes
+                </span>
+              </div>
+              <h3 className="text-sm font-semibold text-slate-900 group-hover:text-accent-deep">Supplier Quotes</h3>
+              <p className="text-xs leading-relaxed text-slate-600">
+                Compare prices, delivery days, and QuoteShield verification side-by-side.
+              </p>
+            </div>
+            <span className="text-xs font-medium text-accent-deep">Open Supplier Quotes →</span>
+          </Link>
+
+          <Link
+            href="/workspace?section=activity"
+            className="group flex flex-col justify-between gap-3 rounded-lg border border-border bg-white p-5 transition-colors hover:border-accent/50 hover:bg-slate-50/60"
+          >
+            <div className="space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="font-mono text-[11px] uppercase tracking-[0.1em] text-slate-500">Step 2 · Monitor</span>
+                <span className="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-medium text-slate-700">
+                  {events.length} events
+                </span>
+              </div>
+              <h3 className="text-sm font-semibold text-slate-900 group-hover:text-accent-deep">Agent Activity</h3>
+              <p className="text-xs leading-relaxed text-slate-600">
+                Inspect every gateway ALLOW and DENY decision made for your agents.
+              </p>
+            </div>
+            <span className="text-xs font-medium text-accent-deep">Open Agent Activity →</span>
+          </Link>
+
+          <Link
+            href="/workspace?section=ai"
+            className="group flex flex-col justify-between gap-3 rounded-lg border border-border bg-white p-5 transition-colors hover:border-accent/50 hover:bg-slate-50/60"
+          >
+            <div className="space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="font-mono text-[11px] uppercase tracking-[0.1em] text-slate-500">Step 3 · Verify</span>
+                <span className="rounded-full bg-ok/10 px-2 py-0.5 font-mono text-[11px] font-medium text-ok">
+                  AI Tools
+                </span>
+              </div>
+              <h3 className="text-sm font-semibold text-slate-900 group-hover:text-accent-deep">
+                AI Discovery &amp; Intent
+              </h3>
+              <p className="text-xs leading-relaxed text-slate-600">
+                Confirm IntentGuard requirements, review SourceX discovery, and TrustRAG evidence.
+              </p>
+            </div>
+            <span className="text-xs font-medium text-accent-deep">Open AI Discovery →</span>
+          </Link>
+        </section>
+
+        {gatewayCard}
+      </div>
+    );
+  }
+
+  if (section === 'quotes') {
+    return (
+      <div className="space-y-6">
+        {requestSummaryStrip}
+        <section aria-label="Supplier Quotes">
+          <QuoteTable
+            quotes={detail.quotes as SupplierQuoteItem[]}
+            procurementId={detail.procurement.id}
+            isMockSource={source === 'mock'}
+            quoteAuthenticity={detail.quote_authenticity}
+            source={source}
+          />
+        </section>
+      </div>
+    );
+  }
+
+  if (section === 'activity') {
+    return (
+      <div className="space-y-6">
+        {requestSummaryStrip}
+        <section aria-label="Agent Activity Feed">
+          <AgentFeed
+            events={detail.decision_log}
+            agents={procurementAgents(detail)}
+            isMockSource={source === 'mock'}
+          />
+        </section>
+        {gatewayCard}
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -96,46 +302,7 @@ export function WorkspaceData({ detail, source }: { detail: ProcurementDetailRes
       <WorkspaceStats detail={detail} />
 
       {/* Active Request Summary Strip */}
-      <section
-        aria-label="Stored procurement"
-        className="flex flex-col gap-4 rounded-lg border border-border bg-white p-5 sm:flex-row sm:items-center sm:justify-between"
-      >
-        <div className="space-y-1 min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-sm font-semibold text-slate-900">Your purchase request</h2>
-            <span
-              className={`inline-flex items-center rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-medium ${
-                source === 'api'
-                  ? 'border-ok/30 bg-ok/10 text-ok'
-                  : 'border-warn/30 bg-warn/10 text-warn'
-              }`}
-            >
-              {procurementSourceLabel(source)}
-            </span>
-            <span className="font-mono text-[11px] text-slate-500">
-              {detail.procurement.id.slice(0, 8)}…
-            </span>
-          </div>
-          <p className="text-sm text-slate-700">{detail.procurement.description}</p>
-        </div>
-
-        <dl className="flex shrink-0 flex-wrap items-center gap-6 border-t border-border pt-3 text-sm sm:border-t-0 sm:pt-0">
-          <div>
-            <dt className="font-mono text-[11px] uppercase tracking-[0.1em] text-slate-500">Status</dt>
-            <dd className="mt-0.5 text-[13px] font-medium text-slate-900">
-              Status: {plainStatus(detail.procurement.status)}
-            </dd>
-          </div>
-          <div>
-            <dt className="font-mono text-[11px] uppercase tracking-[0.1em] text-slate-500">
-              Budget (simulated LKR)
-            </dt>
-            <dd className="mt-0.5 font-mono text-[13px] font-semibold tabular-nums text-slate-900">
-              {formatLkr(detail.procurement.budget)}
-            </dd>
-          </div>
-        </dl>
-      </section>
+      {requestSummaryStrip}
 
       {/* c) Two-Column Section (7/5 Split): Supplier Quotes + Agent Activity Timeline */}
       <section aria-label="Quotes and agent activity" className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-12">
@@ -158,51 +325,7 @@ export function WorkspaceData({ detail, source }: { detail: ProcurementDetailRes
       </section>
 
       {/* d) Full-Width Dark Gateway Card (Stitch procurement_workspace) */}
-      <article className="flex flex-col justify-between gap-6 rounded-lg border border-gateway-border bg-gateway-bg p-6 text-white lg:flex-row lg:items-center">
-        <div className="flex flex-col gap-1">
-          <h2 className="text-sm font-semibold text-white">Gateway</h2>
-          <p className="text-[13px] text-gateway-muted">
-            The gateway decides every protected action. Agents never hold credentials.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-6">
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex flex-col gap-1 rounded border border-gateway-border px-3 py-2">
-              <div className="flex items-center gap-1.5">
-                <span className="h-1.5 w-1.5 rounded-full bg-ok" aria-hidden="true" />
-                <span className="font-mono text-[11px] uppercase tracking-[0.1em] text-gateway-muted">ALLOW</span>
-              </div>
-              <span className="font-mono text-xl font-bold tabular-nums text-white">{allowCount}</span>
-            </div>
-
-            <div className="flex flex-col gap-1 rounded border border-gateway-border px-3 py-2">
-              <div className="flex items-center gap-1.5">
-                <span className="h-1.5 w-1.5 rounded-full bg-bad" aria-hidden="true" />
-                <span className="font-mono text-[11px] uppercase tracking-[0.1em] text-gateway-muted">DENY</span>
-              </div>
-              <span className="font-mono text-xl font-bold tabular-nums text-white">{denyCount}</span>
-            </div>
-
-            <div className="flex flex-col gap-1 rounded border border-gateway-border px-3 py-2">
-              <div className="flex items-center gap-1.5">
-                <span className="h-1.5 w-1.5 rounded-full bg-warn" aria-hidden="true" />
-                <span className="font-mono text-[11px] uppercase tracking-[0.1em] text-gateway-muted">
-                  APPROVAL_REQUIRED
-                </span>
-              </div>
-              <span className="font-mono text-xl font-bold tabular-nums text-white">{approvalCount}</span>
-            </div>
-          </div>
-
-          <Link
-            href="/trust"
-            className="inline-flex shrink-0 items-center justify-center rounded border border-gateway-border px-4 py-2 text-[13px] font-medium text-white transition-colors hover:border-gateway-muted"
-          >
-            Open Trust &amp; Approval Centre
-          </Link>
-        </div>
-      </article>
+      {gatewayCard}
     </div>
   );
 }
