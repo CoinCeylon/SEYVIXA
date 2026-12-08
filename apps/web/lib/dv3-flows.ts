@@ -13,6 +13,9 @@ import {
   ACTION_TWIN_SNAPSHOT_TTL_MS,
   ApiError,
   actionTwinSimulationResultSchema,
+  procurementWorkflowSchema,
+  sourceXSearchRunSchema,
+  escrowLifecycleSummarySchema,
   type ActionTwinActionType,
   type ActionTwinCheck,
   type ActionTwinFieldDiff,
@@ -21,6 +24,11 @@ import {
   type ActionTwinSimulateRequest,
   type ActionTwinSimulationResult,
   type ProcurementDetailResponse,
+  type ProcurementWorkflow,
+  type SourceXDiscoverRequest,
+  type SourceXSearchRun,
+  type EscrowLifecycleSummary,
+  type WorkflowControlRequest,
 } from '@seyvixa/shared';
 import {
   WalletError,
@@ -336,6 +344,68 @@ export async function postEvaluateEscrow(
     },
     options,
   );
+}
+
+/**
+ * Calls the owner-controlled connected AI procurement workflow route (`POST /api/procurements/:id/workflow`).
+ * Requires an authenticated owner session cookie (`credentials: 'include'`). Never uses mock execution.
+ */
+export async function postWorkflowControl(
+  procurementId: string,
+  input: WorkflowControlRequest,
+  options?: GatewayFetchOptions,
+): Promise<ProcurementWorkflow> {
+  const raw = await gatewayJsonRequest<{ workflow: unknown }>(
+    `/api/procurements/${encodeURIComponent(procurementId)}/workflow`,
+    {
+      method: 'POST',
+      body: JSON.stringify(input),
+    },
+    options,
+  );
+  return procurementWorkflowSchema.parse(raw.workflow);
+}
+
+/**
+ * Triggers owner-authenticated SourceX AI live supplier discovery (`POST /api/procurements/:id/sourcex/discover`).
+ * Routes through the Policy Gateway (explicit resource:sourcex/search & resource:sourcex/fetch grants,
+ * single-use tickets, and server-side Serper + DNS-pinned HTTPS connector). Never exposes API keys to the browser.
+ */
+export async function postSourceXDiscover(
+  procurementId: string,
+  input: SourceXDiscoverRequest,
+  options?: GatewayFetchOptions,
+): Promise<{ run: SourceXSearchRun; history: SourceXSearchRun[] }> {
+  const raw = await gatewayJsonRequest<{ run: unknown; history: unknown }>(
+    `/api/procurements/${encodeURIComponent(procurementId)}/sourcex/discover`,
+    {
+      method: 'POST',
+      body: JSON.stringify(input),
+    },
+    options,
+  );
+  const run = sourceXSearchRunSchema.parse(raw.run);
+  const history = Array.isArray(raw.history) ? raw.history.map((item) => sourceXSearchRunSchema.parse(item)) : [run];
+  return { run, history };
+}
+
+/**
+ * Triggers owner-authenticated Cardano Preprod escrow reconciliation (`POST /api/procurements/:id/escrow/reconcile`).
+ * Queries Preprod chain status for open EXECUTING/UNKNOWN actions and returns the authoritative 9-state lifecycle.
+ */
+export async function postEscrowReconcile(
+  procurementId: string,
+  options?: GatewayFetchOptions,
+): Promise<{ lifecycle: EscrowLifecycleSummary; reconciled_count: number }> {
+  const raw = await gatewayJsonRequest<{ lifecycle: unknown; reconciled_count: unknown }>(
+    `/api/procurements/${encodeURIComponent(procurementId)}/escrow/reconcile`,
+    { method: 'POST', body: JSON.stringify({}) },
+    options,
+  );
+  return {
+    lifecycle: escrowLifecycleSummarySchema.parse(raw.lifecycle),
+    reconciled_count: typeof raw.reconciled_count === 'number' ? raw.reconciled_count : 0,
+  };
 }
 
 /**

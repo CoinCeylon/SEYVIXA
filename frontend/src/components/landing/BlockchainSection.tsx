@@ -1,4 +1,5 @@
 import React from 'react';
+import { consoleUrl } from '../../lib/console';
 import { Lock, ShieldCheck, ArrowRight, CheckCircle2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { CardanoIcon, MidnightIcon } from '../common/CryptoLogos';
@@ -96,13 +97,13 @@ export const BlockchainSection: React.FC = () => {
                 <CardanoIcon className="w-3.5 h-3.5" color="#0033ad" />
                 <span>Cardano Preprod Testnet Integrated</span>
               </span>
-              <Link 
-                to="/app/escrow"
+              <a 
+                href={consoleUrl("/settlement")}
                 className="inline-flex items-center gap-1.5 text-xs font-bold text-[#111118] hover:text-[#7066D8] transition-colors"
               >
                 <span>Explore Escrow</span>
                 <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
+              </a>
             </div>
           </div>
 
@@ -178,13 +179,13 @@ export const BlockchainSection: React.FC = () => {
                 <MidnightIcon className="w-3.5 h-3.5 text-[#111118]" />
                 <span>Midnight ZK Protocol Engine</span>
               </span>
-              <Link 
-                to="/app/privacy"
+              <a 
+                href={consoleUrl("/settlement")}
                 className="inline-flex items-center gap-1.5 text-xs font-bold text-[#111118] hover:text-[#7066D8] transition-colors"
               >
                 <span>Explore Privacy Center</span>
                 <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
+              </a>
             </div>
           </div>
 

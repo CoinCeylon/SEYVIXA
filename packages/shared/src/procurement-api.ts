@@ -19,6 +19,10 @@ import {
 } from "./primitives.ts";
 import { actionTwinSimulationResultSchema } from "./action-twin.ts";
 import { quoteShieldVerificationResultSchema } from "./quote-shield.ts";
+import { procurementWorkflowSchema } from "./workflow.ts";
+import { sourceXSearchRunSchema } from "./sourcex.ts";
+import { escrowLifecycleSummarySchema } from "./escrow-lifecycle.ts";
+import { midnightVerificationEvidenceSchema } from "./midnight.ts";
 
 const MAX_QUOTE_DATA_BYTES = 8 * 1024;
 
@@ -96,5 +100,13 @@ export const procurementDetailResponseSchema = z.strictObject({
   action_twin: actionTwinSimulationResultSchema.optional(),
   // QuoteShield AI (AQT4-AQT6): separate verified quotation authenticity & fraud evidence (preserves receipt.v0).
   quote_authenticity: z.array(quoteShieldVerificationResultSchema).optional(),
+  // Connected owner-controlled AI procurement workflow state & append-only audit history.
+  workflow: procurementWorkflowSchema.nullable().optional(),
+  // SourceX AI Live Supplier Discovery search history (owner-scoped, additive).
+  sourcex_history: z.array(sourceXSearchRunSchema).max(25).optional(),
+  // Cardano Preprod 9-state escrow lifecycle summary (server-derived, additive).
+  escrow_lifecycle: escrowLifecycleSummarySchema.optional(),
+  // Midnight Preview / Level 2 supplier eligibility verification evidence (append-only, additive).
+  midnight_verifications: z.array(midnightVerificationEvidenceSchema).max(25).optional(),
 });
 export type ProcurementDetailResponse = z.infer<typeof procurementDetailResponseSchema>;

@@ -5,10 +5,29 @@
 // agent can evaluate again. The result is supplier content: it is returned to the caller as data and never stored,
 // logged or interpreted here. Nothing here logs.
 import { readActionPayloadSchema, type ReadActionPayload } from "@seyvixa/shared";
-import type { ConnectorClient } from "./connector-client.ts";
+import { ConnectorError, type ConnectorClient } from "./connector-client.ts";
 import type { Executor, Executors } from "./execute.ts";
 
 const QUOTE_RESOURCE_PREFIX = "quotes/";
+
+const SAFE_CONNECTOR_ERROR_CODES = new Set([
+  "SERPER_UNCONFIGURED",
+  "SERPER_COST_LIMIT_EXCEEDED",
+  "SERPER_TIMEOUT",
+  "SERPER_HTTP_ERROR",
+  "SERPER_INVALID_QUERY",
+  "BLOCKED_PRIVATE_IP",
+  "UNSUPPORTED_SCHEME",
+  "CREDENTIALS_IN_URL",
+  "DNS_RESOLUTION_FAILED",
+  "TOO_MANY_REDIRECTS",
+  "UNSUPPORTED_CONTENT_TYPE",
+  "PAYLOAD_TOO_LARGE",
+  "MAGIC_BYTE_MISMATCH",
+  "FETCH_TIMEOUT",
+  "UPSTREAM_HTTP_ERROR",
+  "RESPONSE_TOO_LARGE",
+]);
 
 function readExecutor(
   tool: ReadActionPayload["tool"],
@@ -21,8 +40,11 @@ function readExecutor(
         return { outcome: "FAILED", error: "READ_PAYLOAD_INVALID" };
       }
       return { outcome: "SUCCEEDED", data: await call(parsed.data) };
-    } catch {
-      // A fixed code: the error text of a connector could carry supplier content.
+    } catch (err) {
+      // Only return a fixed allowlisted code: raw error text of a connector could carry supplier content.
+      if (err instanceof ConnectorError && err.code && SAFE_CONNECTOR_ERROR_CODES.has(err.code)) {
+        return { outcome: "FAILED", error: err.code };
+      }
       return { outcome: "FAILED", error: "CONNECTOR_ERROR" };
     }
   };

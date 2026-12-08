@@ -164,4 +164,79 @@ describe("Phase B — SourceX SSRF, DNS-Pinning, Redirect, Byte-Cap & Magic-Byte
     });
     assert.deepEqual(all, [{ address: "93.184.216.34", family: 4 }]);
   });
+
+  it("handles missing SERPER_API_KEY, upstream HTTP failures, and timeouts with structured error codes", async () => {
+    const unconfigured = createSerperSearchClient({ apiKey: "REPLACE_ME_with_serper_api_key" });
+    await assert.rejects(
+      () => unconfigured.search({ query: "eco guest kits Colombo" }),
+      (err: unknown) => err instanceof Error && err.message.includes("SERPER_UNCONFIGURED"),
+    );
+
+    const failing = createSerperSearchClient({
+      apiKey: "valid-test-serper-key-9876543210",
+      fetchFn: async () => new Response("upstream error", { status: 500 }),
+    });
+    await assert.rejects(
+      () => failing.search({ query: "eco guest kits Colombo" }),
+      (err: unknown) => err instanceof Error && err.message.includes("SERPER_HTTP_ERROR"),
+    );
+
+    const timedOut = createSerperSearchClient({
+      apiKey: "valid-test-serper-key-9876543210",
+      timeoutMs: 25,
+      fetchFn: async (_url, init) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => {
+            const abortErr = new Error("Aborted");
+            abortErr.name = "AbortError";
+            reject(abortErr);
+          });
+        }),
+    });
+    await assert.rejects(
+      () => timedOut.search({ query: "eco guest kits Colombo" }),
+      (err: unknown) => err instanceof Error && err.message.includes("SERPER_TIMEOUT"),
+    );
+  });
+
+  it("strips private procurement budgets and currency figures from outbound Serper queries", () => {
+    const sanitized = sanitizeSearchQuery(
+      "eco guest kits Colombo LKR 120,000 max budget under 90k Rs. 75,000.00 owner@hotel.lk payroll.csv",
+    );
+    assert.ok(!/120,000|75,000|90k|budget|payroll|owner@hotel/i.test(sanitized));
+    assert.ok(sanitized.includes("eco guest kits Colombo"));
+  });
+
+  it("blocks malicious HTTPS->HTTP downgrades and >3 redirect chains", async () => {
+    const dnsPublic = async () => [{ address: "93.184.216.34", family: 4 }];
+    await assert.rejects(
+      () =>
+        safeFetchPublicUrl("https://supplier.example/start", {
+          dnsLookup: dnsPublic,
+          fetchFn: async () =>
+            new Response(null, {
+              status: 302,
+              headers: { location: "http://supplier.example/downgraded" },
+            }),
+        }),
+      (err: unknown) => err instanceof SourceXSecurityError && err.code === "UNSUPPORTED_SCHEME",
+    );
+
+    let hops = 0;
+    await assert.rejects(
+      () =>
+        safeFetchPublicUrl("https://supplier.example/loop", {
+          dnsLookup: dnsPublic,
+          maxRedirects: 2,
+          fetchFn: async () => {
+            hops += 1;
+            return new Response(null, {
+              status: 302,
+              headers: { location: `https://supplier.example/hop-${hops}` },
+            });
+          },
+        }),
+      (err: unknown) => err instanceof SourceXSecurityError && err.code === "TOO_MANY_REDIRECTS",
+    );
+  });
 });

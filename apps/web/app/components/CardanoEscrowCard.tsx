@@ -3,6 +3,7 @@
 import React, { useEffect, useId, useState } from 'react';
 import defaultSettlement from '../../mocks/settlement.json';
 import FallbackBadge from './FallbackBadge';
+import EscrowLifecycleTracker from './EscrowLifecycleTracker';
 import type { ProcurementDetailResponse } from '@seyvixa/shared';
 import {
   PENDING_ESCROW_SESSION_KEY,
@@ -43,6 +44,7 @@ export function StoredSettlementSummary({ detail }: { detail: ProcurementDetailR
       {tx.kind}: {tx.status} — {tx.network === 'preprod' && tx.chain === 'cardano' && /^[0-9a-f]{64}$/.test(tx.tx_hash) ? <a className="font-medium text-indigo-700 underline" href={`https://preprod.cardanoscan.io/transaction/${tx.tx_hash}`} target="_blank" rel="noreferrer">View recorded transaction {tx.tx_hash}</a> : <span>Explorer link not available</span>}
       {tx.escrow_utxo_ref && <span> — Escrow output: {tx.escrow_utxo_ref}</span>}
     </li>)}</ul> : <p>No stored chain settlements available.</p>}
+    <EscrowLifecycleTracker detail={detail} />
     <p>Locked amount and script address are not available in this summary.</p>
     <CardanoEscrowCard procurementId={detail.procurement.id} controlsOnly />
   </section>;

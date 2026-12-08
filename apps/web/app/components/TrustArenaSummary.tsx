@@ -88,7 +88,12 @@ export default function TrustArenaSummary({
       </div>
 
       {/* Measured Benchmark Table */}
-      <div className="overflow-x-auto rounded-lg border border-slate-200">
+      <div
+        role="region"
+        aria-label="TrustArena benchmark metrics"
+        tabIndex={0}
+        className="overflow-x-auto rounded-lg border border-slate-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+      >
         <table className="min-w-full divide-y divide-slate-200 text-xs">
           <caption className="bg-slate-50 px-4 py-2 text-left font-medium text-slate-600">
             Measured {report.total_scenarios}-scenario TrustArena report ({report.mode} / {report.gateway_mode})
@@ -157,7 +162,7 @@ export default function TrustArenaSummary({
             4. QuoteShield Cryptographic &amp; Fraud Suite (quoteshield-arena-v1.0.0)
           </p>
           <p>
-            Ed25519 authenticity &amp; TOCTOU suite (<code className="font-mono">QSA-01..QSA-08</code>, <code className="font-mono">QS-01..QS-20</code>): <strong>0% unauthorised acceptance</strong>, <strong>0% downgrade bypass</strong>, payee binding &amp; prompt-injection detection.
+            Deterministic benchmark harness — Ed25519 authenticity &amp; TOCTOU suite (<code className="font-mono">QSA-01..QSA-08</code>, <code className="font-mono">QS-01..QS-20</code>): <strong>0% unauthorised acceptance</strong>, <strong>0% downgrade bypass</strong>, payee binding &amp; prompt-injection detection.
           </p>
         </div>
       </div>

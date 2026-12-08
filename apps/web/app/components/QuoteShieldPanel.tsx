@@ -189,7 +189,11 @@ export default function QuoteShieldPanel({
       <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between border-b border-slate-200 pb-3">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-lg font-bold text-slate-900">{heading}</h2>
+            {mode === 'evidence' ? (
+              <h3 className="text-lg font-bold text-slate-900">{heading}</h3>
+            ) : (
+              <h2 className="text-lg font-bold text-slate-900">{heading}</h2>
+            )}
             <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border border-indigo-200 bg-indigo-50 text-indigo-800">
               Ed25519 · Append-Only Revisions
             </span>
@@ -209,8 +213,8 @@ export default function QuoteShieldPanel({
         </span>
       </div>
 
-      {/* Honest State Resolution — never hides the panel, never fabricates VERIFIED */}
-      {source === 'mock' && records.length === 0 ? (
+      {/* Honest State Resolution — never hides the panel, never fabricates VERIFIED in mock mode */}
+      {source === 'mock' ? (
         <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-4 text-xs text-amber-950 space-y-1">
           <p className="font-semibold">Mock fixture mode — QuoteShield verification not executed</p>
           <p>

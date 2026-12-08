@@ -222,7 +222,8 @@ function SettlementPageInner() {
                         Supplier Eligibility (ZK)
                       </p>
                       <p className="text-xs text-slate-500">
-                        Inspect Midnight zero-knowledge eligibility disclosure (simulated issuer).
+                        {detail.midnight_verifications?.[0]?.verification_level_label ??
+                          'Inspect Midnight zero-knowledge eligibility disclosure (simulated issuer).'}
                       </p>
                     </div>
                     <span className="shrink-0 text-xs font-medium text-accent-deep">Open →</span>
@@ -267,16 +268,20 @@ function SettlementPageInner() {
             )}
 
             {activeSection === 'eligibility' && (
-              <section aria-label="Midnight Verification" className="rounded-lg border border-border bg-white p-6 space-y-2">
+              <section aria-label="Midnight Verification" className="rounded-lg border border-border bg-white p-6 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="text-base font-semibold text-slate-900">Supplier eligibility check</h2>
                   <span className="rounded-full bg-warn/10 px-2.5 py-0.5 font-mono text-[11px] font-medium text-warn">
-                    Simulated issuer
+                    {detail.midnight_verifications?.[0]?.verification_level_label ?? 'Simulated issuer'}
                   </span>
                 </div>
-                <p className="text-sm text-slate-700">
-                  Midnight eligibility not available from the stored procurement response. Issuer is simulated.
-                </p>
+                {detail.midnight_verifications && detail.midnight_verifications.length > 0 ? (
+                  <MidnightCard evidence={detail.midnight_verifications[0]} isMockData={false} />
+                ) : (
+                  <p className="text-sm text-slate-700">
+                    Midnight eligibility not available from the stored procurement response. Issuer is simulated.
+                  </p>
+                )}
               </section>
             )}
           </>

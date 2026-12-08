@@ -8,6 +8,8 @@ import { describeGatewayError } from '../../lib/gateway-status';
 import { resolveSection, type WorkspaceSection } from '../../lib/journey';
 import RequestForm from '../components/RequestForm';
 import IntentGuardPanel from '../components/IntentGuardPanel';
+import SourceXPanel from '../components/SourceXPanel';
+import WorkflowPanel from '../components/WorkflowPanel';
 import { WorkspaceData } from '../components/QuoteTable';
 import {
   fetchProcurementWithFallback,
@@ -227,18 +229,37 @@ function WorkspacePageInner() {
             {procurementDetail && (
               <>
                 {activeSection === 'ai' ? (
-                  <section aria-label="IntentGuard AI, SourceX AI, and TrustRAG" className="rounded-lg border border-border bg-white p-5">
+                  <section aria-label="IntentGuard AI, SourceX AI, and TrustRAG" className="space-y-6 rounded-lg border border-border bg-white p-5">
+                    <SourceXPanel
+                      detail={procurementDetail}
+                      source={dataSource === 'api' ? 'api' : 'mock'}
+                      onDiscoveryComplete={() => {
+                        if (dataSource === 'api') void loadProcurement(procurementDetail.procurement.id);
+                      }}
+                    />
                     <IntentGuardPanel
                       detail={procurementDetail}
                       source={dataSource === 'api' ? 'api' : 'mock'}
                     />
                   </section>
                 ) : (
-                  <WorkspaceData
-                    detail={procurementDetail}
-                    source={dataSource === 'api' ? 'api' : 'mock'}
-                    section={activeSection}
-                  />
+                  <>
+                    {activeSection === 'overview' && (
+                      <WorkflowPanel
+                        procurementId={procurementDetail.procurement.id}
+                        detail={procurementDetail}
+                        source={dataSource === 'api' ? 'api' : 'mock'}
+                        onWorkflowUpdated={() => {
+                          if (dataSource === 'api') void loadProcurement(procurementDetail.procurement.id);
+                        }}
+                      />
+                    )}
+                    <WorkspaceData
+                      detail={procurementDetail}
+                      source={dataSource === 'api' ? 'api' : 'mock'}
+                      section={activeSection}
+                    />
+                  </>
                 )}
               </>
             )}

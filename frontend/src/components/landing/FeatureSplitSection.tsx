@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { consoleUrl } from '../../lib/console';
 import { 
   KeyRound, 
   ShieldAlert, 
@@ -47,10 +48,10 @@ export const FeatureSplitSection: React.FC = () => {
               </li>
             </ul>
             <div className="pt-2">
-              <Link to="/app/passports" className="inline-flex items-center gap-2 text-sm font-semibold text-[#7066D8] hover:text-[#584EB7]">
+              <a href={consoleUrl("/settlement")} className="inline-flex items-center gap-2 text-sm font-semibold text-[#7066D8] hover:text-[#584EB7]">
                 <span>Explore Permission Passports</span>
                 <ArrowRight className="w-4 h-4" />
-              </Link>
+              </a>
             </div>
           </div>
 
@@ -144,10 +145,10 @@ export const FeatureSplitSection: React.FC = () => {
               Autonomous agents can suffer from hallucinations, prompt injections, or unauthorized privilege drifts. Guardian AI Firewall intercepts requests in-flight, evaluating risk before any network call executes.
             </p>
             <div className="pt-2">
-              <Link to="/app/security" className="inline-flex items-center gap-2 text-sm font-semibold text-[#7066D8] hover:text-[#584EB7]">
+              <a href={consoleUrl("/trust")} className="inline-flex items-center gap-2 text-sm font-semibold text-[#7066D8] hover:text-[#584EB7]">
                 <span>View Security Center</span>
                 <ArrowRight className="w-4 h-4" />
-              </Link>
+              </a>
             </div>
           </div>
         </div>
@@ -165,10 +166,10 @@ export const FeatureSplitSection: React.FC = () => {
               DealSwarm allows AI agents to scan catalogs, request quotes, and evaluate warranties across competing suppliers, without giving them the authority to disburse funds unilaterally.
             </p>
             <div className="pt-2">
-              <Link to="/app/dealswarm" className="inline-flex items-center gap-2 text-sm font-semibold text-[#7066D8] hover:text-[#584EB7]">
+              <a href={consoleUrl("/workspace")} className="inline-flex items-center gap-2 text-sm font-semibold text-[#7066D8] hover:text-[#584EB7]">
                 <span>Open DealSwarm Procurement</span>
                 <ArrowRight className="w-4 h-4" />
-              </Link>
+              </a>
             </div>
           </div>
 

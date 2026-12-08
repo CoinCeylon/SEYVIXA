@@ -16,7 +16,10 @@ import {
   procurementDetailResponseSchema,
   positiveLkrAmountSchema,
   timestampSchema,
+  workflowControlRequestSchema,
   type ReasonCode,
+  sourceXDiscoverRequestSchema,
+  type WorkflowStep,
 } from "@seyvixa/shared";
 import {
   InvalidActionRequest,
@@ -56,6 +59,7 @@ import {
 import {
   issueChallenge,
   issueChallengeRequestSchema,
+  listMidnightVerifications,
   verifyProof,
   verifyProofRequestSchema,
   type MidnightProofVerifier,
@@ -87,6 +91,13 @@ import {
   type OwnerLogin,
 } from "./session.ts";
 import { simulateAction, type ActionTwinExplanationEnhancer } from "./action-twin.ts";
+import { executeWorkflowControl, getOwnedProcurementWorkflow } from "./workflow.ts";
+import {
+  listSourceXSearchRuns,
+  runOwnerSourceXDiscovery,
+  type SourceXLlmExtractor,
+} from "./sourcex-live.ts";
+import { getEscrowLifecycle, reconcileProcurementEscrow } from "./escrow-lifecycle.ts";
 
 // Returns the session's owner id, or null when there is no valid session (T2.1, decisions D19 and D35).
 export type GetSessionOwnerId = (request: FastifyRequest) => Promise<string | null>;
@@ -145,8 +156,12 @@ export type AppOptions = {
   receiptVerify?: ReceiptVerifyRouteDeps;
   // T5.5 / T5.4-R: optional live Midnight Preview ZK proof verifier. When omitted, POST /api/suppliers/:id/verify stays honestly at Level 2.
   midnightVerifier?: MidnightProofVerifier;
+  // DP04: when true, refuse simulated fallback if midnightVerifier is not configured.
+  midnightRequireLivePreview?: boolean;
   // The budget guard (T4.1a) for POST /api/budget/reservations. Without it that route answers 500.
   budget?: BudgetGuard;
+  // Optional bounded LLM extractor for SourceX AI live supplier discovery (DP02).
+  sourcexLlmExtractor?: SourceXLlmExtractor;
   // T1.3a: runs one database transaction for POST /api/actions/execute (a pooled BEGIN/COMMIT in production, a
   // savepoint in tests). Without it that route answers 500. executors add or replace the external call per action type.
   transaction?: ExecuteTransaction;
@@ -165,6 +180,9 @@ export type AppOptions = {
   // ActionTwin AI (AQT2, AQT3): optional Gemini explainer & simulate rate limit override for tests.
   actionTwinExplainer?: ActionTwinExplanationEnhancer;
   simulateRateLimitMax?: number;
+  // Connected owner-controlled workflow test hooks.
+  workflowStepTimeoutMs?: number;
+  workflowBeforeStep?: (step: WorkflowStep) => Promise<void>;
   logger?: false | { stream?: NodeJS.WritableStream; level?: string };
   now?: () => Date;
 };
@@ -524,6 +542,15 @@ export function buildApp(options: AppOptions): FastifyInstance {
       quotes.length > 0
         ? await listProcurementQuoteAuthenticity(db, ownerId, id, now()).catch(() => undefined)
         : undefined;
+    const workflow = await getOwnedProcurementWorkflow(db, ownerId, id).catch(() => null);
+    const sourcexHistory = await listSourceXSearchRuns(db, ownerId, id).catch(() => []);
+    const escrowLifecycle = await getEscrowLifecycle(db, ownerId, id, {
+      escrow: options.escrow,
+      chain: options.chain,
+      transaction: options.transaction,
+      onSettlementSucceeded: options.onSettlementSucceeded,
+    }).catch(() => undefined);
+    const midnightVerifications = await listMidnightVerifications(db, ownerId, id).catch(() => []);
     const response = procurementDetailResponseSchema.parse({
       procurement,
       quotes,
@@ -533,8 +560,69 @@ export function buildApp(options: AppOptions): FastifyInstance {
       ...summary,
       ...(actionTwinBaseline ? { action_twin: actionTwinBaseline } : {}),
       ...(quoteAuthenticity !== undefined ? { quote_authenticity: quoteAuthenticity } : {}),
+      ...(workflow !== null ? { workflow } : {}),
+      ...(sourcexHistory.length > 0 ? { sourcex_history: sourcexHistory } : {}),
+      ...(escrowLifecycle !== undefined ? { escrow_lifecycle: escrowLifecycle } : {}),
+      ...(midnightVerifications.length > 0 ? { midnight_verifications: midnightVerifications } : {}),
     });
     return reply.code(200).send(response);
+  });
+
+  // Connected Owner-Controlled AI Procurement Workflow (start, retry, cancel, approve, reject).
+  // Strict owner-session-only (agent bearer credentials receive 401); owner isolation enforced (404).
+  app.post("/api/procurements/:id/workflow", async (request, reply) => {
+    const ownerId = await sessionOwner(request);
+    if (ownerId === null) return reply.code(401).send({ error: "UNAUTHENTICATED" });
+    const params = paramsSchema.safeParse(request.params);
+    const body = workflowControlRequestSchema.safeParse(request.body);
+    if (!params.success || !body.success) return reply.code(400).send({ error: "INVALID_REQUEST" });
+    const outcome = await executeWorkflowControl(db, ownerId, params.data.id, body.data, {
+      integrityKey,
+      escrow: options.escrow,
+      budget: options.budget,
+      getBudget: options.getBudget,
+      actionTwinExplainer: options.actionTwinExplainer,
+      now,
+      stepTimeoutMs: options.workflowStepTimeoutMs,
+      beforeStep: options.workflowBeforeStep,
+    });
+    if (!outcome.ok) return reply.code(outcome.status).send({ error: outcome.error, message: outcome.message });
+    request.log.info(
+      { event: "workflow_control", owner_id: ownerId, procurement_id: outcome.workflow.procurement_id, status: outcome.workflow.status },
+      "procurement workflow updated",
+    );
+    return reply.code(200).send({ workflow: outcome.workflow });
+  });
+
+  // SourceX AI Live Supplier Discovery (DP02): owner-session-only trigger routed through Policy Gateway
+  // (explicit resource:sourcex/search & resource:sourcex/fetch grants, single-use tickets, internal connectors).
+  app.post("/api/procurements/:id/sourcex/discover", async (request, reply) => {
+    const ownerId = await sessionOwner(request);
+    if (ownerId === null) return reply.code(401).send({ error: "UNAUTHENTICATED" });
+    const params = paramsSchema.safeParse(request.params);
+    const body = sourceXDiscoverRequestSchema.safeParse(request.body ?? {});
+    if (!params.success || !body.success) return reply.code(400).send({ error: "INVALID_REQUEST" });
+    const outcome = await runOwnerSourceXDiscovery(db, ownerId, params.data.id, body.data, {
+      integrityKey,
+      connectors: options.connectors,
+      transaction: options.transaction,
+      escrow: options.escrow,
+      llmExtractor: options.sourcexLlmExtractor,
+      now,
+    });
+    if (!outcome.ok) return reply.code(outcome.status).send({ error: outcome.error, message: outcome.message });
+    request.log.info(
+      {
+        event: "sourcex_discover",
+        owner_id: ownerId,
+        procurement_id: outcome.run.procurement_id,
+        status: outcome.run.status,
+        source_mode: outcome.run.source_mode,
+        candidates_count: outcome.run.candidates.length,
+      },
+      "sourcex live discovery recorded",
+    );
+    return reply.code(200).send({ run: outcome.run, history: outcome.history });
   });
 
   // ActionTwin AI (AQT2, AQT3, Blueprint §7 addendum): strict owner-session-only, rate-limited,
@@ -727,6 +815,32 @@ export function buildApp(options: AppOptions): FastifyInstance {
     return reply.code(200).send({ action_id: result.actionId, status: result.status, external_ref: result.externalRef, ...data });
   });
 
+  // Cardano Preprod Escrow Reconciliation & 9-State Lifecycle Status (DP03):
+  // Strictly owner-session-only; reconciles EXECUTING/UNKNOWN actions against Preprod and returns authoritative state.
+  app.post("/api/procurements/:id/escrow/reconcile", async (request, reply) => {
+    const ownerId = await sessionOwner(request);
+    if (ownerId === null) return reply.code(401).send({ error: "UNAUTHENTICATED" });
+    const params = paramsSchema.safeParse(request.params);
+    if (!params.success) return reply.code(400).send({ error: "INVALID_REQUEST" });
+    const outcome = await reconcileProcurementEscrow(
+      db,
+      ownerId,
+      params.data.id,
+      {
+        escrow: options.escrow,
+        chain: options.chain,
+        transaction: options.transaction,
+        onSettlementSucceeded: options.onSettlementSucceeded,
+      },
+      now(),
+    );
+    if (!outcome.ok) return reply.code(outcome.status).send({ error: outcome.error, message: outcome.message });
+    return reply.code(200).send({
+      lifecycle: outcome.lifecycle,
+      reconciled_count: outcome.reconciled_count,
+    });
+  });
+
   // T7.6, Blueprint 6.5, 6.7 and 7: the three escrow prepare endpoints. Owner comes from the session only.
   // Body is strict ({ action_id } only). Each builds an UNSIGNED transaction from the stored action and never submits.
   app.post("/api/escrows", async (request, reply) => {
@@ -853,6 +967,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
         verificationDate: parse.data.verification_date,
         now: options.now?.(),
         midnightVerifier: options.midnightVerifier,
+        requireLivePreview: options.midnightRequireLivePreview,
       });
       if (result.kind === "BAD_REQUEST") {
         return reply.code(result.status).send({ error: result.reason });
