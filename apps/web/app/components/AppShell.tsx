@@ -2,72 +2,147 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useState, type ReactNode } from 'react';
-import { NAV_ITEMS, journeyForPath } from '../../lib/journey';
+import { useEffect, useState, type ReactNode } from 'react';
+import { journeyForPath } from '../../lib/journey';
+import {
+  findNavItemForPath,
+  getVisibleNavGroups,
+  type NavGroupId,
+} from '../../lib/navigation';
 import { connectWallet, getAddress, WalletError } from '../../lib/wallet';
-import PersistentLabels from './PersistentLabels';
 import JourneyBar from './JourneyBar';
+import PersistentLabels from './PersistentLabels';
 
-// F9 / Blueprint 4.3: one navigation, one session, three connected screens. Layout follows the Stitch
-// export (240px sidebar, 56px top bar). The owner identity is NOT hard-coded here: it comes only from
-// the server-side session set via /login (POST /api/auth/login).
-
-const ICONS: Record<string, ReactNode> = {
-  '/workspace': (
-    <>
-      <path d="M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
-      <rect width="20" height="14" x="2" y="6" rx="2" />
-    </>
-  ),
-  '/trust': (
-    <>
-      <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
-      <path d="m9 12 2 2 4-4" />
-    </>
-  ),
-  '/settlement': (
-    <>
-      <path d="M4 22h14a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v4" />
-      <path d="M14 2v4a2 2 0 0 0 2 2h4" />
-      <path d="m3 15 2 2 4-4" />
-    </>
-  ),
-};
-
-function NavIcon({ href }: { href: string }) {
-  return (
-    <svg
-      className="h-4 w-4 shrink-0"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      {ICONS[href]}
-    </svg>
-  );
-}
+const SIDEBAR_GROUPS_KEY = 'seyvixa-sidebar-groups';
+const SIDEBAR_COLLAPSED_KEY = 'seyvixa-sidebar-collapsed';
 
 function truncateAddress(address: string): string {
   if (address.length <= 16) return address;
   return `${address.slice(0, 10)}...${address.slice(-4)}`;
 }
 
+function GroupIcon({ groupId }: { groupId: NavGroupId }) {
+  switch (groupId) {
+    case 'ai_intelligence':
+      return (
+        <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
+          <path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1m0-12.8-2.1 2.1M7.7 16.3l-2.1 2.1" strokeLinecap="round" />
+          <circle cx="12" cy="12" r="3" />
+        </svg>
+      );
+    case 'trust_security':
+      return (
+        <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+          <path d="m9 12 2 2 4-4" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      );
+    case 'blockchain_settlement':
+      return (
+        <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
+          <rect x="3" y="3" width="7" height="7" rx="1" />
+          <rect x="14" y="3" width="7" height="7" rx="1" />
+          <rect x="14" y="14" width="7" height="7" rx="1" />
+          <rect x="3" y="14" width="7" height="7" rx="1" />
+        </svg>
+      );
+    case 'management':
+      return (
+        <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
+          <circle cx="12" cy="12" r="3" />
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+        </svg>
+      );
+    default:
+      return (
+        <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
+          <path d="M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
+          <rect width="20" height="14" x="2" y="6" rx="2" />
+        </svg>
+      );
+  }
+}
+
 export default function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? '';
-  const info = journeyForPath(pathname);
+  const journey = journeyForPath(pathname);
+  const matchedNav = findNavItemForPath(pathname);
+  const visibleGroups = getVisibleNavGroups('owner');
 
+  const [collapsed, setCollapsed] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [openGroups, setOpenGroups] = useState<Record<NavGroupId, boolean>>({
+    main_workspace: true,
+    ai_intelligence: true,
+    trust_security: true,
+    blockchain_settlement: true,
+    management: false,
+  });
+
+  const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [walletAddress, setWalletAddress] = useState<string | null>(null);
   const [walletConnecting, setWalletConnecting] = useState(false);
   const [walletError, setWalletError] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      const current = document.documentElement.dataset.theme;
+      if (current === 'dark' || current === 'light') setTheme(current);
+      const savedGroups = localStorage.getItem(SIDEBAR_GROUPS_KEY);
+      if (savedGroups) {
+        setOpenGroups((prev) => ({ ...prev, ...(JSON.parse(savedGroups) as Partial<Record<NavGroupId, boolean>>) }));
+      }
+      if (localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === 'true') {
+        setCollapsed(true);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [pathname]);
 
   // Auth pages render full-screen without console sidebar/topbar chrome.
   if (pathname === '/login' || pathname.startsWith('/login/')) {
     return <>{children}</>;
   }
+
+  const toggleGroup = (id: NavGroupId) => {
+    setOpenGroups((prev) => {
+      const next = { ...prev, [id]: !prev[id] };
+      try {
+        localStorage.setItem(SIDEBAR_GROUPS_KEY, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
+
+  const toggleSidebarCollapsed = () => {
+    setCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(SIDEBAR_COLLAPSED_KEY, String(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
+
+  const toggleTheme = () => {
+    const next: 'light' | 'dark' = theme === 'dark' ? 'light' : 'dark';
+    setTheme(next);
+    document.documentElement.dataset.theme = next;
+    try {
+      localStorage.setItem('seyvixa-theme', next);
+    } catch {
+      // ignore
+    }
+  };
 
   const handleWalletConnect = async () => {
     setWalletConnecting(true);
@@ -87,142 +162,221 @@ export default function AppShell({ children }: { children: ReactNode }) {
     }
   };
 
-  return (
-    <div className="flex h-screen overflow-hidden bg-background">
-      {/* Left Sidebar (240px on desktop, collapses to 64px icon rail on tablet/mobile) */}
-      <aside className="flex h-full w-16 shrink-0 flex-col justify-between overflow-y-auto border-r border-border bg-white lg:w-60">
-        <div className="flex flex-col">
-          {/* Brand Header */}
-          <div className="flex h-14 items-center justify-center gap-3 border-b border-border px-4 lg:justify-start">
-            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded bg-accent" aria-hidden="true">
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                <path
-                  d="M8 1.5L13.5 4.75V11.25L8 14.5L2.5 11.25V4.75L8 1.5Z"
-                  stroke="#FFFFFF"
-                  strokeWidth="1.5"
-                  strokeLinejoin="round"
-                />
-                <path
-                  d="M8 5.25V10.75M5.25 8H10.75"
-                  stroke="#FFFFFF"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                />
-              </svg>
-            </div>
-            <span className="hidden text-sm font-semibold tracking-tight text-slate-900 lg:inline">
-              SEYVIXA <span className="font-medium text-accent-deep">TrustOS</span>
-            </span>
-          </div>
-
-          {/* Primary Navigation */}
-          <nav aria-label="Main" className="flex flex-col gap-1 p-2">
-            {NAV_ITEMS.map((item) => {
-              const active = pathname === item.href || pathname.startsWith(item.href + '/');
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  title={item.label}
-                  aria-current={active ? 'page' : undefined}
-                  className={`flex min-h-10 items-center justify-center gap-2 rounded px-2 py-2 text-[13px] font-medium transition-colors duration-150 lg:justify-start ${
-                    active
-                      ? 'bg-accent-tint text-primary'
-                      : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900'
-                  }`}
-                >
-                  <NavIcon href={item.href} />
-                  <span className="hidden lg:inline">{item.label}</span>
-                </Link>
-              );
-            })}
-          </nav>
-        </div>
-
-        {/* Bottom Tenant & Owner Session Card (Stitch sidebar footer) */}
-        <div className="flex flex-col gap-3 border-t border-border p-2 lg:p-3">
-          <div className="hidden items-center justify-between rounded border border-border bg-slate-50 px-2 py-1 lg:flex">
-            <span className="font-mono text-[11px] uppercase tracking-[0.1em] text-slate-500">Tenant</span>
-            <span className="text-[13px] font-medium text-slate-900">Demo SME</span>
-          </div>
-
-          <Link
-            href={`/login?next=${encodeURIComponent(pathname || '/workspace')}`}
-            title="Owner sign-in"
-            className="flex items-center justify-center gap-2 rounded border border-border bg-white px-2 py-2 text-[13px] font-medium text-slate-900 transition-colors duration-150 hover:border-light-border-hover hover:bg-slate-50 lg:justify-between"
-          >
-            <div className="flex items-center gap-2 min-w-0">
-              <div
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent-tint font-mono text-[11px] font-medium text-accent-deep"
-                aria-hidden="true"
-              >
-                OW
-              </div>
-              <div className="hidden min-w-0 flex-col lg:flex">
-                <span className="truncate text-[13px] font-medium text-slate-900">Owner session</span>
-                <span className="truncate font-mono text-[11px] text-slate-500">Sign in via gateway</span>
-              </div>
-            </div>
-            <svg
-              className="hidden h-4 w-4 shrink-0 text-slate-500 lg:block"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
+  const sidebarContent = (isMobileDrawer: boolean) => (
+    <div className="flex h-full flex-col justify-between">
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {/* Brand Header */}
+        <div className="flex h-14 items-center justify-between border-b border-border px-3">
+          <Link href="/ai" className="flex items-center gap-2.5 min-w-0" title="SEYVIXA TrustOS">
+            <div
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-brand text-brand-on font-mono text-xs font-extrabold"
               aria-hidden="true"
             >
-              <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
-              <polyline points="10 17 15 12 10 7" />
-              <line x1="15" x2="3" y1="12" y2="12" />
-            </svg>
+              SX
+            </div>
+            {(!collapsed || isMobileDrawer) && (
+              <span className="truncate text-sm font-bold tracking-tight text-foreground">
+                SEYVIXA <span className="font-semibold text-brand-text">TrustOS</span>
+              </span>
+            )}
           </Link>
+          {isMobileDrawer ? (
+            <button
+              type="button"
+              onClick={() => setMobileOpen(false)}
+              aria-label="Close navigation drawer"
+              className="inline-flex h-8 w-8 items-center justify-center rounded border border-border text-muted-foreground hover:text-foreground"
+            >
+              ✕
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={toggleSidebarCollapsed}
+              aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              className="hidden h-7 w-7 items-center justify-center rounded border border-border text-xs text-muted-foreground hover:bg-muted hover:text-foreground lg:inline-flex"
+            >
+              {collapsed ? '»' : '«'}
+            </button>
+          )}
         </div>
+
+        {/* 5-Group Collapsible Navigation */}
+        <nav aria-label="Main navigation" className="space-y-3 p-2">
+          {visibleGroups.map((group) => {
+            const isOpen = openGroups[group.id] ?? true;
+            return (
+              <div key={group.id} className="space-y-0.5">
+                {(!collapsed || isMobileDrawer) ? (
+                  <button
+                    type="button"
+                    onClick={() => toggleGroup(group.id)}
+                    aria-expanded={isOpen}
+                    className="flex w-full items-center justify-between rounded px-2 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground hover:text-foreground"
+                  >
+                    <span>{group.label}</span>
+                    <span aria-hidden="true">{isOpen ? '▾' : '▸'}</span>
+                  </button>
+                ) : (
+                  <div className="my-1 border-t border-border" role="separator" />
+                )}
+
+                {(isOpen || (collapsed && !isMobileDrawer)) && (
+                  <ul className="space-y-0.5">
+                    {group.items.map((item) => {
+                      const active =
+                        pathname === item.href ||
+                        (item.href !== '/ai' && pathname.startsWith(`${item.href}/`));
+                      return (
+                        <li key={item.id}>
+                          <Link
+                            href={item.href}
+                            title={item.label}
+                            aria-current={active ? 'page' : undefined}
+                            className={`flex min-h-9 items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[13px] font-medium transition-colors ${
+                              collapsed && !isMobileDrawer ? 'justify-center' : ''
+                            } ${
+                              active
+                                ? 'bg-brand-tint text-brand-text font-semibold'
+                                : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                            }`}
+                          >
+                            <GroupIcon groupId={group.id} />
+                            {(!collapsed || isMobileDrawer) && <span className="truncate">{item.label}</span>}
+                          </Link>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+            );
+          })}
+        </nav>
+      </div>
+
+      {/* Footer: Owner Session */}
+      <div className="border-t border-border p-2.5 space-y-2">
+        {(!collapsed || isMobileDrawer) && (
+          <div className="flex items-center justify-between rounded border border-border bg-muted px-2.5 py-1">
+            <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Role</span>
+            <span className="font-mono text-[11px] font-semibold text-foreground">owner</span>
+          </div>
+        )}
+        <Link
+          href={`/login?next=${encodeURIComponent(pathname || '/ai')}`}
+          title="Owner sign-in"
+          className="flex min-h-9 items-center justify-center gap-2 rounded-md border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-muted"
+        >
+          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-tint font-mono text-[10px] font-bold text-brand-text">
+            OW
+          </span>
+          {(!collapsed || isMobileDrawer) && <span className="truncate">Owner session / Sign in</span>}
+        </Link>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="flex h-screen overflow-hidden bg-background text-foreground">
+      {/* Desktop Sidebar */}
+      <aside
+        className={`hidden h-full shrink-0 border-r border-border bg-card lg:block transition-[width] duration-150 ${
+          collapsed ? 'w-16' : 'w-64'
+        }`}
+      >
+        {sidebarContent(false)}
       </aside>
+
+      {/* Mobile Navigation Drawer */}
+      {mobileOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Navigation menu"
+          className="fixed inset-0 z-50 flex lg:hidden bg-black/50"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setMobileOpen(false);
+          }}
+        >
+          <aside className="h-full w-72 max-w-[85vw] border-r border-border bg-card shadow-xl">
+            {sidebarContent(true)}
+          </aside>
+        </div>
+      )}
 
       {/* Main Column */}
       <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden">
         {/* Top Bar (56px) */}
-        <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border bg-white px-6">
-          <div className="flex items-center gap-2 text-[13px] min-w-0">
-            <span className="truncate text-slate-500">{info?.screen ?? 'SEYVIXA TrustOS'}</span>
-            <span className="text-slate-400" aria-hidden="true">/</span>
-            <span className="font-medium text-slate-900">Overview</span>
+        <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border bg-card px-4 sm:px-6">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileOpen(true)}
+              aria-label="Open navigation menu"
+              className="inline-flex h-9 w-9 items-center justify-center rounded border border-border text-foreground hover:bg-muted lg:hidden"
+            >
+              <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                <path d="M4 6h16M4 12h16M4 18h16" strokeLinecap="round" />
+              </svg>
+            </button>
+            <div className="flex items-center gap-1.5 text-xs min-w-0">
+              <span className="hidden truncate font-mono text-[11px] text-muted-foreground sm:inline">
+                {matchedNav?.group.label ?? 'SEYVIXA TRUSTOS'}
+              </span>
+              <span className="hidden text-muted-foreground sm:inline" aria-hidden="true">/</span>
+              <span className="truncate font-semibold text-foreground">
+                {matchedNav?.item.label ?? journey?.screen ?? 'Overview'}
+              </span>
+            </div>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
+            {/* Theme Toggle (Light / Dark) */}
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
+              title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-xs font-medium text-foreground hover:bg-muted"
+            >
+              <span aria-hidden="true">{theme === 'dark' ? '☀' : '☾'}</span>
+              <span className="hidden sm:inline">{theme === 'dark' ? 'Light' : 'Dark'}</span>
+            </button>
+
+            {/* CIP-30 Wallet Button */}
             <button
               type="button"
               onClick={handleWalletConnect}
               disabled={walletConnecting}
               title={walletError ?? (walletAddress ? `Connected: ${walletAddress}` : 'Connect Cardano testnet wallet (CIP-30)')}
-              className="inline-flex min-h-9 items-center justify-center gap-2 rounded border border-border bg-white px-3 text-[13px] font-medium text-slate-900 transition-colors duration-150 hover:border-light-border-hover hover:bg-slate-50 disabled:opacity-60"
+              className="inline-flex min-h-9 items-center justify-center gap-2 rounded-md border border-border bg-card px-3 text-xs font-medium text-foreground hover:bg-muted disabled:opacity-60"
             >
               <span
-                className={`h-1.5 w-1.5 rounded-full ${walletAddress ? 'bg-ok' : 'bg-slate-400'}`}
+                className={`h-1.5 w-1.5 rounded-full ${walletAddress ? 'bg-ok' : 'bg-muted-foreground'}`}
                 aria-hidden="true"
               />
               <span>
                 {walletConnecting
                   ? 'Connecting…'
                   : walletAddress
-                  ? 'Wallet connected'
-                  : 'Connect wallet'}
+                    ? 'Wallet connected'
+                    : 'Connect wallet'}
               </span>
               {walletAddress && (
-                <span className="hidden font-mono text-xs text-slate-500 sm:inline">
+                <span className="hidden font-mono text-[11px] text-muted-foreground md:inline">
                   {truncateAddress(walletAddress)}
                 </span>
               )}
             </button>
 
-            {info?.nextHref && info.nextLabel ? (
+            {journey?.nextHref && journey.nextLabel ? (
               <Link
-                href={info.nextHref}
-                className="hidden min-h-9 items-center rounded border border-border bg-white px-3 text-[13px] font-medium text-slate-900 transition-colors duration-150 hover:border-light-border-hover hover:bg-slate-50 sm:inline-flex"
+                href={journey.nextHref}
+                className="hidden min-h-9 items-center rounded-md bg-brand px-3 text-xs font-semibold text-brand-on hover:bg-brand-hover sm:inline-flex"
               >
-                {info.nextLabel} →
+                {journey.nextLabel} →
               </Link>
             ) : null}
           </div>
@@ -233,16 +387,14 @@ export default function AppShell({ children }: { children: ReactNode }) {
           <PersistentLabels />
         </div>
 
-        {/* Workflow stage indicator (Blueprint Section 4.3) */}
+        {/* Preserved 3-screen workflow journey bar on /workspace, /trust, /settlement */}
         <div className="shrink-0">
           <JourneyBar />
         </div>
 
-        {/* Scrollable main content area only */}
+        {/* Scrollable main content area */}
         <div className="min-h-0 flex-1 overflow-y-auto">
-          <div className="mx-auto w-full max-w-[1200px]">
-            {children}
-          </div>
+          <div className="mx-auto w-full max-w-[1280px]">{children}</div>
         </div>
       </div>
     </div>
