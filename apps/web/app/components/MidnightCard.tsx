@@ -1,6 +1,11 @@
 'use client';
 
 import React from 'react';
+import {
+  MIDNIGHT_LEVEL_1_UI_LABEL,
+  MIDNIGHT_LEVEL_2_UI_LABEL,
+  type MidnightVerificationEvidence,
+} from '@seyvixa/shared';
 import defaultSettlement from '../../mocks/settlement.json';
 import FallbackBadge from './FallbackBadge';
 
@@ -8,26 +13,53 @@ export interface MidnightData {
   level: 1 | 2 | 3;
   fallback_label: string;
   supplier_id: string;
+  supplier_name?: string | null;
   issuer_ref: string;
+  credential_expiry?: string | null;
   verification_date: string;
   challenge_nonce: string;
+  preview_tx_hash?: string | null;
+  contract_address?: string | null;
+  failure_reason?: string | null;
   is_verified: boolean;
 }
 
 interface MidnightCardProps {
   data?: MidnightData;
+  evidence?: MidnightVerificationEvidence;
   isMockData?: boolean;
 }
 
 export default function MidnightCard({
   data = defaultSettlement.midnight as MidnightData,
+  evidence,
   isMockData = true,
 }: MidnightCardProps) {
   const [copiedNonce, setCopiedNonce] = React.useState(false);
 
+  const resolved: MidnightData = evidence
+    ? {
+        level: evidence.verification_level,
+        fallback_label: evidence.verification_level_label,
+        supplier_id: evidence.supplier_id,
+        supplier_name: evidence.supplier_name,
+        issuer_ref: evidence.credential_issuer,
+        credential_expiry: evidence.credential_expiry,
+        verification_date: evidence.verified_at,
+        challenge_nonce: evidence.challenge_nonce,
+        preview_tx_hash: evidence.preview_tx_hash,
+        contract_address: evidence.contract_address,
+        failure_reason: evidence.failure_reason,
+        is_verified: evidence.valid,
+      }
+    : data;
+
+  const honestLevelLabel =
+    resolved.level === 1 ? MIDNIGHT_LEVEL_1_UI_LABEL : MIDNIGHT_LEVEL_2_UI_LABEL;
+
   const handleCopyNonce = () => {
     if (navigator.clipboard) {
-      navigator.clipboard.writeText(data.challenge_nonce);
+      navigator.clipboard.writeText(resolved.challenge_nonce);
       setCopiedNonce(true);
       setTimeout(() => setCopiedNonce(false), 2000);
     }
@@ -48,18 +80,27 @@ export default function MidnightCard({
             )}
           </div>
           <p className="text-sm text-muted-foreground mt-1">
-            {data.level === 1
-              ? 'Privacy-preserving supplier eligibility verification via Compact zero-knowledge proof.'
+            {resolved.level === 1
+              ? 'Privacy-preserving supplier eligibility verification via Compact zero-knowledge proof on Midnight Preview.'
               : 'Midnight toolchain demo (example contract). Supplier eligibility is simulated; no real proof is verified here.'}
           </p>
         </div>
-        <div>
-          {data.is_verified ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <span
+            className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-mono font-semibold border ${
+              resolved.level === 1
+                ? 'bg-emerald-500/10 text-emerald-700 border-emerald-500/30'
+                : 'bg-amber-500/10 text-amber-800 border-amber-500/30'
+            }`}
+          >
+            {honestLevelLabel}
+          </span>
+          {resolved.is_verified ? (
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
-              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
               </svg>
-              {data.level === 1 ? 'PROOF VERIFIED' : 'ELIGIBLE (SIMULATED)'}
+              {resolved.level === 1 ? 'PROOF VERIFIED' : 'ELIGIBLE (SIMULATED)'}
             </span>
           ) : (
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-red-500/10 text-red-500 border border-red-500/20">
@@ -71,14 +112,21 @@ export default function MidnightCard({
 
       {/* Fallback Badge per Blueprint §13 */}
       <div>
-        <FallbackBadge chain="midnight" level={data.level} className="w-full" />
+        <FallbackBadge chain="midnight" level={resolved.level} className="w-full" />
       </div>
+
+      {/* Failure Reason Alert */}
+      {!resolved.is_verified && resolved.failure_reason && (
+        <div role="alert" className="rounded-lg border border-rose-300 bg-rose-50 px-4 py-3 text-xs text-rose-900">
+          <strong>Failure Reason:</strong> {resolved.failure_reason}
+        </div>
+      )}
 
       {/* Two-Column Privacy Panel (T9.7b, Blueprint §6.6) */}
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-semibold text-foreground uppercase tracking-wider">
-            {data.level === 1 ? 'Zero-Knowledge Privacy Disclosure' : 'Privacy design (intended, not enforced in this demo)'}
+            {resolved.level === 1 ? 'Zero-Knowledge Privacy Disclosure' : 'Privacy design (intended, not enforced in this demo)'}
           </h3>
           <span className="text-xs text-muted-foreground">Blueprint §6.6 Classification</span>
         </div>
@@ -95,17 +143,45 @@ export default function MidnightCard({
 
             <div className="space-y-2.5 text-xs">
               <div>
-                <span className="text-muted-foreground block text-[11px]">Supplier ID (Evaluated Subject):</span>
-                <span className="font-mono text-foreground break-all">{data.supplier_id}</span>
+                <span className="text-muted-foreground block text-[11px]">Supplier Identity (Evaluated Subject):</span>
+                <span className="font-mono text-foreground break-all">
+                  {resolved.supplier_name ? `${resolved.supplier_name} (${resolved.supplier_id})` : resolved.supplier_id}
+                </span>
               </div>
               <div>
-                <span className="text-muted-foreground block text-[11px]">Allowlisted Issuer Reference:</span>
-                <span className="font-medium text-foreground">{data.issuer_ref}</span>
+                <span className="text-muted-foreground block text-[11px]">Credential Issuer:</span>
+                <span className="font-medium text-foreground">{resolved.issuer_ref}</span>
+              </div>
+              <div>
+                <span className="text-muted-foreground block text-[11px]">Credential Expiry:</span>
+                <span className="font-mono text-foreground">
+                  {resolved.credential_expiry
+                    ? new Date(resolved.credential_expiry).toUTCString()
+                    : resolved.level === 1
+                      ? 'Shielded in ZK witness (verified unexpired in-circuit)'
+                      : 'Not disclosed'}
+                </span>
+              </div>
+              <div>
+                <span className="text-muted-foreground block text-[11px]">Verification Level:</span>
+                <span className="font-mono font-semibold text-foreground">{honestLevelLabel}</span>
+              </div>
+              <div>
+                <span className="text-muted-foreground block text-[11px]">Midnight Preview Transaction Hash:</span>
+                <span className="font-mono text-[11px] text-foreground break-all">
+                  {resolved.preview_tx_hash ?? 'None (Level 2 simulated verification)'}
+                </span>
+              </div>
+              <div>
+                <span className="text-muted-foreground block text-[11px]">Midnight Contract Address:</span>
+                <span className="font-mono text-[11px] text-foreground break-all">
+                  {resolved.contract_address ?? 'Not deployed / simulated fallback'}
+                </span>
               </div>
               <div>
                 <span className="text-muted-foreground block text-[11px]">Verification Timestamp (Backend Clock):</span>
                 <span className="font-mono text-foreground">
-                  {new Date(data.verification_date).toUTCString()}
+                  {new Date(resolved.verification_date).toUTCString()}
                 </span>
               </div>
               <div>
@@ -120,14 +196,20 @@ export default function MidnightCard({
                   </button>
                 </div>
                 <span className="font-mono text-[11px] text-foreground break-all block bg-muted/60 p-1.5 rounded mt-0.5">
-                  {data.challenge_nonce}
+                  {resolved.challenge_nonce}
                 </span>
               </div>
               <div className="pt-1">
                 <span className="text-muted-foreground block text-[11px]">Verification Result:</span>
-                <span className="font-bold text-emerald-600 dark:text-emerald-400">
-                  VALID (Supplier is eligible &amp; unexpired)
-                </span>
+                {resolved.is_verified ? (
+                  <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                    VALID (Supplier is eligible &amp; unexpired)
+                  </span>
+                ) : (
+                  <span className="font-bold text-rose-600 dark:text-rose-400">
+                    FAILED ({resolved.failure_reason ?? 'Proof rejected'})
+                  </span>
+                )}
               </div>
             </div>
           </div>
