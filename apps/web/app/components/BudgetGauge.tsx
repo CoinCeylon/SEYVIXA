@@ -60,11 +60,11 @@ export default function BudgetGauge({
   const remainingPct = Math.max(0, 100 - reservedPct - committedPct);
 
   return (
-    <div className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+    <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
       {/* Header */}
-      <div className="border-b border-slate-200 bg-slate-50/60 px-6 py-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="border-b border-slate-200 bg-white px-6 py-4 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+          <h2 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
             Budget Guard &amp; Reservations
             <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 border border-emerald-100">
               Row Locks Active
@@ -92,29 +92,29 @@ export default function BudgetGauge({
           </div>
         )}
 
-        {/* Metric Cards */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
-          <div className="rounded-lg bg-slate-50 border border-slate-200/80 p-4">
-            <span className="text-xs font-medium text-slate-500">Total Budget</span>
-            <div className="mt-1 text-xl font-bold text-slate-900">{formatLkr(total)}</div>
+        {/* Metric Cards (2x2 grid so LKR amounts never overlap in the 5-column card) */}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="min-w-0 rounded-lg border border-slate-200/80 bg-slate-50 p-3.5">
+            <span className="block text-xs font-medium text-slate-500">Total Budget</span>
+            <div className="mt-1 break-words font-mono text-base font-bold tabular-nums text-slate-900">{formatLkr(total)}</div>
             <span className="text-[11px] text-slate-400">Authorized spend</span>
           </div>
 
-          <div className="rounded-lg bg-amber-50/60 border border-amber-200/80 p-4">
-            <span className="text-xs font-medium text-amber-800">Reserved (Pending)</span>
-            <div className="mt-1 text-xl font-bold text-amber-900">{formatLkr(reserved)}</div>
+          <div className="min-w-0 rounded-lg border border-amber-200/80 bg-amber-50/60 p-3.5">
+            <span className="block text-xs font-medium text-amber-800">Reserved (Pending)</span>
+            <div className="mt-1 break-words font-mono text-base font-bold tabular-nums text-amber-900">{formatLkr(reserved)}</div>
             <span className="text-[11px] text-amber-700">{reservedPct}% locked by agent</span>
           </div>
 
-          <div className="rounded-lg bg-indigo-50/60 border border-indigo-200/80 p-4">
-            <span className="text-xs font-medium text-indigo-800">Committed (Settled)</span>
-            <div className="mt-1 text-xl font-bold text-indigo-900">{formatLkr(committed)}</div>
+          <div className="min-w-0 rounded-lg border border-indigo-200/80 bg-indigo-50/60 p-3.5">
+            <span className="block text-xs font-medium text-indigo-800">Committed (Settled)</span>
+            <div className="mt-1 break-words font-mono text-base font-bold tabular-nums text-indigo-900">{formatLkr(committed)}</div>
             <span className="text-[11px] text-indigo-700">{committedPct}% confirmed</span>
           </div>
 
-          <div className="rounded-lg bg-emerald-50/60 border border-emerald-200/80 p-4">
-            <span className="text-xs font-medium text-emerald-800">Remaining Available</span>
-            <div className="mt-1 text-xl font-bold text-emerald-900">{formatLkr(remaining)}</div>
+          <div className="min-w-0 rounded-lg border border-emerald-200/80 bg-emerald-50/60 p-3.5">
+            <span className="block text-xs font-medium text-emerald-800">Remaining Available</span>
+            <div className="mt-1 break-words font-mono text-base font-bold tabular-nums text-emerald-900">{formatLkr(remaining)}</div>
             <span className="text-[11px] text-emerald-700">{remainingPct}% unreserved</span>
           </div>
         </div>
@@ -146,7 +146,7 @@ export default function BudgetGauge({
               title={`Remaining: ${remainingPct}%`}
             />
           </div>
-          <div className="mt-2 flex items-center justify-start gap-4 text-[11px] text-slate-500">
+          <div className="mt-2 flex flex-wrap items-center justify-start gap-x-4 gap-y-1 text-[11px] text-slate-500">
             <span className="inline-flex items-center gap-1.5">
               <span className="h-2 w-2 rounded-full bg-amber-500" /> Reserved (Agent)
             </span>
@@ -173,13 +173,13 @@ export default function BudgetGauge({
           ) : (
             <div className="overflow-x-auto rounded-lg border border-slate-200">
               <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
-                <thead className="bg-slate-50 font-semibold text-slate-600">
+                <thead className="bg-white font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-slate-500">
                   <tr>
-                    <th scope="col" className="px-4 py-2.5">Reservation ID</th>
-                    <th scope="col" className="px-4 py-2.5">Agent</th>
-                    <th scope="col" className="px-4 py-2.5">Amount (LKR)</th>
-                    <th scope="col" className="px-4 py-2.5">Status</th>
-                    <th scope="col" className="px-4 py-2.5">Idempotency Key</th>
+                    <th scope="col" className="px-3 py-2.5">ID</th>
+                    <th scope="col" className="px-3 py-2.5">Agent</th>
+                    <th scope="col" className="px-3 py-2.5">Amount (LKR)</th>
+                    <th scope="col" className="px-3 py-2.5">Status</th>
+                    <th scope="col" className="px-3 py-2.5">Key</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 bg-white">
@@ -187,21 +187,21 @@ export default function BudgetGauge({
                     const agentName = agentMap.get(res.agent_id) || 'Finance Agent';
                     return (
                       <tr key={res.id} className="hover:bg-slate-50">
-                        <td className="px-4 py-2.5 font-mono text-slate-600">
-                          {res.id.slice(0, 8)}...
+                        <td className="whitespace-nowrap px-3 py-2.5 font-mono text-slate-600">
+                          {res.id.slice(0, 8)}…
                         </td>
-                        <td className="px-4 py-2.5 font-medium text-slate-900">
+                        <td className="whitespace-nowrap px-3 py-2.5 font-medium text-slate-900">
                           {agentName}
                         </td>
-                        <td className="px-4 py-2.5 font-bold text-slate-900">
+                        <td className="whitespace-nowrap px-3 py-2.5 font-mono font-bold tabular-nums text-slate-900">
                           {formatLkr(res.amount)}
                         </td>
-                        <td className="px-4 py-2.5">
+                        <td className="whitespace-nowrap px-3 py-2.5">
                           <span className="inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800 border border-amber-200">
                             {res.status}
                           </span>
                         </td>
-                        <td className="px-4 py-2.5 font-mono text-slate-400 text-[11px]">
+                        <td className="max-w-[120px] truncate px-3 py-2.5 font-mono text-[11px] text-slate-400" title={res.idempotency_key}>
                           {res.idempotency_key}
                         </td>
                       </tr>

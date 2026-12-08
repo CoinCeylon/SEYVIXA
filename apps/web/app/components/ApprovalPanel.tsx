@@ -310,7 +310,7 @@ export default function ApprovalPanel({
 
   if (viewModel.showSkeleton) {
     return (
-      <div className="rounded-xl border border-border bg-card p-6 shadow-sm space-y-4">
+      <div className="rounded-lg border border-border bg-card p-6 space-y-4">
         <div className="h-6 w-64 rounded bg-slate-200 animate-pulse" />
         <div className="h-4 w-96 rounded bg-slate-100 animate-pulse" />
         <div className="h-28 w-full rounded bg-slate-100 animate-pulse" />
@@ -319,13 +319,13 @@ export default function ApprovalPanel({
   }
 
   return (
-    <div className="rounded-xl border border-border bg-card p-6 shadow-sm">
+    <div className="rounded-lg border border-border border-l-4 border-l-warn bg-card p-6">
       {/* Header & Phase Badge */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-4 mb-6">
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="flex h-3 w-3 rounded-full bg-amber-500" />
-            <h2 className="text-xl font-bold text-foreground">Purchase Approval Required</h2>
+            <h2 className="text-base font-semibold text-foreground">Purchase Approval Required</h2>
             {isActionMock && (
               <span className="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-amber-100 text-amber-900 border border-amber-300">
                 MOCK ACTION FIXTURE
@@ -604,7 +604,7 @@ export default function ApprovalPanel({
 
         {/* Financial Separation (No conversion!) */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
-          <div className="p-4 rounded-xl border border-blue-500/20 bg-blue-500/5">
+          <div className="p-4 rounded-lg border border-blue-500/20 bg-blue-500/5">
             <span className="text-xs uppercase tracking-wider text-blue-700 font-semibold block mb-1">
               Internal Simulated Budget (Separate from tADA)
             </span>
@@ -616,7 +616,7 @@ export default function ApprovalPanel({
             </p>
           </div>
 
-          <div className="p-4 rounded-xl border border-purple-500/20 bg-purple-500/5">
+          <div className="p-4 rounded-lg border border-purple-500/20 bg-purple-500/5">
             <span className="text-xs uppercase tracking-wider text-purple-700 font-semibold block mb-1">
               Cardano Preprod Prototype Escrow
             </span>
@@ -680,7 +680,7 @@ export default function ApprovalPanel({
       {viewModel.showErrorBanner && errorCode && (
         <div
           role="alert"
-          className="mb-6 p-4 rounded-xl border border-red-300 bg-red-50 text-red-900 space-y-1 text-xs"
+          className="mb-6 p-4 rounded-lg border border-red-300 bg-red-50 text-red-900 space-y-1 text-xs"
         >
           <div className="font-bold flex items-center gap-2">
             <span>Approval Rejected — Error Code:</span>
@@ -694,7 +694,7 @@ export default function ApprovalPanel({
       {viewModel.showApprovedCard && approvedSession ? (
         <div
           role="status"
-          className="p-5 rounded-xl border border-emerald-500/30 bg-emerald-500/5 space-y-4"
+          className="p-5 rounded-lg border border-emerald-500/30 bg-emerald-500/5 space-y-4"
         >
           <div className="flex items-start gap-3">
             <div className="p-2 rounded-full bg-emerald-500/10 text-emerald-600 shrink-0">
@@ -721,7 +721,7 @@ export default function ApprovalPanel({
           <div className="pt-2 flex flex-col sm:flex-row gap-3">
             <Link
               href="/settlement"
-              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-slate-900 text-white font-semibold text-sm hover:bg-slate-800 transition-colors shadow-sm"
+              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-md bg-slate-900 text-white font-semibold text-sm hover:bg-slate-800 transition-colors"
             >
               Proceed to Screen 3: Prepare &amp; Sign Escrow Lock
             </Link>
@@ -738,7 +738,7 @@ export default function ApprovalPanel({
             type="button"
             onClick={handleSignAndApprove}
             disabled={viewModel.signButtonDisabled}
-            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-slate-900 text-white font-semibold text-sm hover:bg-slate-800 transition-all disabled:opacity-50 cursor-pointer shadow-sm"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-md bg-slate-900 text-white font-semibold text-sm hover:bg-slate-800 transition-all disabled:opacity-50 cursor-pointer"
           >
             {viewModel.signButtonText}
           </button>

@@ -29,7 +29,7 @@ export default function TrustArenaSummary({
   const rows = buildTrustArenaRows(report);
 
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
+    <div className="rounded-lg border border-slate-200 bg-white p-6 space-y-4">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-lg font-semibold text-slate-900">
@@ -98,7 +98,7 @@ export default function TrustArenaSummary({
           <caption className="bg-slate-50 px-4 py-2 text-left font-medium text-slate-600">
             Measured {report.total_scenarios}-scenario TrustArena report ({report.mode} / {report.gateway_mode})
           </caption>
-          <thead className="bg-slate-50 text-slate-600">
+          <thead className="bg-white font-mono text-[11px] uppercase tracking-[0.08em] text-slate-500">
             <tr>
               <th scope="col" className="px-4 py-2 text-left font-semibold">Security Metric</th>
               <th scope="col" className="px-4 py-2 text-left font-semibold">SEYVIXA Gateway + IntentGuard</th>

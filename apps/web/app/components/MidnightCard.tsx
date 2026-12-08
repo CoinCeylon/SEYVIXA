@@ -34,13 +34,13 @@ export default function MidnightCard({
   };
 
   return (
-    <div className="rounded-xl border border-border bg-card p-6 shadow-sm space-y-6">
+    <div className="rounded-lg border border-border bg-card p-6 space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-4">
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="flex h-3 w-3 rounded-full bg-indigo-500" />
-            <h2 className="text-xl font-bold text-foreground">Supplier eligibility check</h2>
+            <h2 className="text-base font-semibold text-foreground">Supplier eligibility check</h2>
             {isMockData && (
               <span className="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-amber-100 text-amber-900 border border-amber-300">
                 MOCK FIXTURE (SIMULATED ISSUER)

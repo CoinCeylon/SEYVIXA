@@ -11,45 +11,200 @@ import type { QuoteShieldVerificationResult } from '@seyvixa/shared';
 import { procurementAgents, procurementSourceLabel, type ProcurementDetailResponse } from '../../lib/api';
 
 // DV5 D, Blueprint 4.3/13: one rendered view for live and explicitly labelled fallback data.
-// UI step 2: request summary first, then quotes, then agent activity (collapsed).
-export function WorkspaceData({ detail, source }: { detail: ProcurementDetailResponse; source: 'api' | 'mock' }) {
+// Converted from stitch_project_scope_builder/procurement_workspace/code.html.
+function StatCard({ label, value, caption, bar }: { label: string; value: string; caption: string; bar?: number }) {
+  return (
+    <article className="flex h-full flex-col gap-3 rounded-lg border border-border bg-white p-6">
+      <header className="flex items-center">
+        <span className="whitespace-nowrap font-mono text-[11px] font-medium uppercase tracking-[0.1em] text-slate-500">
+          {label}
+        </span>
+      </header>
+      <div className="flex flex-col gap-1">
+        <p className="whitespace-nowrap text-[28px] font-bold leading-[34px] tracking-[-0.02em] tabular-nums text-slate-900">
+          {value}
+        </p>
+        <p className="text-[13px] tabular-nums text-slate-500">{caption}</p>
+      </div>
+      {bar !== undefined ? (
+        <div
+          role="progressbar"
+          aria-valuenow={bar}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-label="Simulated LKR budget reserved"
+          className="mt-auto h-1.5 w-full overflow-hidden rounded-full bg-border"
+        >
+          <div className="h-full rounded-full bg-accent" style={{ width: `${bar}%` }} />
+        </div>
+      ) : null}
+    </article>
+  );
+}
+
+// Every figure comes from the stored procurement response. Nothing here is invented.
+function WorkspaceStats({ detail }: { detail: ProcurementDetailResponse }) {
   const events = detail.decision_log ?? [];
-  return <div className="space-y-6">
-    <div className="flex flex-wrap items-center gap-2">
-      <span className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-medium ${source === 'api' ? 'border-emerald-300 bg-emerald-50 text-emerald-900' : 'border-amber-300 bg-amber-50 text-amber-900'}`}>
-        {procurementSourceLabel(source)}
-      </span>
-      {source === 'mock' ? <span className="text-xs text-slate-600">Sample data: the gateway is not connected, so nothing here is stored.</span> : null}
-    </div>
-    <section aria-label="Stored procurement" className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-      <h2 className="text-lg font-bold text-slate-900">Your purchase request</h2>
-      <p className="mt-2 text-base text-slate-800">{detail.procurement.description}</p>
-      <dl className="mt-4 grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
-        <div>
-          <dt className="text-xs font-semibold uppercase tracking-wide text-slate-600">Status</dt>
-          <dd className="mt-1 text-slate-900">Status: {plainStatus(detail.procurement.status)}</dd>
-        </div>
-        <div>
-          <dt className="text-xs font-semibold uppercase tracking-wide text-slate-600">Budget (simulated LKR, not real money)</dt>
-          <dd className="mt-1 font-semibold text-slate-900">{formatLkr(detail.procurement.budget)}</dd>
-        </div>
-      </dl>
-    </section>
-    <section aria-label="Supplier Quotes">
-      <QuoteTable
-        quotes={detail.quotes as SupplierQuoteItem[]}
-        quoteAuthenticity={detail.quote_authenticity}
-        source={source}
+  const denied = events.filter((e) => e.decision === 'DENY').length;
+  const needApproval = events.filter(
+    (e) => e.decision === 'APPROVAL_REQUIRED' || e.reason_code === 'APPROVAL_REQUIRED'
+  ).length;
+  const grants = (detail.permissions ?? []).filter((p) => !p.revoked_at);
+  const agents = Array.from(new Set(grants.map((g) => g.agent_name)));
+  const budget = detail.budget;
+  const summary = 'total_budget_lkr' in budget ? budget : null;
+  const total = Number(summary?.total_budget_lkr ?? detail.procurement.budget);
+  const reserved = summary ? Number(summary.reserved_lkr) : null;
+  const pct = summary && total > 0 ? Math.min(100, Math.round((Number(summary.reserved_lkr) / total) * 100)) : undefined;
+
+  return (
+    <section aria-label="Workspace key metrics" className="grid grid-cols-1 items-stretch gap-6 sm:grid-cols-2 xl:grid-cols-4">
+      <StatCard
+        label="LKR BUDGET"
+        value={formatLkr(total)}
+        caption={reserved === null ? 'Reservation figures not available yet' : `${formatLkr(reserved)} reserved`}
+        bar={pct}
+      />
+      <StatCard
+        label="QUOTES"
+        value={String((detail.quotes ?? []).length)}
+        caption="Collected for this request"
+      />
+      <StatCard
+        label="DECISIONS"
+        value={String(events.length)}
+        caption={`${denied} denied, ${needApproval} need approval`}
+      />
+      <StatCard
+        label="AGENT GRANTS"
+        value={String(grants.length)}
+        caption={agents.length ? agents.join(', ') : 'No active grants'}
       />
     </section>
-    <details className="rounded-xl border border-slate-200 bg-white shadow-sm">
-      <summary className="flex min-h-11 cursor-pointer items-center justify-between px-6 py-3 text-sm font-semibold text-slate-900">
-        <span>Agent activity ({events.length} {events.length === 1 ? 'event' : 'events'})</span>
-        <span className="text-xs font-normal text-slate-600">Click to show what the agents did</span>
-      </summary>
-      <section aria-label="Agent Activity Feed" className="border-t border-slate-200 p-4"><AgentFeed events={detail.decision_log} agents={procurementAgents(detail)} /></section>
-    </details>
-  </div>;
+  );
+}
+
+export function WorkspaceData({ detail, source }: { detail: ProcurementDetailResponse; source: 'api' | 'mock' }) {
+  const events = detail.decision_log ?? [];
+  const allowCount = events.filter((e) => e.decision === 'ALLOW').length;
+  const denyCount = events.filter((e) => e.decision === 'DENY').length;
+  const approvalCount = events.filter((e) => e.decision === 'APPROVAL_REQUIRED').length;
+
+  return (
+    <div className="space-y-6">
+      {/* b) Four Stat Cards */}
+      <WorkspaceStats detail={detail} />
+
+      {/* Active Request Summary Strip */}
+      <section
+        aria-label="Stored procurement"
+        className="flex flex-col gap-4 rounded-lg border border-border bg-white p-5 sm:flex-row sm:items-center sm:justify-between"
+      >
+        <div className="space-y-1 min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-sm font-semibold text-slate-900">Your purchase request</h2>
+            <span
+              className={`inline-flex items-center rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-medium ${
+                source === 'api'
+                  ? 'border-ok/30 bg-ok/10 text-ok'
+                  : 'border-warn/30 bg-warn/10 text-warn'
+              }`}
+            >
+              {procurementSourceLabel(source)}
+            </span>
+            <span className="font-mono text-[11px] text-slate-500">
+              {detail.procurement.id.slice(0, 8)}…
+            </span>
+          </div>
+          <p className="text-sm text-slate-700">{detail.procurement.description}</p>
+        </div>
+
+        <dl className="flex shrink-0 flex-wrap items-center gap-6 border-t border-border pt-3 text-sm sm:border-t-0 sm:pt-0">
+          <div>
+            <dt className="font-mono text-[11px] uppercase tracking-[0.1em] text-slate-500">Status</dt>
+            <dd className="mt-0.5 text-[13px] font-medium text-slate-900">
+              Status: {plainStatus(detail.procurement.status)}
+            </dd>
+          </div>
+          <div>
+            <dt className="font-mono text-[11px] uppercase tracking-[0.1em] text-slate-500">
+              Budget (simulated LKR)
+            </dt>
+            <dd className="mt-0.5 font-mono text-[13px] font-semibold tabular-nums text-slate-900">
+              {formatLkr(detail.procurement.budget)}
+            </dd>
+          </div>
+        </dl>
+      </section>
+
+      {/* c) Two-Column Section (7/5 Split): Supplier Quotes + Agent Activity Timeline */}
+      <section aria-label="Quotes and agent activity" className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-12">
+        <div className="lg:col-span-7" aria-label="Supplier Quotes">
+          <QuoteTable
+            quotes={detail.quotes as SupplierQuoteItem[]}
+            procurementId={detail.procurement.id}
+            isMockSource={source === 'mock'}
+            quoteAuthenticity={detail.quote_authenticity}
+            source={source}
+          />
+        </div>
+        <div className="lg:col-span-5" aria-label="Agent Activity Feed">
+          <AgentFeed
+            events={detail.decision_log}
+            agents={procurementAgents(detail)}
+            isMockSource={source === 'mock'}
+          />
+        </div>
+      </section>
+
+      {/* d) Full-Width Dark Gateway Card (Stitch procurement_workspace) */}
+      <article className="flex flex-col justify-between gap-6 rounded-lg border border-gateway-border bg-gateway-bg p-6 text-white lg:flex-row lg:items-center">
+        <div className="flex flex-col gap-1">
+          <h2 className="text-sm font-semibold text-white">Gateway</h2>
+          <p className="text-[13px] text-gateway-muted">
+            The gateway decides every protected action. Agents never hold credentials.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-6">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-col gap-1 rounded border border-gateway-border px-3 py-2">
+              <div className="flex items-center gap-1.5">
+                <span className="h-1.5 w-1.5 rounded-full bg-ok" aria-hidden="true" />
+                <span className="font-mono text-[11px] uppercase tracking-[0.1em] text-gateway-muted">ALLOW</span>
+              </div>
+              <span className="font-mono text-xl font-bold tabular-nums text-white">{allowCount}</span>
+            </div>
+
+            <div className="flex flex-col gap-1 rounded border border-gateway-border px-3 py-2">
+              <div className="flex items-center gap-1.5">
+                <span className="h-1.5 w-1.5 rounded-full bg-bad" aria-hidden="true" />
+                <span className="font-mono text-[11px] uppercase tracking-[0.1em] text-gateway-muted">DENY</span>
+              </div>
+              <span className="font-mono text-xl font-bold tabular-nums text-white">{denyCount}</span>
+            </div>
+
+            <div className="flex flex-col gap-1 rounded border border-gateway-border px-3 py-2">
+              <div className="flex items-center gap-1.5">
+                <span className="h-1.5 w-1.5 rounded-full bg-warn" aria-hidden="true" />
+                <span className="font-mono text-[11px] uppercase tracking-[0.1em] text-gateway-muted">
+                  APPROVAL_REQUIRED
+                </span>
+              </div>
+              <span className="font-mono text-xl font-bold tabular-nums text-white">{approvalCount}</span>
+            </div>
+          </div>
+
+          <Link
+            href="/trust"
+            className="inline-flex shrink-0 items-center justify-center rounded border border-gateway-border px-4 py-2 text-[13px] font-medium text-white transition-colors hover:border-gateway-muted"
+          >
+            Open Trust &amp; Approval Centre
+          </Link>
+        </div>
+      </article>
+    </div>
+  );
 }
 
 export interface QuoteData {
@@ -75,6 +230,8 @@ export interface SupplierQuoteItem {
 
 interface QuoteTableProps {
   quotes?: SupplierQuoteItem[];
+  procurementId?: string;
+  isMockSource?: boolean;
   quoteAuthenticity?: ReadonlyArray<QuoteShieldVerificationResult>;
   source?: 'api' | 'mock';
 }
@@ -83,12 +240,14 @@ export { formatLkr };
 
 export default function QuoteTable({
   quotes = defaultQuotes as SupplierQuoteItem[],
+  procurementId,
+  isMockSource = false,
   quoteAuthenticity,
-  source = 'mock',
+  source = isMockSource ? 'mock' : 'api',
 }: QuoteTableProps) {
   if (!quotes || quotes.length === 0) {
     return (
-      <div className="rounded-xl border border-slate-200 bg-white p-8 text-center shadow-sm">
+      <article className="flex h-full flex-col justify-center rounded-lg border border-border bg-white p-8 text-center">
         <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-slate-400">
           <svg
             className="h-6 w-6"
@@ -105,167 +264,185 @@ export default function QuoteTable({
             />
           </svg>
         </div>
-        <h3 className="mt-3 text-base font-semibold text-slate-900">No supplier quotes received yet</h3>
-        <p className="mt-1 text-sm text-slate-500 max-w-md mx-auto">
+        <h3 className="mt-3 text-sm font-semibold text-slate-900">No supplier quotes received yet</h3>
+        <p className="mx-auto mt-1 max-w-md text-xs text-slate-500">
           When autonomous procurement agents search suppliers and solicit quotes, comparison proposals will appear here.
         </p>
-      </div>
+      </article>
     );
   }
 
   const lowestId = lowestEligibleQuoteId(quotes);
+
   return (
-    <div className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
-      {/* Header */}
-      <div className="border-b border-slate-200 bg-slate-50/60 px-6 py-4 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-            Supplier Quote Comparison
-            <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700 border border-indigo-100">
-              {quotes.length} Quotes
-            </span>
-          </h2>
-          <p className="mt-0.5 text-xs text-slate-500">
-            Compare prices, delivery times and eligibility. Eligibility here is simulated, not a verified proof.
-          </p>
-        </div>
+    <article className="flex h-full flex-col justify-between gap-4 rounded-lg border border-border bg-white p-6">
+      <div className="flex flex-col gap-4">
+        {/* Stitch Card Header */}
+        <header className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-sm font-semibold text-slate-900">Supplier quote comparison</h2>
+            {isMockSource && (
+              <span className="rounded-full border border-border bg-slate-50 px-2 py-0.5 font-mono text-[11px] text-slate-500">
+                Mock data
+              </span>
+            )}
+          </div>
+          <span className="font-mono text-[11px] text-slate-500">
+            {procurementId ? `REQ-${procurementId.slice(0, 8)}` : `${quotes.length} quotes`}
+          </span>
+        </header>
 
-        {/* Currency boundary disclaimer badge */}
-        <div className="inline-flex items-center gap-1.5 rounded-md bg-amber-50 px-2.5 py-1 text-xs text-amber-800 border border-amber-200 font-medium">
-          <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
-          <span>Simulated LKR quotes — not real money</span>
-        </div>
-      </div>
+        {/* Table */}
+        <div
+          role="region"
+          aria-label="Supplier quote comparison"
+          tabIndex={0}
+          className="w-full overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        >
+          <table className="w-full border-collapse text-left">
+            <thead>
+              <tr className="border-b border-border">
+                <th scope="col" className="py-3 pr-2 font-mono text-[11px] font-medium uppercase tracking-[0.1em] text-slate-500">
+                  Supplier
+                </th>
+                <th scope="col" className="px-2 py-3 font-mono text-[11px] font-medium uppercase tracking-[0.1em] text-slate-500">
+                  Price (LKR)
+                </th>
+                <th scope="col" className="px-2 py-3 font-mono text-[11px] font-medium uppercase tracking-[0.1em] text-slate-500">
+                  Delivery
+                </th>
+                <th scope="col" className="px-2 py-3 font-mono text-[11px] font-medium uppercase tracking-[0.1em] text-slate-500">
+                  QuoteShield Authenticity
+                </th>
+                <th scope="col" className="px-2 py-3 font-mono text-[11px] font-medium uppercase tracking-[0.1em] text-slate-500">
+                  Eligibility
+                </th>
+                <th scope="col" className="w-8 py-3 pl-2">
+                  <span className="sr-only">Inspect</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {quotes.map((quote) => {
+                const data = quote.quote_data || {};
+                const supplierName = data.supplier_name || `Supplier ${quote.supplier_id.slice(-4)}`;
+                const deliveryDays = data.delivery_days != null ? `${data.delivery_days} days` : 'Pending';
+                const rawStatus = (data.eligibility_status || 'Pending').trim();
+                const isEligible = rawStatus.toLowerCase() === 'eligible';
+                const isPending = rawStatus.toLowerCase() === 'pending';
+                const isNotEligible = !isEligible && !isPending;
+                const authRecord = quoteAuthenticity?.find((q) => q.quote_id === quote.id) ?? null;
+                const qsMeta = quoteShieldBadgeMeta(authRecord, source);
 
-      {/* Table */}
-      <div
-        role="region"
-        aria-label="Supplier quote comparison"
-        tabIndex={0}
-        className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
-      >
-        <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-          <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-500">
-            <tr>
-              <th scope="col" className="px-6 py-3.5">
-                Supplier
-              </th>
-              <th scope="col" className="px-6 py-3.5">
-                Price (Simulated LKR)
-              </th>
-              <th scope="col" className="px-6 py-3.5">
-                Delivery
-              </th>
-              <th scope="col" className="px-6 py-3.5">
-                QuoteShield Authenticity
-              </th>
-              <th scope="col" className="px-6 py-3.5">
-                Eligibility Status
-              </th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100 bg-white">
-            {quotes.map((quote) => {
-              const data = quote.quote_data || {};
-              const supplierName = data.supplier_name || `Supplier ${quote.supplier_id.slice(-4)}`;
-              const deliveryDays = data.delivery_days != null ? `${data.delivery_days} days` : 'Pending';
-              const rawStatus = (data.eligibility_status || 'Pending').trim();
-              const isEligible = rawStatus.toLowerCase() === 'eligible';
-              const isPending = rawStatus.toLowerCase() === 'pending';
-              const authRecord = quoteAuthenticity?.find((q) => q.quote_id === quote.id) ?? null;
-              const qsMeta = quoteShieldBadgeMeta(authRecord, source);
-
-              return (
-                <tr key={quote.id} className={`transition-colors ${quote.id === lowestId ? 'bg-emerald-50/60' : 'hover:bg-slate-50/75'}`}>
-                  {/* Supplier Column */}
-                  <td className="px-6 py-4">
-                    <div className="font-semibold text-slate-900">{supplierName}</div>
-                    {quote.id === lowestId && (
-                      <span className="mt-1 inline-flex rounded-full border border-emerald-300 bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-900">Lowest eligible price</span>
-                    )}
-                    <div className="text-xs text-slate-600 font-mono">
-                      ID: {quote.supplier_id.slice(0, 8)}...
-                    </div>
-                    {data.notes && (
-                      <p className="mt-1 text-xs text-slate-500 max-w-sm truncate" title={String(data.notes)}>
-                        {String(data.notes)}
-                      </p>
-                    )}
-                  </td>
-
-                  {/* Price (LKR) Column — Strictly NO ADA */}
-                  <td className="px-6 py-4">
-                    <div className="font-bold text-slate-900">
-                      {formatLkr(data.total_lkr || quote.amount)}
-                    </div>
-                    {data.unit_price_lkr && (
-                      <div className="text-xs text-slate-500">
-                        {formatLkr(data.unit_price_lkr)} / unit
+                return (
+                  <tr
+                    key={quote.id}
+                    className={`transition-colors duration-150 ${
+                      isNotEligible
+                        ? 'opacity-65 hover:bg-slate-50/50'
+                        : 'hover:bg-slate-50'
+                    }`}
+                  >
+                    {/* Supplier */}
+                    <td className="py-4 pr-2">
+                      <div className="text-sm font-medium text-slate-900">{supplierName}</div>
+                      <div className="font-mono text-[11px] text-slate-500">
+                        {quote.supplier_id.slice(0, 8)}…
                       </div>
-                    )}
-                  </td>
+                    </td>
 
-                  {/* Delivery Column */}
-                  <td className="px-6 py-4 text-slate-700">
-                    <span className="inline-flex items-center gap-1 rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
-                      ⏱ {deliveryDays}
-                    </span>
-                  </td>
-
-                  {/* QuoteShield Authenticity Column (AQT4-AQT6) */}
-                  <td className="px-6 py-4">
-                    <div className="space-y-1">
-                      <span
-                        className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${qsMeta.className}`}
-                        title={qsMeta.detail}
-                      >
-                        {qsMeta.label}
-                      </span>
-                      <div className="text-[11px] text-slate-500">
-                        {authRecord
-                          ? `rev #${authRecord.revision_number} · Risk: ${authRecord.risk_level}`
-                          : source === 'mock'
-                            ? 'Gateway offline'
-                            : 'No server check'}
+                    {/* Price (Simulated LKR) */}
+                    <td className="px-2 py-4 font-mono text-[13px] font-medium tabular-nums text-slate-900">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span>{formatLkr(data.total_lkr || quote.amount)}</span>
+                        {quote.id === lowestId && (
+                          <span className="rounded-full bg-accent-tint px-2 py-0.5 font-mono text-[11px] text-accent-deep">
+                            Lowest eligible price
+                          </span>
+                        )}
                       </div>
-                    </div>
-                  </td>
+                    </td>
 
-                  {/* Eligibility Status Column — Links to Screen 3 (/settlement) */}
-                  <td className="px-6 py-4">
-                    <Link
-                      href="/settlement"
-                      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition-colors border ${
-                        isEligible
-                          ? 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
-                          : isPending
-                            ? 'bg-slate-100 text-slate-800 border-slate-300 hover:bg-slate-200'
-                            : 'bg-rose-50 text-rose-800 border-rose-200 hover:bg-rose-100'
-                      }`}
-                      title="Click to view Midnight proof details on Settlement & Proof Centre (Screen 3)"
-                    >
-                      <span
-                        className={`h-1.5 w-1.5 rounded-full ${
-                          isEligible ? 'bg-emerald-500' : isPending ? 'bg-slate-500' : 'bg-rose-500'
+                    {/* Delivery */}
+                    <td className="px-2 py-4 text-[13px] text-slate-500 whitespace-nowrap">
+                      {deliveryDays}
+                    </td>
+
+                    {/* QuoteShield Authenticity Column (AQT4-AQT6) */}
+                    <td className="px-2 py-4">
+                      <div className="space-y-1">
+                        <span
+                          className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${qsMeta.className}`}
+                          title={qsMeta.detail}
+                        >
+                          {qsMeta.label}
+                        </span>
+                        <div className="text-[11px] text-slate-500">
+                          {authRecord
+                            ? `rev #${authRecord.revision_number} · Risk: ${authRecord.risk_level}`
+                            : source === 'mock'
+                              ? 'Gateway offline'
+                              : 'No server check'}
+                        </div>
+                      </div>
+                    </td>
+
+                    {/* Eligibility — Links to Screen 3 (/settlement) */}
+                    <td className="px-2 py-4">
+                      <Link
+                        href="/settlement"
+                        title="Open Settlement & Proof Centre (eligibility is simulated)"
+                        className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 font-mono text-[11px] font-medium transition-colors ${
+                          isEligible
+                            ? 'bg-ok/10 text-ok hover:bg-ok/15'
+                            : isPending
+                            ? 'bg-warn/10 text-warn hover:bg-warn/15'
+                            : 'bg-bad/10 text-bad hover:bg-bad/15'
                         }`}
-                      />
-                      <span>{rawStatus}</span>
-                      <span className="text-[10px] opacity-75">→</span>
-                    </Link>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+                      >
+                        <span
+                          className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                            isEligible ? 'bg-ok' : isPending ? 'bg-warn' : 'bg-bad'
+                          }`}
+                          aria-hidden="true"
+                        />
+                        <span>{rawStatus}</span>
+                      </Link>
+                    </td>
+
+                    {/* Chevron Action */}
+                    <td className="py-4 pl-2 text-right">
+                      <Link
+                        href="/settlement"
+                        aria-label={`Inspect ${supplierName}`}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded text-slate-700 transition-colors hover:bg-slate-100"
+                      >
+                        <svg
+                          className="h-4 w-4"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.75"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="m9 18 6-6-6-6" />
+                        </svg>
+                      </Link>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       </div>
 
-      {/* Footer Info */}
-      <div className="border-t border-slate-100 bg-slate-50/50 px-6 py-3 text-xs text-slate-500 flex flex-wrap items-center justify-between gap-2">
-        <span>
-          Click an eligibility status to open the Settlement &amp; Proof Centre. This highlight only marks the lowest price among quotes marked Eligible. It is not a decision: the gateway checks and you approve.
-        </span>
-      </div>
-    </div>
+      {/* Footer note */}
+      <p className="border-t border-border pt-3 text-xs text-slate-500">
+        Simulated LKR quotes — not real money. Click an eligibility status to inspect the Settlement &amp; Proof Centre.
+      </p>
+    </article>
   );
 }

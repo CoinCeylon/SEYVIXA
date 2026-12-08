@@ -62,11 +62,11 @@ export default function DecisionLog({
   }, [decisions, filter]);
 
   return (
-    <div className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+    <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
       {/* Header */}
-      <div className="border-b border-slate-200 bg-slate-50/60 px-6 py-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="border-b border-slate-200 bg-white px-6 py-4 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+          <h2 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
             Gateway Policy Decision Log
             <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700 border border-slate-200">
               {decisions.length} Evaluated Events
@@ -77,20 +77,20 @@ export default function DecisionLog({
           </p>
         </div>
 
-        {/* Filter Tabs */}
-        <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-1 text-xs font-medium text-slate-600">
+        {/* Stitch Filter Chips */}
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter decisions">
           {(['ALL', 'ALLOW', 'DENY', 'APPROVAL_REQUIRED'] as const).map((tab) => (
             <button
               key={tab}
               type="button"
               onClick={() => setFilter(tab)}
-              className={`rounded-md px-2.5 py-1 transition-colors ${
+              className={`rounded-full px-2.5 py-1 font-mono text-[11px] transition-colors ${
                 filter === tab
-                  ? 'bg-white text-slate-900 font-bold shadow-xs'
-                  : 'hover:text-slate-900'
+                  ? 'bg-accent-tint font-medium text-accent-deep'
+                  : 'border border-border bg-slate-50 text-slate-500 hover:border-light-border-hover hover:text-slate-900'
               }`}
             >
-              {tab === 'ALL' ? 'All' : tab === 'APPROVAL_REQUIRED' ? 'Approval' : tab}
+              {tab === 'ALL' ? 'All' : tab}
             </button>
           ))}
         </div>
@@ -98,20 +98,20 @@ export default function DecisionLog({
 
       {/* Decision Table */}
       <div className="overflow-x-auto">
-        <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-          <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-500">
+        <table className="w-full divide-y divide-slate-200 text-left text-xs">
+          <thead className="bg-white font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-slate-500">
             <tr>
-              <th scope="col" className="px-6 py-3.5">Timestamp</th>
-              <th scope="col" className="px-6 py-3.5">Agent</th>
-              <th scope="col" className="px-6 py-3.5">Action &amp; Target</th>
-              <th scope="col" className="px-6 py-3.5">Decision</th>
-              <th scope="col" className="px-6 py-3.5">Reason Code</th>
+              <th scope="col" className="px-3.5 py-3">Timestamp</th>
+              <th scope="col" className="px-3.5 py-3">Agent</th>
+              <th scope="col" className="px-3.5 py-3">Action &amp; Target</th>
+              <th scope="col" className="px-3.5 py-3">Decision</th>
+              <th scope="col" className="px-3.5 py-3">Reason Code</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 bg-white">
             {filteredDecisions.length === 0 ? (
               <tr>
-                <td colSpan={5} className="px-6 py-8 text-center text-sm text-slate-500">
+                <td colSpan={5} className="px-4 py-8 text-center text-sm text-slate-500">
                   No policy events found matching current filter.
                 </td>
               </tr>
@@ -135,31 +135,34 @@ export default function DecisionLog({
                   }`}
                 >
                   {/* Timestamp & ID */}
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    <div className="font-mono text-xs text-slate-600">
-                      {new Date(item.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })} UTC
+                  <td className="px-3.5 py-3 whitespace-nowrap">
+                    <div className="font-mono text-[11px] tabular-nums text-slate-600">
+                      {new Date(item.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })} UTC
                     </div>
                     <div className="font-mono text-[10px] text-slate-400">
-                      ID: {item.id.slice(0, 8)}...
+                      {item.id.slice(0, 8)}…
                     </div>
                   </td>
 
                   {/* Agent */}
-                  <td className="px-6 py-4 whitespace-nowrap">
+                  <td className="px-3.5 py-3 whitespace-nowrap">
                     <div className="font-semibold text-slate-900">{agentName}</div>
-                    <div className="text-[11px] font-mono text-slate-400">
+                    <div className="text-[10px] font-mono text-slate-400">
                       {item.agent_id ? `${item.agent_id.slice(-4)}` : 'Gateway'}
                     </div>
                   </td>
 
                   {/* Action & Resource */}
-                  <td className="px-6 py-4">
-                    <div className="font-mono text-xs font-bold text-slate-800">
+                  <td className="px-3.5 py-3 max-w-[170px]">
+                    <div className="font-mono text-[11px] font-bold text-slate-800 break-words">
                       {item.action}
                     </div>
                     {item.resource && (
                       <div className="mt-0.5">
-                        <code className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-mono text-slate-600 border border-slate-200">
+                        <code
+                          title={item.resource}
+                          className="inline-block max-w-[150px] truncate rounded border border-slate-200 bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-600"
+                        >
                           {item.resource}
                         </code>
                       </div>
@@ -167,21 +170,21 @@ export default function DecisionLog({
                   </td>
 
                   {/* Decision Badge */}
-                  <td className="px-6 py-4 whitespace-nowrap">
+                  <td className="px-3.5 py-3 whitespace-nowrap">
                     {item.decision === 'ALLOW' && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 border border-emerald-200">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 border border-emerald-200">
                         <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
                         ALLOW
                       </span>
                     )}
                     {isApproval && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800 border border-amber-200">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 border border-amber-200">
                         <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
-                        APPROVAL REQUIRED
+                        APPROVAL_REQUIRED
                       </span>
                     )}
                     {isDenied && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-bold text-rose-700 border border-rose-200">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-bold text-rose-700 border border-rose-200">
                         <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />
                         DENY
                       </span>
@@ -189,11 +192,11 @@ export default function DecisionLog({
                   </td>
 
                   {/* Reason Code */}
-                  <td className="px-6 py-4">
+                  <td className="px-3.5 py-3">
                     <span
-                      className={`font-mono text-xs font-medium ${
+                      className={`inline-block font-mono text-[11px] font-medium break-words ${
                         isDenied
-                          ? 'text-rose-700 bg-rose-100/60 px-2 py-0.5 rounded border border-rose-200'
+                          ? 'text-rose-700 bg-rose-100/60 px-1.5 py-0.5 rounded border border-rose-200'
                           : isApproval
                           ? 'text-amber-800'
                           : 'text-slate-600'
@@ -203,7 +206,7 @@ export default function DecisionLog({
                     </span>
                     {isDenied && item.resource === 'payroll.csv' && (
                       <p className="mt-1 text-[11px] text-rose-600">
-                        🛡️ Blocked unauthorized prompt-injection file access attempt
+                        Blocked unauthorized file access attempt
                       </p>
                     )}
                   </td>
