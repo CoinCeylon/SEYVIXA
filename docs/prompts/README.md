@@ -10,9 +10,9 @@ A task is yours only when it is listed here for you or Abdul sends you a card. A
 
 | Member | Open card(s) | Next |
 |---|---|---|
-| Abdul | T1.4, T1.5, T1.3 (after Divejikan T7.5), T2.2 to T2.4, I2 | Abdul decides |
-| Afnan | none assigned yet. Drafts for Abdul to review: [T5.4](afnan/T5.4.md), [T6.5](afnan/T6.5.md), [T6.6](afnan/T6.6.md). Do not start a draft until Abdul tells you | Abdul assigns |
-| Divejikan | none assigned yet. Drafts for Abdul to review: [T7.4](divejikan/T7.4.md), [T7.5](divejikan/T7.5.md), [T8.3d](divejikan/T8.3d.md). Do not start a draft until Abdul tells you | Abdul assigns |
+| Abdul | T1.5, I2, owner wallet registration (B5), supplier `payee_address` values, fee-pin decision, D42 reviews (QuoteShield, Divejikan's DV4 PR), branch protection, STATUS rows | Abdul decides |
+| Afnan | [T5.4-R](afnan/T5.4-R.md) (Midnight Level 1: `compactc`, proof server, Preview deploy, wire `supplier-verify.ts` to a confirmed tx; if the deploy fails, keep the Level 2 label), [T6.5-R](afnan/T6.5-R.md) (reconcile the escrow B refund evidence with STATUS and D45), [AR1](afnan/AR1-review-escrow-receipts.md) (D42 review of Divejikan's receipt and escrow code) | Abdul assigns |
+| Divejikan | [DV4](divejikan/DV4-live-preprod-proof.md) (live lock with the salt saved, release, `VERIFIED` receipt, live P0-6, separate lock and refund), [DV5](divejikan/DV5-live-screens.md) (browser click-through and full PostgreSQL API run), [DV7](divejikan/DV7-review-midnight-contracts.md) (D42 review of Afnan's contract and Midnight changes) | Abdul assigns |
 | Prabhath | T0.4b (seed script, no PR yet), then T4.2 after T4.1a | Abdul assigns |
 | Shahnas | T10.2 (T9.4, T9.5a to T9.5c are merged) | Abdul assigns |
 
