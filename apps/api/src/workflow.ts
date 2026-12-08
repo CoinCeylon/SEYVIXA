@@ -24,6 +24,7 @@ import {
 import { simulateAction, type ActionTwinExplanationEnhancer } from "./action-twin.ts";
 import {
   getOwnedProcurement,
+  getOwnerWallet,
   listDecisionLog,
   listPermissions,
   listQuotes,
@@ -31,6 +32,7 @@ import {
 } from "./owner-scope.ts";
 import { toCents } from "./policy.ts";
 import { verifyStoredQuoteReadOnly } from "./quote-shield.ts";
+import { listSourceXSearchRuns } from "./sourcex-live.ts";
 
 export interface WorkflowDeps {
   readonly integrityKey: string;
@@ -770,11 +772,15 @@ export async function executeWorkflowControl(
       now,
     });
 
-    // Step 4: SOURCEX_DISCOVERY (honest fallback if live Serper candidates absent)
+    // Step 4: SOURCEX_DISCOVERY (persisted live/cached SourceX runs + quote_data discoveries; honest fallback if none)
+    const sourcexRuns = await listSourceXSearchRuns(db, ownerId, procId).catch(() => []);
     const sourcexCandidates = await runWithTimeout(
       async () => {
         if (deps.beforeStep) await deps.beforeStep("SOURCEX_DISCOVERY");
         const found: unknown[] = [];
+        for (const run of sourcexRuns) {
+          if (run.candidates.length > 0) found.push(...run.candidates);
+        }
         for (const q of quotes) {
           const qd = q.quote_data as Record<string, unknown> | null;
           if (qd && Array.isArray(qd.sourcex_discovery)) {
@@ -786,9 +792,16 @@ export async function executeWorkflowControl(
       timeoutMs,
       "SOURCEX_DISCOVERY",
     );
+    const latestRunMode = sourcexRuns[0]?.source_mode ?? null;
     snapshot.sourcex = {
       candidates_count: sourcexCandidates.length,
-      mode: sourcexCandidates.length > 0 ? "owner_scoped_discovery" : "fallback_stored_quotes",
+      search_runs_count: sourcexRuns.length,
+      mode:
+        latestRunMode === "serper_live" || latestRunMode === "serper_cached"
+          ? latestRunMode
+          : sourcexCandidates.length > 0
+            ? "owner_scoped_discovery"
+            : "fallback_stored_quotes",
     };
     await appendWorkflowEvent(db, {
       workflowId,
@@ -974,6 +987,8 @@ export async function executeWorkflowControl(
     });
 
     // Step 9: ACTION_TWIN_SIMULATE (pure read-only preview)
+    const ownerWallet = await getOwnerWallet(db, ownerId);
+    const simActionType = ownerWallet !== null ? "ESCROW_LOCK" : "PROPOSE_PURCHASE";
     const sim = await runWithTimeout(
       async () => {
         if (deps.beforeStep) await deps.beforeStep("ACTION_TWIN_SIMULATE");
@@ -982,7 +997,7 @@ export async function executeWorkflowControl(
           ownerId,
           {
             procurement_id: procId,
-            action_type: "ESCROW_LOCK",
+            action_type: simActionType,
             quote_id: selectedQuote.id,
             language,
           },

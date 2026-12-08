@@ -7,7 +7,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { readFile, readdir, realpath } from "node:fs/promises";
 import path from "node:path";
 import Fastify, { type FastifyInstance } from "fastify";
-import { createSerperSearchClient } from "./serper-search.ts";
+import { createSerperSearchClient, SerperSearchError } from "./serper-search.ts";
 import { safeFetchPublicUrl, SourceXSecurityError } from "./sourcex-security.ts";
 
 export const MIN_CREDENTIAL_LENGTH = 32;
@@ -31,6 +31,7 @@ export type ConnectorOptions = {
   gatewayCredential: string;
   dataDir: string;
   serperApiKey?: string;
+  serperApiUrl?: string;
   fetchFn?: typeof globalThis.fetch;
 };
 
@@ -95,6 +96,7 @@ export function buildConnectorApp(options: ConnectorOptions): FastifyInstance {
 
   const serperClient = createSerperSearchClient({
     apiKey: options.serperApiKey ?? process.env.SERPER_API_KEY,
+    apiUrl: options.serperApiUrl,
     fetchFn: options.fetchFn,
   });
 
@@ -110,6 +112,9 @@ export function buildConnectorApp(options: ConnectorOptions): FastifyInstance {
         num: typeof body.num === "number" ? body.num : 5,
       });
     } catch (err) {
+      if (err instanceof SerperSearchError) {
+        return reply.code(err.httpStatus).send({ error: err.code, message: err.message });
+      }
       return reply.code(502).send({ error: err instanceof Error ? err.message : "SEARCH_FAILED" });
     }
   });

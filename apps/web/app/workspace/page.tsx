@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import GatewayNotice from '../components/GatewayNotice';
 import RequestForm from '../components/RequestForm';
 import IntentGuardPanel from '../components/IntentGuardPanel';
+import SourceXPanel from '../components/SourceXPanel';
 import WorkflowPanel from '../components/WorkflowPanel';
 import { WorkspaceData } from '../components/QuoteTable';
 import {
@@ -158,7 +159,16 @@ export default function WorkspacePage() {
                     <span>IntentGuard AI · SourceX AI · TrustRAG</span>
                     <span className="text-xs font-normal text-slate-600">Multilingual requirements, live supplier discovery &amp; permission-aware retrieval</span>
                   </summary>
-                  <div className="border-t border-slate-200 p-4"><IntentGuardPanel detail={procurementDetail} source={dataSource === 'api' ? 'api' : 'mock'} /></div>
+                  <div className="border-t border-slate-200 p-4 space-y-6">
+                    <SourceXPanel
+                      detail={procurementDetail}
+                      source={dataSource === 'api' ? 'api' : 'mock'}
+                      onDiscoveryComplete={() => {
+                        if (dataSource === 'api') void loadProcurement(procurementDetail.procurement.id);
+                      }}
+                    />
+                    <IntentGuardPanel detail={procurementDetail} source={dataSource === 'api' ? 'api' : 'mock'} />
+                  </div>
                 </details>
               </>
             )}

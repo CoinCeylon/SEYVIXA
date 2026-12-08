@@ -14,6 +14,7 @@ import {
   ApiError,
   actionTwinSimulationResultSchema,
   procurementWorkflowSchema,
+  sourceXSearchRunSchema,
   type ActionTwinActionType,
   type ActionTwinCheck,
   type ActionTwinFieldDiff,
@@ -23,6 +24,8 @@ import {
   type ActionTwinSimulationResult,
   type ProcurementDetailResponse,
   type ProcurementWorkflow,
+  type SourceXDiscoverRequest,
+  type SourceXSearchRun,
   type WorkflowControlRequest,
 } from '@seyvixa/shared';
 import {
@@ -359,6 +362,29 @@ export async function postWorkflowControl(
     options,
   );
   return procurementWorkflowSchema.parse(raw.workflow);
+}
+
+/**
+ * Triggers owner-authenticated SourceX AI live supplier discovery (`POST /api/procurements/:id/sourcex/discover`).
+ * Routes through the Policy Gateway (explicit resource:sourcex/search & resource:sourcex/fetch grants,
+ * single-use tickets, and server-side Serper + DNS-pinned HTTPS connector). Never exposes API keys to the browser.
+ */
+export async function postSourceXDiscover(
+  procurementId: string,
+  input: SourceXDiscoverRequest,
+  options?: GatewayFetchOptions,
+): Promise<{ run: SourceXSearchRun; history: SourceXSearchRun[] }> {
+  const raw = await gatewayJsonRequest<{ run: unknown; history: unknown }>(
+    `/api/procurements/${encodeURIComponent(procurementId)}/sourcex/discover`,
+    {
+      method: 'POST',
+      body: JSON.stringify(input),
+    },
+    options,
+  );
+  const run = sourceXSearchRunSchema.parse(raw.run);
+  const history = Array.isArray(raw.history) ? raw.history.map((item) => sourceXSearchRunSchema.parse(item)) : [run];
+  return { run, history };
 }
 
 /**

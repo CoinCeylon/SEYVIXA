@@ -18,6 +18,7 @@ import {
   timestampSchema,
   workflowControlRequestSchema,
   type ReasonCode,
+  sourceXDiscoverRequestSchema,
   type WorkflowStep,
 } from "@seyvixa/shared";
 import {
@@ -90,6 +91,11 @@ import {
 } from "./session.ts";
 import { simulateAction, type ActionTwinExplanationEnhancer } from "./action-twin.ts";
 import { executeWorkflowControl, getOwnedProcurementWorkflow } from "./workflow.ts";
+import {
+  listSourceXSearchRuns,
+  runOwnerSourceXDiscovery,
+  type SourceXLlmExtractor,
+} from "./sourcex-live.ts";
 
 // Returns the session's owner id, or null when there is no valid session (T2.1, decisions D19 and D35).
 export type GetSessionOwnerId = (request: FastifyRequest) => Promise<string | null>;
@@ -150,6 +156,8 @@ export type AppOptions = {
   midnightVerifier?: MidnightProofVerifier;
   // The budget guard (T4.1a) for POST /api/budget/reservations. Without it that route answers 500.
   budget?: BudgetGuard;
+  // Optional bounded LLM extractor for SourceX AI live supplier discovery (DP02).
+  sourcexLlmExtractor?: SourceXLlmExtractor;
   // T1.3a: runs one database transaction for POST /api/actions/execute (a pooled BEGIN/COMMIT in production, a
   // savepoint in tests). Without it that route answers 500. executors add or replace the external call per action type.
   transaction?: ExecuteTransaction;
@@ -531,6 +539,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
         ? await listProcurementQuoteAuthenticity(db, ownerId, id, now()).catch(() => undefined)
         : undefined;
     const workflow = await getOwnedProcurementWorkflow(db, ownerId, id).catch(() => null);
+    const sourcexHistory = await listSourceXSearchRuns(db, ownerId, id).catch(() => []);
     const response = procurementDetailResponseSchema.parse({
       procurement,
       quotes,
@@ -541,6 +550,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
       ...(actionTwinBaseline ? { action_twin: actionTwinBaseline } : {}),
       ...(quoteAuthenticity !== undefined ? { quote_authenticity: quoteAuthenticity } : {}),
       ...(workflow !== null ? { workflow } : {}),
+      ...(sourcexHistory.length > 0 ? { sourcex_history: sourcexHistory } : {}),
     });
     return reply.code(200).send(response);
   });
@@ -569,6 +579,37 @@ export function buildApp(options: AppOptions): FastifyInstance {
       "procurement workflow updated",
     );
     return reply.code(200).send({ workflow: outcome.workflow });
+  });
+
+  // SourceX AI Live Supplier Discovery (DP02): owner-session-only trigger routed through Policy Gateway
+  // (explicit resource:sourcex/search & resource:sourcex/fetch grants, single-use tickets, internal connectors).
+  app.post("/api/procurements/:id/sourcex/discover", async (request, reply) => {
+    const ownerId = await sessionOwner(request);
+    if (ownerId === null) return reply.code(401).send({ error: "UNAUTHENTICATED" });
+    const params = paramsSchema.safeParse(request.params);
+    const body = sourceXDiscoverRequestSchema.safeParse(request.body ?? {});
+    if (!params.success || !body.success) return reply.code(400).send({ error: "INVALID_REQUEST" });
+    const outcome = await runOwnerSourceXDiscovery(db, ownerId, params.data.id, body.data, {
+      integrityKey,
+      connectors: options.connectors,
+      transaction: options.transaction,
+      escrow: options.escrow,
+      llmExtractor: options.sourcexLlmExtractor,
+      now,
+    });
+    if (!outcome.ok) return reply.code(outcome.status).send({ error: outcome.error, message: outcome.message });
+    request.log.info(
+      {
+        event: "sourcex_discover",
+        owner_id: ownerId,
+        procurement_id: outcome.run.procurement_id,
+        status: outcome.run.status,
+        source_mode: outcome.run.source_mode,
+        candidates_count: outcome.run.candidates.length,
+      },
+      "sourcex live discovery recorded",
+    );
+    return reply.code(200).send({ run: outcome.run, history: outcome.history });
   });
 
   // ActionTwin AI (AQT2, AQT3, Blueprint §7 addendum): strict owner-session-only, rate-limited,

@@ -57,3 +57,32 @@
 2. **Automated Chrome DevTools browser click-through:** The `chrome_devtools` MCP server was not attached in this session; Next.js 16.4.6 production server started cleanly (`http://127.0.0.1:3000`, Ready in 162 ms) and all 100 real SWC + `ReactDOMServer` TSX tests pass. Manual Chrome + Lace wallet click-through on `/workspace`, `/trust`, and `/settlement` remains to be performed directly in the user's browser.
 3. **AI Freeze & Remaining Priorities:** All four AI features (TrustRAG, IntentGuard AI, TrustArena, SourceX AI) are frozen after this PR. Priorities remain Cardano DV4 live settlement (awaiting Abdul's Preconditions 1 & 2 on local DB), Midnight Level 1 with Afnan, and final UniHack demo preparation.
 4. **D42 Review Status:** No non-author review has happened yet on `fix/divejikan/sourcex-live-runner-and-owner-scoped-ui`; PR must not be merged until Abdul or Afnan approves.
+
+---
+
+## 5. DP02 — SourceX Live Supplier Intelligence Upgrade (`feat/divejikan/sourcex-live-intelligence`, 2026-12-08)
+
+### Capabilities Completed
+1. **Server-Side Serper Connector Hardening (`services/connectors/src/serper-search.ts`, `server.ts`):**
+   - Server-only `SERPER_API_KEY` (`X-API-KEY` header, never exposed to browser or logs) plus optional env tuning (`SERPER_MAX_QUERIES`, `SERPER_CACHE_TTL_MS`, `SERPER_TIMEOUT_MS`).
+   - Structured error codes (`SERPER_UNCONFIGURED`, `SERPER_COST_LIMIT_EXCEEDED`, `SERPER_TIMEOUT`, `SERPER_HTTP_ERROR`, `SERPER_INVALID_QUERY`) propagated cleanly through allowlisted fixed codes in `apps/api/src/connector-client.ts` & `apps/api/src/read-actions.ts` (never leaking raw supplier text).
+   - Strengthened `sanitizeSearchQuery` to strip LKR/Rs./USD/EUR/GBP currency figures, budget ranges, emails, and credentials so private procurement budgets can never leak into public search queries.
+2. **Procurement-Specific Sri Lankan Query Planning, Extraction, Deduplication & 6-Stage Classification (`services/agents/src/sourcex-planner.ts`, `sourcex-extract.ts`):**
+   - Supports product/service name, quantity scale, Sri Lankan location, supplier category, and delivery requirements while stripping private budgets.
+   - Extracts website (`https://` origin only), publicly listed Sri Lankan phone/email contacts, product description, advertised price, availability status (`in_stock` / `made_to_order` / `out_of_stock` / `unknown`), location, and per-claim `evidence_claims` (`field`, `value`, `source_url`, `excerpt`, `retrieved_at`).
+   - Detects duplicate supplier listings across URL tracking parameters (`utm_*`, `fbclid`, `gclid`), `content_sha256`, and normalized domain/supplier names while flagging multi-source price conflicts and quarantining prompt-injection directives.
+   - Classifies suppliers across the 6 lifecycle stages (`DISCOVERED`, `CONTACT_AVAILABLE`, `VERIFICATION_PENDING`, `CREDENTIAL_VERIFIED`, `QUOTATION_RECEIVED`, `APPROVED_FOR_SETTLEMENT`), clamping public discoveries to at most `CONTACT_AVAILABLE` (never auto-verified).
+3. **Gateway-Routed Owner Endpoint & Append-Only Persistence (`apps/api/migrations/0005_sourcex_discovery.sql`, `apps/api/src/sourcex-live.ts`, `apps/api/src/app.ts`, `apps/api/src/workflow.ts`):**
+   - Additive migration `0005_sourcex_discovery.sql` adds append-only `sourcex_search_runs` (trigger blocks `UPDATE`/`DELETE`).
+   - Owner-session-only `POST /api/procurements/:id/sourcex/discover` routes every external search and fetch through `checkPolicy` → `prepareAction` → `insertActionWithEvent` → single-use `createTicket` → `executeAction` → internal `ConnectorClient`, recording every run and exposing `sourcex_history` on `GET /api/procurements/:id` and Workflow Step 4 (`SOURCEX_DISCOVERY`).
+4. **Screen 1 Procurement Workspace UI (`apps/web/app/components/SourceXPanel.tsx`, `apps/web/app/workspace/page.tsx`, `apps/web/lib/dv3-flows.ts`):**
+   - Added accessible procurement-specific `<search>` form, `<progress>` search indicator, discovered supplier cards, keyboard-scrollable supplier comparison matrix, claim provenance drawer, owner-scoped search history, failed search explanations, and explicit provenance badges (`Live Search (Serper)` vs `Cached Search Result` vs `Synthetic Benchmark Fixture` vs `Live Provider Unavailable`).
+
+### Verified Results (2026-12-08)
+- `pnpm -r --if-present typecheck`: **7/7 packages PASS**
+- `@seyvixa/shared`: **64/64 PASS**
+- `@seyvixa/connectors`: **16/17 PASS** (1 Windows symlink skip, 0 fail — covers missing API key, HTTP 500, timeout, budget stripping, SSRF, DNS pinning, HTTPS→HTTP downgrade, >3 redirects)
+- `@seyvixa/agents`: **34/34 PASS** (covers procurement-specific Sri Lankan query builder, duplicate merging, prompt injection quarantine, 6-stage lifecycle classification, claim provenance, and SourceX 15/15 benchmark)
+- `@seyvixa/web`: **133/133 PASS** (includes `SX-UI-01..SX-UI-02` real SWC + `renderToStaticMarkup` TSX tests) + `next build --webpack` **PASS**
+- `@seyvixa/api` (live Docker PostgreSQL `seyvixa_ai_tests` with `0005` applied): **26/26 PASS** (`SX-LIVE-01..SX-LIVE-04` 4/4, `WF-01..WF-05` 5/5, `QS-01..QS-20` 8/8, `AT-01..AT-15` 9/9)
+- **Live Serper Key Status:** Local `.env` currently has `SERPER_API_KEY_SET=False` (placeholder). Live Serper HTTP execution against `google.serper.dev` requires setting a valid server-side `SERPER_API_KEY` in `.env`; all provider paths are verified end-to-end via controlled mock connector/Serper tests without fabricating live suppliers.
