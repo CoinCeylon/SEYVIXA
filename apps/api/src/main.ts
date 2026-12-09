@@ -10,6 +10,7 @@ import { createBudgetGuard, createGetBudget } from "@seyvixa/budget";
 import { BlockfrostProvider, getTxStatus, submitTx } from "@seyvixa/chain";
 import { buildApp } from "./app.ts";
 import { reconcileOpenActions, type ChainPort, type SettlementSucceededHook } from "./chain-actions.ts";
+import { processBudgetReleaseOutbox } from "./budget-recovery.ts";
 import { createConnectorClient } from "./connector-client.ts";
 import { loadApiConfig } from "./config.ts";
 import { createActionTwinGeminiExplainer } from "./action-twin-ai.ts";
@@ -65,6 +66,7 @@ const midnightVerifier =
       })
     : undefined;
 
+const budget = createBudgetGuard(transaction);
 const app = buildApp({
   db: pool,
   ownerLogin: config.ownerLogin,
@@ -74,7 +76,7 @@ const app = buildApp({
   escrowPrepare: { scriptAddress: config.escrow.scriptAddress, fetcher: provider, evaluator: provider },
   midnightVerifier,
   midnightRequireLivePreview,
-  budget: createBudgetGuard(transaction),
+  budget,
   transaction,
   chain,
   onSettlementSucceeded,
@@ -93,6 +95,14 @@ try {
   app.log.info({ event: "startup_reconcile", checked: swept.checked, decided: swept.decided }, "start-up reconciliation done");
 } catch {
   app.log.error({ event: "startup_reconcile_failed" }, "start-up reconciliation failed; open escrow actions are reconciled on retry");
+}
+
+// Recover any durable budget-release outbox events left PENDING or lease-expired by a previous crash
+try {
+  const drained = await processBudgetReleaseOutbox(pool, { transaction, budget, now: () => new Date() }, { limit: 50 });
+  app.log.info({ event: "startup_budget_outbox_drain", ...drained }, "start-up budget release outbox drain done");
+} catch {
+  app.log.error({ event: "startup_budget_outbox_drain_failed" }, "start-up budget release outbox drain failed; pending events remain durable for retry");
 }
 
 await app.listen({ host: config.host, port: config.port });
