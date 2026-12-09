@@ -581,6 +581,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
       escrow: options.escrow,
       budget: options.budget,
       getBudget: options.getBudget,
+      transaction: options.transaction,
       actionTwinExplainer: options.actionTwinExplainer,
       now,
       stepTimeoutMs: options.workflowStepTimeoutMs,
