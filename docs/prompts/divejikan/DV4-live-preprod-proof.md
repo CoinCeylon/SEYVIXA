@@ -20,7 +20,7 @@
 
 | ID | Task | Acceptance criteria |
 |---|---|---|
-| DV1 live part | On Preprod: run the real flow through the gateway (evaluate, approve, prepare, sign in the wallet, execute) for a lock with the commitment salt saved, then a release. Then a second escrow: lock with a short refund deadline, then a refund after the deadline | The salt is saved, so Check 4 of the verifier can pass. Transaction ids and explorer links are recorded. A live refund exists for the first time |
+| DV1 live part | On Preprod: run the real flow through the gateway (evaluate, approve, prepare, sign in the wallet, execute) for a lock with the commitment salt saved, then a release. Skip the second escrow with a short refund deadline: Abdul decided on 9 Dec (D71) to keep the seven-day deadline of D45, so no gateway refund can be shown live before the freeze. Record that no live gateway refund exists | The salt is saved, so Check 4 of the verifier can pass. Transaction ids and explorer links are recorded. No live gateway refund is claimed (D71) |
 | T8.3d follow-up | Run `tools/verifier` against the receipt of the release. Use the published receipt key fingerprint as the trusted fingerprint | Result `VERIFIED` with all six checks. If any check fails, record which one and why. Do not edit the verifier to make it pass |
 | P0-6 on a real chain | Interrupt an execute after the signed transaction is stored (stop the API after submit), restart it, and let the start-up sweep or the owner's retry decide the action | One chain transaction only, no duplicate. The action ends `SUCCEEDED`. Record the transaction id and the two `chain_transactions` rows or the single row |
 
