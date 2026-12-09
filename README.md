@@ -503,7 +503,8 @@ SEYVIXA signs verifiable receipts with a single Ed25519 key pair (public key com
 
 ### Submission checklist (Blueprint §6.8)
 
-- [x] **Receipt-signing public key fingerprint published in two public places:** `3a21702b80f00a29165a1f101ad56446372c35299a9179dcfaea9ced70a75bba` (`kid: 3a21702b80f00a29`, matches `keys/receipt-signing-public.json` verbatim) appears in both `README.md` and `docs/pitch-deck-script.md`.
+- [x] **Receipt-signing public key fingerprint recorded in README and pitch script:** `3a21702b80f00a29165a1f101ad56446372c35299a9179dcfaea9ced70a75bba` (`kid: 3a21702b80f00a29`, copied verbatim from `keys/receipt-signing-public.json`) appears in both `README.md` and `docs/pitch-deck-script.md`.
+- [ ] **External publication outside git (Blueprint §6.8):** Copy the exact fingerprint above into the external submission form / exported pitch deck slides / demo video so a second publication exists independently of this repository.
 - [x] **Key-handling boundary:** This value is the **receipt-signing public key fingerprint** only; **the private key is never shared**, never committed to git, and never included in submission documents.
 
 ---
