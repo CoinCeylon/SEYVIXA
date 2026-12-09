@@ -415,15 +415,15 @@ export default function QuoteTable({
           </span>
         </header>
 
-        {/* Table */}
+        {/* Single-DOM Responsive Table: stacked card rows below 640px (zero horizontal scroll at 375px), unchanged table on >= 640px */}
         <div
           role="region"
           aria-label="Supplier quote comparison"
           tabIndex={0}
-          className="w-full overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          className="w-full sm:overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >
-          <table className="w-full border-collapse text-left">
-            <thead>
+          <table className="block w-full border-collapse text-left sm:table">
+            <thead className="hidden sm:table-header-group">
               <tr className="border-b border-border">
                 <th scope="col" className="py-3 pr-2 font-mono text-[11px] font-medium uppercase tracking-[0.1em] text-slate-500">
                   Supplier
@@ -445,7 +445,7 @@ export default function QuoteTable({
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border">
+            <tbody className="block space-y-3 sm:table-row-group sm:space-y-0 sm:divide-y sm:divide-border">
               {quotes.map((quote) => {
                 const data = quote.quote_data || {};
                 const supplierName = data.supplier_name || `Supplier ${quote.supplier_id.slice(-4)}`;
@@ -460,23 +460,27 @@ export default function QuoteTable({
                 return (
                   <tr
                     key={quote.id}
-                    className={`transition-colors duration-150 ${
+                    className={`block rounded-lg border border-border p-3.5 transition-colors duration-150 sm:table-row sm:rounded-none sm:border-0 sm:p-0 ${
                       isNotEligible
                         ? 'opacity-65 hover:bg-slate-50/50'
                         : 'hover:bg-slate-50'
                     }`}
                   >
                     {/* Supplier */}
-                    <td className="py-4 pr-2">
-                      <div className="text-sm font-medium text-slate-900">{supplierName}</div>
-                      <div className="font-mono text-[11px] text-slate-500">
-                        {quote.supplier_id.slice(0, 8)}…
+                    <td className="flex items-baseline justify-between gap-2 py-1 sm:table-cell sm:py-4 sm:pr-2">
+                      <span className="font-mono text-[10px] uppercase tracking-wider text-slate-500 sm:hidden">Supplier</span>
+                      <div className="min-w-0 text-right sm:text-left">
+                        <div className="text-sm font-medium text-slate-900 break-words">{supplierName}</div>
+                        <div className="font-mono text-[11px] text-slate-500">
+                          {quote.supplier_id.slice(0, 8)}…
+                        </div>
                       </div>
                     </td>
 
                     {/* Price (Simulated LKR) */}
-                    <td className="px-2 py-4 font-mono text-[13px] font-medium tabular-nums text-slate-900">
-                      <div className="flex flex-wrap items-center gap-2">
+                    <td className="flex items-center justify-between gap-2 py-1 font-mono text-[13px] font-medium tabular-nums text-slate-900 sm:table-cell sm:px-2 sm:py-4">
+                      <span className="font-mono text-[10px] uppercase tracking-wider text-slate-500 sm:hidden">Price (LKR)</span>
+                      <div className="flex flex-wrap items-center justify-end gap-1.5 sm:justify-start sm:gap-2">
                         <span>{formatLkr(data.total_lkr || quote.amount)}</span>
                         {quote.id === lowestId && (
                           <span className="rounded-full bg-accent-tint px-2 py-0.5 font-mono text-[11px] text-accent-deep">
@@ -487,13 +491,15 @@ export default function QuoteTable({
                     </td>
 
                     {/* Delivery */}
-                    <td className="px-2 py-4 text-[13px] text-slate-500 whitespace-nowrap">
-                      {deliveryDays}
+                    <td className="flex items-center justify-between gap-2 py-1 text-[13px] text-slate-500 whitespace-nowrap sm:table-cell sm:px-2 sm:py-4">
+                      <span className="font-mono text-[10px] uppercase tracking-wider text-slate-500 sm:hidden">Delivery</span>
+                      <span>{deliveryDays}</span>
                     </td>
 
                     {/* QuoteShield Authenticity Column (AQT4-AQT6) */}
-                    <td className="px-2 py-4">
-                      <div className="space-y-1">
+                    <td className="flex items-center justify-between gap-2 py-1 sm:table-cell sm:px-2 sm:py-4">
+                      <span className="font-mono text-[10px] uppercase tracking-wider text-slate-500 sm:hidden">QuoteShield</span>
+                      <div className="space-y-1 text-right sm:text-left">
                         <span
                           className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${qsMeta.className}`}
                           title={qsMeta.detail}
@@ -511,7 +517,8 @@ export default function QuoteTable({
                     </td>
 
                     {/* Eligibility — Links to Screen 3 (/settlement) */}
-                    <td className="px-2 py-4">
+                    <td className="flex items-center justify-between gap-2 pt-2 mt-1 border-t border-border/60 sm:mt-0 sm:border-0 sm:table-cell sm:px-2 sm:py-4">
+                      <span className="font-mono text-[10px] uppercase tracking-wider text-slate-500 sm:hidden">Eligibility</span>
                       <Link
                         href="/settlement"
                         title="Open Settlement & Proof Centre (eligibility is simulated)"
@@ -534,7 +541,7 @@ export default function QuoteTable({
                     </td>
 
                     {/* Chevron Action */}
-                    <td className="py-4 pl-2 text-right">
+                    <td className="hidden py-4 pl-2 text-right sm:table-cell">
                       <Link
                         href="/settlement"
                         aria-label={`Inspect ${supplierName}`}

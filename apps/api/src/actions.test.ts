@@ -277,6 +277,43 @@ describe("PROPOSE_PURCHASE by an agent", () => {
     assert.equal((await evaluate(app(), proposeBody(), asAgent())).statusCode, 200);
   });
 
+  test("G1: an expired grant of the procurement's owner next to a live grant of another owner is not a grant from that owner", async () => {
+    await createGrant(
+      db,
+      { ownerId: otherOwnerId, agentId, scopes: SCOPES, spendLimit: "120000.00", expiresAt: new Date(NOW.getTime() - 60_000), issuer: "seyvixa-seed" },
+      KEY,
+    );
+    const otherProcurement = await insertId("INSERT INTO procurements (owner_id, description, budget, status) VALUES ($1, 'Other', 1000.00, 'OPEN') RETURNING id", [otherOwnerId]);
+    const otherQuote = await insertId(
+      "INSERT INTO supplier_quotes (procurement_id, supplier_id, amount, quote_data) VALUES ($1, $2, 70000.00, $3) RETURNING id",
+      [otherProcurement, supplierId, JSON.stringify({ item: "x", quantity: 1 })],
+    );
+    const response = await evaluate(app(), proposeBody({ procurement_id: otherProcurement, quote_id: otherQuote, total_lkr: "70000.00" }), asAgent());
+    assert.equal(response.statusCode, 400);
+    assert.equal((await actions()).length, 0);
+    // Its own procurement still works.
+    assert.equal((await evaluate(app(), proposeBody(), asAgent())).statusCode, 200);
+  });
+
+  test("G1: a tampered grant of the procurement's owner next to a live grant of another owner fails closed with GRANT_INTEGRITY_FAILED", async () => {
+    const tampered = await createGrant(
+      db,
+      { ownerId: otherOwnerId, agentId, scopes: SCOPES, spendLimit: "120000.00", expiresAt: new Date("2026-12-31T23:59:59.000Z"), issuer: "seyvixa-seed" },
+      KEY,
+    );
+    await db.query("UPDATE agent_grants SET spend_limit = '999999.00' WHERE id = $1", [tampered.id]);
+    const otherProcurement = await insertId("INSERT INTO procurements (owner_id, description, budget, status) VALUES ($1, 'Other', 1000.00, 'OPEN') RETURNING id", [otherOwnerId]);
+    const otherQuote = await insertId(
+      "INSERT INTO supplier_quotes (procurement_id, supplier_id, amount, quote_data) VALUES ($1, $2, 70000.00, $3) RETURNING id",
+      [otherProcurement, supplierId, JSON.stringify({ item: "x", quantity: 1 })],
+    );
+    const response = await evaluate(app(), proposeBody({ procurement_id: otherProcurement, quote_id: otherQuote, total_lkr: "70000.00" }), asAgent());
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.json().decision, "DENY");
+    assert.equal(response.json().reason_code, "GRANT_INTEGRITY_FAILED");
+    assert.equal((await actions()).length, 0);
+  });
+
   test("a DENY creates no action row (D15), including over the spend limit", async () => {
     await db.query("UPDATE agents SET status = 'SUSPENDED' WHERE id = $1", [agentId]);
     const suspended = await evaluate(app(), proposeBody(), asAgent());
