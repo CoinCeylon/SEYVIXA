@@ -22,6 +22,10 @@ import {
   reviewSupplierVerification,
   submitSupplierVerification,
 } from "./supplier-verification-service.ts";
+import {
+  createEscrowLifecycle,
+  transitionEscrowLifecycle,
+} from "./escrow-state-machine.ts";
 
 const DATABASE_URL = process.env.DATABASE_URL ?? "postgresql://seyvixa:seyvixa@localhost:5432/seyvixa";
 const INTEGRITY_KEY = "test-prod-readiness-integrity-key-32-chars";
@@ -403,6 +407,284 @@ describe("Production Readiness — Agent Runner, Supplier Verification & Interna
       // Immutable ledger entries cannot be mutated or deleted
       await assert.rejects(
         () => db.query("DELETE FROM budget_ledger_entries WHERE ledger_id = $1", [ledger.id]),
+        /immutable and append-only/,
+      );
+    } finally {
+      await db.query("ROLLBACK");
+    }
+  });
+
+  test("PR-05: Security regression — blocks cross-owner transition idempotency leak (VULN-1) & double-reservation overspend (VULN-2)", async () => {
+    try {
+      const tx = savepointTransaction(db);
+      const ledgerSvc = createInternalBudgetLedger(tx);
+
+      const ledgerA = await ledgerSvc.createLedger({
+        ownerId,
+        department: "Ops",
+        projectCode: "SEC-A",
+        totalBudgetLkr: "100000.00",
+        approvalThresholdLkr: "10000.00",
+      });
+      const ledgerB = await ledgerSvc.createLedger({
+        ownerId: otherOwnerId,
+        department: "Ops",
+        projectCode: "SEC-B",
+        totalBudgetLkr: "50000.00",
+        approvalThresholdLkr: "5000.00",
+      });
+      const procB = await insertId(
+        "INSERT INTO procurements (owner_id, description, budget, status) VALUES ($1, 'Other owner proc', 10000.00, 'open') RETURNING id",
+        [otherOwnerId],
+      );
+
+      // VULN-2: two distinct reservations for same procurement on same ledger are BOTH accounted for (70k + 25k = 95k)
+      const res1 = await ledgerSvc.reserve({
+        ownerId,
+        ledgerId: ledgerA.id,
+        procurementId,
+        amountLkr: "70000.00",
+        idempotencyKey: "sec-res-1",
+        actor: `agent:${agentId}`,
+        reason: "First reservation",
+      });
+      assert.equal(res1.ok, true);
+
+      const res2 = await ledgerSvc.reserve({
+        ownerId,
+        ledgerId: ledgerA.id,
+        procurementId,
+        amountLkr: "25000.00",
+        idempotencyKey: "sec-res-2",
+        actor: `agent:${agentId}`,
+        reason: "Second reservation on same procurement",
+      });
+      assert.equal(res2.ok, true);
+
+      const bal = await ledgerSvc.getLedgerBalance(ownerId, ledgerA.id);
+      assert.equal(bal?.reservedLkr, "95000.00");
+      assert.equal(bal?.availableLkr, "5000.00");
+
+      const resOver = await ledgerSvc.reserve({
+        ownerId,
+        ledgerId: ledgerA.id,
+        procurementId,
+        amountLkr: "10000.00",
+        idempotencyKey: "sec-res-over",
+        actor: `agent:${agentId}`,
+        reason: "Overspend attempt",
+      });
+      assert.equal(resOver.ok, false);
+      if (!resOver.ok) assert.equal(resOver.code, "BUDGET_EXCEEDED");
+
+      // VULN-1: Owner B replaying Owner A's transition idempotencyKey MUST throw (never leak Owner A's entry)
+      const transA = await ledgerSvc.transition({
+        ownerId,
+        ledgerId: ledgerA.id,
+        procurementId,
+        targetStage: "APPROVED",
+        idempotencyKey: "sec-shared-trans-key",
+        actor: `owner:${ownerId}`,
+        reason: "Owner A approved",
+      });
+      assert.equal(transA.ok, true);
+
+      await assert.rejects(
+        () =>
+          ledgerSvc.transition({
+            ownerId: otherOwnerId,
+            ledgerId: ledgerB.id,
+            procurementId: procB,
+            targetStage: "APPROVED",
+            idempotencyKey: "sec-shared-trans-key",
+            actor: `owner:${otherOwnerId}`,
+            reason: "Cross-owner probe",
+          }),
+        /idempotencyKey already used/,
+      );
+    } finally {
+      await db.query("ROLLBACK");
+    }
+  });
+
+  test("PR-06: Security regression — Agent Runner blocks TOCTOU execution after agent suspension or supplier rejection (VULN-3)", async () => {
+    try {
+      const tx = savepointTransaction(db);
+      const budget = createBudgetGuard(tx);
+      const deps = { integrityKey: INTEGRITY_KEY, budget, now: () => T0 };
+
+      await submitSupplierVerification(db, { ownerId, supplierId: supplierAId, businessRegNumber: "PV-777777", now: T0 });
+      await reviewSupplierVerification(db, {
+        ownerId,
+        supplierId: supplierAId,
+        decision: "VERIFIED",
+        reviewerNotes: "Verified before run",
+        now: T0,
+      });
+
+      const created = await createAgentExecutionSession(db, { ownerId, procurementId, now: T0 });
+      assert.equal(created.ok, true);
+      if (!created.ok) return;
+
+      const ran = await runAgentExecutionSession(db, deps, created.session.id, ownerId);
+      assert.equal(ran.ok, true);
+      if (!ran.ok) return;
+      assert.equal(ran.session.status, "WAITING_FOR_APPROVAL");
+
+      // Suspend agent after proposal was generated
+      await db.query("UPDATE agents SET status = 'SUSPENDED' WHERE id = $1", [agentId]);
+
+      const blocked = await decideAgentExecutionSession(db, deps, {
+        sessionId: created.session.id,
+        ownerId,
+        decision: "APPROVE",
+        notes: "Approve after suspension",
+      });
+      assert.equal(blocked.ok, false);
+      if (!blocked.ok) {
+        assert.equal(blocked.status, 409);
+        assert.equal(blocked.error, "POLICY_REVALIDATION_FAILED");
+      }
+    } finally {
+      await db.query("ROLLBACK");
+    }
+  });
+
+  test("PR-07: Policy-governed Escrow Lifecycle state machine, role guards, dispute/refund path & append-only events", async () => {
+    try {
+      const scriptAddr =
+        "addr_test1zrphkx6acpnf78fuvxn0mkew3l0fd058hzquvz7w36x4gten0d3vllmyqwsx5wktcd8cc3sq835lu7drv2xwl2wywfgsxj90mg";
+      const deadline = new Date("2026-12-20T00:00:00.000Z");
+
+      // Rejects mainnet address
+      const mainnetRejected = await createEscrowLifecycle(db, {
+        ownerId,
+        procurementId,
+        supplierId: supplierAId,
+        amountTada: "5.000000",
+        scriptAddress: "addr1qx2fxv2umyhttkxyxp8x0dlpdt3k6cwng5pxj3jhsydzer3n0d3vllmyqwsx5wktcd8cc3sq835lu7drv2xwl2wywfgs68faae",
+        refundDeadline: deadline,
+        now: T0,
+      });
+      assert.equal(mainnetRejected.ok, false);
+
+      // Happy path: CREATED -> FUNDED -> SUPPLIER_ACKNOWLEDGED -> DELIVERY_PENDING -> DELIVERY_CONFIRMED -> RELEASE_PENDING -> RELEASED
+      const created = await createEscrowLifecycle(db, {
+        ownerId,
+        procurementId,
+        supplierId: supplierAId,
+        amountTada: "5.000000",
+        scriptAddress: scriptAddr,
+        refundDeadline: deadline,
+        now: T0,
+      });
+      assert.equal(created.ok, true);
+      if (!created.ok) return;
+      const eid = created.escrow.id;
+
+      // Supplier cannot fund escrow (role guard)
+      const forbidden = await transitionEscrowLifecycle(db, {
+        escrowId: eid,
+        ownerId,
+        targetStatus: "FUNDED",
+        actorRole: "supplier",
+        actorId: `supplier:${supplierAId}`,
+        reason: "Unauthorized fund attempt",
+        txHash: "a".repeat(64),
+        now: T0,
+      });
+      assert.equal(forbidden.ok, false);
+      if (!forbidden.ok) assert.equal(forbidden.status, 403);
+
+      const funded = await transitionEscrowLifecycle(db, {
+        escrowId: eid,
+        ownerId,
+        targetStatus: "FUNDED",
+        actorRole: "owner",
+        actorId: `owner:${ownerId}`,
+        reason: "Preprod lock confirmed",
+        txHash: "a".repeat(64),
+        idempotencyKey: "esc-fund-1",
+        now: T0,
+      });
+      assert.equal(funded.ok, true);
+
+      const acked = await transitionEscrowLifecycle(db, {
+        escrowId: eid,
+        ownerId,
+        targetStatus: "SUPPLIER_ACKNOWLEDGED",
+        actorRole: "supplier",
+        actorId: `supplier:${supplierAId}`,
+        reason: "Supplier acknowledged order",
+        now: T0,
+      });
+      assert.equal(acked.ok, true);
+
+      const delPending = await transitionEscrowLifecycle(db, {
+        escrowId: eid,
+        ownerId,
+        targetStatus: "DELIVERY_PENDING",
+        actorRole: "supplier",
+        actorId: `supplier:${supplierAId}`,
+        reason: "Dispatched goods",
+        now: T0,
+      });
+      assert.equal(delPending.ok, true);
+
+      const delConfirmed = await transitionEscrowLifecycle(db, {
+        escrowId: eid,
+        ownerId,
+        targetStatus: "DELIVERY_CONFIRMED",
+        actorRole: "owner",
+        actorId: `owner:${ownerId}`,
+        reason: "Owner inspected and confirmed delivery",
+        now: T0,
+      });
+      assert.equal(delConfirmed.ok, true);
+
+      const relPending = await transitionEscrowLifecycle(db, {
+        escrowId: eid,
+        ownerId,
+        targetStatus: "RELEASE_PENDING",
+        actorRole: "owner",
+        actorId: `owner:${ownerId}`,
+        reason: "Release authorized",
+        now: T0,
+      });
+      assert.equal(relPending.ok, true);
+
+      const released = await transitionEscrowLifecycle(db, {
+        escrowId: eid,
+        ownerId,
+        targetStatus: "RELEASED",
+        actorRole: "owner",
+        actorId: `owner:${ownerId}`,
+        reason: "Preprod release tx confirmed",
+        txHash: "b".repeat(64),
+        now: T0,
+      });
+      assert.equal(released.ok, true);
+      if (released.ok) {
+        assert.equal(released.escrow.status, "RELEASED");
+        assert.equal(released.escrow.events.length, 7);
+      }
+
+      // Duplicate settlement blocked once terminal RELEASED
+      const dupSettle = await transitionEscrowLifecycle(db, {
+        escrowId: eid,
+        ownerId,
+        targetStatus: "REFUND_PENDING",
+        actorRole: "owner",
+        actorId: `owner:${ownerId}`,
+        reason: "Duplicate settlement attempt",
+        now: T0,
+      });
+      assert.equal(dupSettle.ok, false);
+      if (!dupSettle.ok) assert.equal(dupSettle.status, 409);
+
+      // Append-only trigger protects escrow_lifecycle_events
+      await assert.rejects(
+        () => db.query("DELETE FROM escrow_lifecycle_events WHERE escrow_id = $1", [eid]),
         /immutable and append-only/,
       );
     } finally {

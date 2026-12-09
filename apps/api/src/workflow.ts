@@ -13,7 +13,7 @@ import {
   type WorkflowStep,
   type WorkflowStepSummary,
 } from "@seyvixa/shared";
-import type { BudgetGuard } from "@seyvixa/budget";
+import { createInternalBudgetLedger, type BudgetGuard, type TxClient } from "@seyvixa/budget";
 import type { Queryable } from "./agent-auth.ts";
 import {
   InvalidActionRequest,
@@ -22,6 +22,13 @@ import {
   type EscrowConfig,
 } from "./actions.ts";
 import { simulateAction, type ActionTwinExplanationEnhancer } from "./action-twin.ts";
+import { createAgentExecutionSession } from "./agent-runner.ts";
+import { getSupplierVerification } from "./supplier-verification-service.ts";
+import {
+  createEscrowLifecycle,
+  getEscrowLifecycleByProcurement,
+  transitionEscrowLifecycle,
+} from "./escrow-state-machine.ts";
 import {
   getOwnedProcurement,
   getOwnerWallet,
@@ -284,6 +291,79 @@ export async function executeWorkflowControl(
     }
   }
 
+  const ledgerSvc = createInternalBudgetLedger(async (fn) => fn(db as unknown as TxClient));
+
+  const syncRunnerSession = async (
+    snap: Record<string, unknown> | null | undefined,
+    status: string,
+    stepName: string,
+    message: string,
+    extra: {
+      supplierId?: string | null;
+      quoteId?: string | null;
+      reservationId?: string | null;
+      actionId?: string | null;
+      report?: Record<string, unknown> | null;
+    } = {},
+  ): Promise<void> => {
+    const sessId = typeof snap?.agent_session_id === "string" ? snap.agent_session_id : null;
+    const traceId = typeof snap?.agent_trace_id === "string" ? snap.agent_trace_id : null;
+    if (!sessId || !traceId) return;
+    await db
+      .query(
+        `UPDATE agent_execution_sessions
+            SET status = $2,
+                current_step = $3,
+                selected_supplier_id = COALESCE($4, selected_supplier_id),
+                selected_quote_id = COALESCE($5, selected_quote_id),
+                reservation_id = COALESCE($6, reservation_id),
+                action_id = COALESCE($7, action_id),
+                execution_report = COALESCE($8::jsonb, execution_report),
+                completed_at = CASE WHEN $2 = 'COMPLETED' THEN $9 ELSE completed_at END,
+                cancelled_at = CASE WHEN $2 = 'CANCELLED' THEN $9 ELSE cancelled_at END,
+                updated_at = $9
+          WHERE id = $1 AND owner_id = $10`,
+        [
+          sessId,
+          status,
+          stepName,
+          extra.supplierId ?? null,
+          extra.quoteId ?? null,
+          extra.reservationId ?? null,
+          extra.actionId ?? null,
+          extra.report ? JSON.stringify(extra.report) : null,
+          now,
+          ownerId,
+        ],
+      )
+      .catch(() => undefined);
+    await db
+      .query(
+        `INSERT INTO agent_execution_logs (session_id, trace_id, owner_id, step_name, level, message, detail)
+         VALUES ($1, $2, $3, $4, 'AUDIT', $5, $6::jsonb)`,
+        [sessId, traceId, ownerId, stepName, message, JSON.stringify(extra.report ?? {})],
+      )
+      .catch(() => undefined);
+  };
+
+  const releaseInternalLedger = async (snap: Record<string, unknown> | null | undefined, keySuffix: string, reason: string) => {
+    const ledgerId = typeof snap?.internal_ledger_id === "string" ? snap.internal_ledger_id : null;
+    const groupId = typeof snap?.internal_ledger_group_id === "string" ? snap.internal_ledger_group_id : undefined;
+    if (!ledgerId) return;
+    await ledgerSvc
+      .transition({
+        ownerId,
+        ledgerId,
+        procurementId: procId,
+        reservationGroupId: groupId,
+        targetStage: "RELEASED",
+        idempotencyKey: `wf:${procId}:ledger:${keySuffix}`,
+        actor: `owner:${ownerId}`,
+        reason,
+      })
+      .catch(() => undefined);
+  };
+
   // Handle CANCEL
   if (request.action === "cancel") {
     if (!existing) {
@@ -302,6 +382,21 @@ export async function executeWorkflowControl(
     }
     if (existing.reservation_id && deps.budget) {
       await deps.budget.release(existing.reservation_id).catch(() => undefined);
+    }
+    await releaseInternalLedger(existing.state_snapshot, "cancel", request.reason ?? "Workflow cancelled by owner");
+    await syncRunnerSession(existing.state_snapshot, "CANCELLED", "CANCELLED", request.reason ?? "Workflow cancelled by owner");
+    const existingEscrowCancel = await getEscrowLifecycleByProcurement(db, ownerId, procId).catch(() => null);
+    if (existingEscrowCancel && existingEscrowCancel.status === "CREATED") {
+      await transitionEscrowLifecycle(db, {
+        escrowId: existingEscrowCancel.id,
+        ownerId,
+        targetStatus: "CANCELLED",
+        actorRole: "owner",
+        actorId: `owner:${ownerId}`,
+        reason: request.reason ?? "Workflow cancelled by owner",
+        idempotencyKey: `wf:${procId}:escrow:cancel`,
+        now,
+      }).catch(() => undefined);
     }
     await db.query(
       `UPDATE procurement_workflows
@@ -341,6 +436,8 @@ export async function executeWorkflowControl(
     if (existing.reservation_id && deps.budget) {
       await deps.budget.release(existing.reservation_id).catch(() => undefined);
     }
+    await releaseInternalLedger(existing.state_snapshot, "reject", request.reason ?? "Owner rejected proposed purchase");
+    await syncRunnerSession(existing.state_snapshot, "CANCELLED", "OWNER_REJECTED", request.reason ?? "Owner rejected proposed purchase");
     await db.query(
       `UPDATE procurement_workflows
           SET status = 'REJECTED', current_step = 'OWNER_REVIEW', last_error = $3, updated_at = $2
@@ -445,6 +542,22 @@ export async function executeWorkflowControl(
       expectedQuoteHash: existing.selected_quote_hash ?? undefined,
       now,
     });
+    if (qsCheck && qsCheck.result.supplier_id) {
+      const svCheck = await getSupplierVerification(db, ownerId, qsCheck.result.supplier_id, now).catch(() => null);
+      if (svCheck && (svCheck.status === "REJECTED" || svCheck.status === "EXPIRED")) {
+        if (existing.reservation_id && deps.budget) {
+          await deps.budget.release(existing.reservation_id).catch(() => undefined);
+        }
+        await releaseInternalLedger(existing.state_snapshot, "sv-blocked", `Supplier verification ${svCheck.status} at approval time`);
+        await syncRunnerSession(existing.state_snapshot, "FAILED", "SUPPLIER_REVALIDATION_FAILED", `Supplier verification is ${svCheck.status}`);
+        return {
+          ok: false,
+          status: 409,
+          error: "SUPPLIER_VERIFICATION_BLOCKED",
+          message: `Supplier verification is ${svCheck.status} at execution time; approval blocked and budget released.`,
+        };
+      }
+    }
     if (!qsCheck || !qsCheck.bindingOk) {
       return {
         ok: false,
@@ -613,12 +726,73 @@ export async function executeWorkflowControl(
       now,
     });
 
+    // Create persistent policy-governed Escrow Lifecycle record (status = CREATED; NEVER FUNDED/RELEASED until confirmed on-chain)
+    let escrowLifecycleId: string | null = null;
+    if (deps.escrow && qsCheck?.result.supplier_id) {
+      const createdEscrow = await createEscrowLifecycle(db, {
+        ownerId,
+        procurementId: procId,
+        supplierId: qsCheck.result.supplier_id,
+        actionId: escrowActionId,
+        amountTada: deps.escrow.amountTada,
+        scriptAddress: deps.escrow.scriptAddress,
+        refundDeadline: new Date(now.getTime() + 72 * 60 * 60 * 1000),
+        now,
+      }).catch(() => null);
+      if (createdEscrow && createdEscrow.ok) {
+        escrowLifecycleId = createdEscrow.escrow.id;
+      }
+    }
+
     const nextSnapshot = {
       ...existing.state_snapshot,
       escrow_action_id: escrowActionId,
       escrow_action_hash: escrowActionHash,
+      escrow_lifecycle_id: escrowLifecycleId,
+      escrow_lifecycle_status: escrowLifecycleId ? "CREATED" : null,
       receipt_id: summary.receipt_id,
     };
+
+    // Transition Internal Budget Ledger: RESERVED -> APPROVED -> COMMITTED
+    const approvedLedgerId = typeof existing.state_snapshot?.internal_ledger_id === "string" ? existing.state_snapshot.internal_ledger_id : null;
+    const approvedGroupId = typeof existing.state_snapshot?.internal_ledger_group_id === "string" ? existing.state_snapshot.internal_ledger_group_id : undefined;
+    if (approvedLedgerId) {
+      await ledgerSvc
+        .transition({
+          ownerId,
+          ledgerId: approvedLedgerId,
+          procurementId: procId,
+          reservationGroupId: approvedGroupId,
+          targetStage: "APPROVED",
+          idempotencyKey: `wf:${procId}:ledger:approve`,
+          actor: `owner:${ownerId}`,
+          reason: "Owner explicitly approved procurement workflow",
+        })
+        .catch(() => undefined);
+      await ledgerSvc
+        .transition({
+          ownerId,
+          ledgerId: approvedLedgerId,
+          procurementId: procId,
+          reservationGroupId: approvedGroupId,
+          targetStage: "COMMITTED",
+          idempotencyKey: `wf:${procId}:ledger:commit`,
+          actor: "gateway",
+          reason: "Escrow action prepared after Policy Gateway evaluation",
+          externalRef: escrowActionId,
+        })
+        .catch(() => undefined);
+    }
+
+    await syncRunnerSession(existing.state_snapshot, "COMPLETED", "COMPLETED", "Owner approved and Policy Gateway prepared settlement", {
+      actionId: escrowActionId,
+      report: {
+        procurement_id: procId,
+        escrow_action_id: escrowActionId,
+        receipt_id: summary.receipt_id,
+        status: finalStatus,
+      },
+    });
     await db.query(
       `UPDATE procurement_workflows
           SET status = $2, current_step = 'RECEIPT_GENERATE',
@@ -677,6 +851,20 @@ export async function executeWorkflowControl(
 
   const snapshot: Record<string, unknown> = existing?.state_snapshot ? { ...existing.state_snapshot } : {};
   let reservationId = existing?.reservation_id ?? null;
+
+  // Bind a persistent Agent Execution Session + trace_id (migration 0007) to this workflow run
+  if (!snapshot.agent_session_id) {
+    const runnerSession = await createAgentExecutionSession(db, {
+      ownerId,
+      procurementId: procId,
+      idempotencyKey: request.idempotency_key ? `wf:${request.idempotency_key}` : undefined,
+      now,
+    }).catch(() => null);
+    if (runnerSession && runnerSession.ok) {
+      snapshot.agent_session_id = runnerSession.session.id;
+      snapshot.agent_trace_id = runnerSession.session.traceId;
+    }
+  }
 
   const failStep = async (step: WorkflowStep, message: string): Promise<WorkflowOperationResult> => {
     await appendWorkflowEvent(db, {
@@ -878,6 +1066,14 @@ export async function executeWorkflowControl(
       return await failStep("QUOTESHIELD_VERIFY", "QUOTESHIELD_UNAVAILABLE: could not verify selected quote.");
     }
     snapshot.quote_shield = qsCheck.result;
+    const supplierVerif = await getSupplierVerification(db, ownerId, selectedQuote.supplier_id, now).catch(() => null);
+    snapshot.supplier_verification_status = supplierVerif?.status ?? "UNVERIFIED";
+    if (supplierVerif && supplierVerif.status === "REJECTED") {
+      return await failStep(
+        "QUOTESHIELD_VERIFY",
+        `SUPPLIER_VERIFICATION_REJECTED: supplier ${selectedQuote.supplier_id} was rejected during KYB review.`,
+      );
+    }
     if ((qsCheck.hasSignedRevision || qsCheck.supplierHasEnrolledKey) && qsCheck.result.status !== "VERIFIED") {
       return await failStep(
         "QUOTESHIELD_VERIFY",
@@ -975,6 +1171,32 @@ export async function executeWorkflowControl(
       reserveSummary = `Atomically reserved LKR ${selectedQuote.amount} (reservation ${reservationId.slice(0, 8)}…, idempotent).`;
     }
     snapshot.budget_reservation = { reservation_id: reservationId, idempotency_key: resIdemKey };
+
+    // Record corresponding Internal Budget Ledger reservation (migration 0007/0009)
+    try {
+      const ledger = await ledgerSvc.createLedger({
+        ownerId,
+        department: "Procurement",
+        projectCode: procId,
+        totalBudgetLkr: budgetSummary.total_budget_lkr,
+        approvalThresholdLkr: "0.00",
+      });
+      const ledRes = await ledgerSvc.reserve({
+        ownerId,
+        ledgerId: ledger.id,
+        procurementId: procId,
+        amountLkr: selectedQuote.amount,
+        idempotencyKey: `wf:${procId}:ledger:reserve`,
+        actor: reserveAgent ? `agent:${reserveAgent.agent_id}` : "workflow",
+        reason: `Workflow reservation for quote ${selectedQuote.id}`,
+      });
+      if (ledRes.ok) {
+        snapshot.internal_ledger_id = ledger.id;
+        snapshot.internal_ledger_group_id = ledRes.entry.reservationGroupId;
+      }
+    } catch {
+      // Non-fatal fallback if migration 0007/0009 is absent in minimal test schemas
+    }
     await appendWorkflowEvent(db, {
       workflowId,
       procurementId: procId,
@@ -1084,6 +1306,18 @@ export async function executeWorkflowControl(
         JSON.stringify(snapshot),
         now,
       ],
+    );
+
+    await syncRunnerSession(
+      snapshot,
+      "WAITING_FOR_APPROVAL",
+      "WAITING_FOR_APPROVAL",
+      `Proposal ready for ${supplierName} (LKR ${selectedQuote.amount}); paused awaiting explicit owner approval.`,
+      {
+        supplierId: selectedQuote.supplier_id,
+        quoteId: selectedQuote.id,
+        reservationId,
+      },
     );
 
     return { ok: true, workflow: (await getOwnedProcurementWorkflow(db, ownerId, procId))! };
