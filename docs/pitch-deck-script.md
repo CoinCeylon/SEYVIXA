@@ -78,6 +78,7 @@
 
 ### Slide 10: Conclusion & Submission Summary
 - **Summary:** SEYVIXA turns autonomous AI agents from unpredictable liabilities into reliable, bounded business assistants.
+- **Receipt-Signing Public Key Fingerprint (Blueprint §6.8):** `3a21702b80f00a29165a1f101ad56446372c35299a9179dcfaea9ced70a75bba` (`kid: 3a21702b80f00a29`, Ed25519, matches `keys/receipt-signing-public.json`). This is the **receipt-signing public key fingerprint** used by the standalone verifier; **the private key is never shared**.
 - **Call to Action:** Inspect our open-source Apache 2.0 repository, test the verifier CLI, and view the on-chain Preprod transactions.
 
 ---
@@ -163,5 +164,6 @@
 - [ ] **Environment Check:** Ensure local API (`pnpm --filter @seyvixa/api dev`) and Next.js frontend (`pnpm --filter @seyvixa/web dev`) run cleanly with green Gateway connection badges.
 - [ ] **Wallet Preparation:** CIP-30 Lace or Eternl wallet connected to Cardano Preprod with sufficient test ADA for signing.
 - [ ] **Transaction Links:** Pre-load CardanoScan Preprod explorer tabs for the Lock Tx and Release Tx of the run you show. Scripted run (T6.4): Lock `81d0df508315e3dc2d7a160d0f524dc9a07c146ed8deb8258edf65b637f947c8`, Release `f29ebca4216fd1d0ece8167a4a868555afded85a8c3a7637fdd8b58baa279a74`. Replace them with the live run's ids once DV4 is done.
-- [ ] **CLI Terminal:** Prepare standalone verifier terminal prompt: `pnpm verify-receipt --receipt receipts/sample-verified.json`.
+- [ ] **CLI Terminal:** Prepare standalone verifier terminal prompt: `pnpm verify-receipt --receipt receipts/sample-verified.json --trusted-fingerprint 3a21702b80f00a29165a1f101ad56446372c35299a9179dcfaea9ced70a75bba`.
+- [ ] **Receipt-Signing Public Key Fingerprint (Blueprint §6.8):** Confirm the receipt-signing public key fingerprint `3a21702b80f00a29165a1f101ad56446372c35299a9179dcfaea9ced70a75bba` (copied verbatim from `keys/receipt-signing-public.json`) appears on Slide 10 and in `README.md`. The private key is never shared.
 - [ ] **Discipline Adherence:** Verify on-screen fallback labels match Blueprint §13: Level 1 for Cardano Escrow ("buyer-controlled prototype"), Level 2 for Midnight ("Midnight toolchain demo (example contract). Supplier eligibility is simulated.") until a real proof is verified (DECISIONS T5.4-R).
