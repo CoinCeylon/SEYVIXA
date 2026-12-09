@@ -122,3 +122,17 @@ node --env-file=.env tools/verifier/src/cli.ts --receipt <private-local-receipt.
 4. `pnpm seed` intentionally resets seeded rows under `SEED_SPEC` and currently clears seeded wallet fields. Do not rerun it on an already registered shared owner. Only the newly created local database was seeded in this session.
 5. The execute transition stores the transaction ID and escrow reference, not signed CBOR. Startup reconciles by that ID; identical resubmission requires the owner's original signed transaction on retry. DV4's wording about a stored signed transaction must not be treated as implemented CBOR persistence or a reason to add a table/column.
 6. Existing T6.4/T6.5 and T8.3d evidence is historical context, not the missing DV4 gateway proof. Do not reuse its transactions or lost salt to claim completion.
+
+---
+
+## Addendum — Dependency & Test Re-Audit (2026-12-09)
+
+Re-audited on `origin/development` (`3a1be63`) on 2026-12-09:
+- **Automated suites:**
+  - `pnpm --filter @seyvixa/chain test`: **38 / 38 pass** (including live read-only Blockfrost Preprod transaction lookup)
+  - `pnpm --filter @seyvixa/verifier test`: **21 / 21 pass** (deterministic fixtures; no live DV4 receipt yet)
+  - `pnpm --filter @seyvixa/api test` (clean migrated PostgreSQL DB `0001`–`0007`): **402 / 402 pass** (`372/372` unit/integration + `30/30` P0 & committed tests)
+- **Live seeded `seyvixa` DB audit:**
+  - `users`: Demo Hotel Owner (`10000000-0000-4000-8000-000000000001`) still has `owner_address = NULL`, `payment_pubkey = NULL`, `payment_key_hash = NULL`.
+  - `suppliers`: All 3 seeded suppliers (`Supplier A`, `Supplier B`, `Supplier C`) still have `payee_address = NULL`.
+- **Status:** Still **blocked on external human/Abdul prerequisites** (Abdul's explicit live-run sign-off, Lace wallet registration via `tools/register-wallet.mjs`, approved supplier Preprod `payee_address` values, and D45 short-deadline refund resolution). Zero DV4 live Preprod transactions or receipts were fabricated or run without authorization.
