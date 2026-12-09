@@ -1,2 +1,4 @@
 node_modules/
 managed/
+.private-state/
+.eligibility-contract.json
