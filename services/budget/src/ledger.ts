@@ -4,6 +4,7 @@
 // Lifecycle: AVAILABLE -> RESERVED -> APPROVED -> COMMITTED -> SETTLED (or RELEASED on reject/cancel).
 // Clearly labelled INTERNAL_LEDGER (not an external bank-connected system).
 
+import { randomUUID } from "node:crypto";
 import { idSchema, positiveLkrAmountSchema } from "@seyvixa/shared";
 import type { Transaction, TxClient } from "./guard.ts";
 
@@ -32,6 +33,7 @@ export interface BudgetLedgerEntryRecord {
   readonly id: string;
   readonly ledgerId: string;
   readonly procurementId: string | null;
+  readonly reservationGroupId: string;
   readonly lifecycleStage: LedgerLifecycleStage;
   readonly amountLkr: string;
   readonly idempotencyKey: string;
@@ -104,10 +106,12 @@ function mapLedger(row: Record<string, unknown>): InternalBudgetLedgerRecord {
 }
 
 function mapEntry(row: Record<string, unknown>): BudgetLedgerEntryRecord {
+  const id = String(row.id);
   return {
-    id: String(row.id),
+    id,
     ledgerId: String(row.ledger_id),
     procurementId: row.procurement_id ? String(row.procurement_id) : null,
+    reservationGroupId: row.reservation_group_id ? String(row.reservation_group_id) : id,
     lifecycleStage: row.lifecycle_stage as LedgerLifecycleStage,
     amountLkr: String(row.amount_lkr),
     idempotencyKey: String(row.idempotency_key),
@@ -139,7 +143,7 @@ async function computeBalances(
   entries: BudgetLedgerEntryRecord[];
 }> {
   const res = await db.query(
-    `SELECT id, ledger_id, procurement_id, lifecycle_stage, amount_lkr::text AS amount_lkr,
+    `SELECT id, ledger_id, procurement_id, reservation_group_id, lifecycle_stage, amount_lkr::text AS amount_lkr,
             idempotency_key, actor, reason, external_ref, created_at
        FROM budget_ledger_entries
       WHERE ledger_id = $1
@@ -157,11 +161,11 @@ async function computeBalances(
   );
   const entries = res.rows.map(mapEntry);
 
-  // Track the latest lifecycle state per (procurement_id ?? idempotency base) to prevent double-counting transitions
+  // Track the latest lifecycle state per independent reservation_group_id so multiple reservations
+  // for the same procurement_id never overwrite each other (fixes VULN-2)
   const latestByGroup = new Map<string, BudgetLedgerEntryRecord>();
   for (const e of entries) {
-    const groupKey = e.procurementId ?? e.idempotencyKey.split(":")[0] ?? e.id;
-    latestByGroup.set(groupKey, e);
+    latestByGroup.set(e.reservationGroupId, e);
   }
 
   let reservedCents = 0n;
@@ -276,17 +280,23 @@ export function createInternalBudgetLedger(transaction: Transaction) {
         }
         const ledger = mapLedger(lRes.rows[0]!);
 
-        // Idempotent replay check
+        // Idempotent replay check (strict owner, ledger, procurement & amount isolation)
         const existing = await db.query(
-          `SELECT id, ledger_id, procurement_id, lifecycle_stage, amount_lkr::text AS amount_lkr,
+          `SELECT id, ledger_id, procurement_id, owner_id, reservation_group_id, lifecycle_stage, amount_lkr::text AS amount_lkr,
                   idempotency_key, actor, reason, external_ref, created_at
              FROM budget_ledger_entries
             WHERE idempotency_key = $1`,
           [key],
         );
         if (existing.rows.length === 1) {
-          const entry = mapEntry(existing.rows[0]!);
-          if (entry.ledgerId !== ledgerId || toCents(entry.amountLkr) !== toCents(amount)) {
+          const row = existing.rows[0]!;
+          const entry = mapEntry(row);
+          if (
+            String(row.owner_id).toLowerCase() !== ownerId ||
+            entry.ledgerId !== ledgerId ||
+            entry.procurementId !== procurementId ||
+            toCents(entry.amountLkr) !== toCents(amount)
+          ) {
             throw new BudgetLedgerError("idempotencyKey already used for a different ledger reservation");
           }
           const bal = await computeBalances(db, ledger);
@@ -299,37 +309,6 @@ export function createInternalBudgetLedger(transaction: Transaction) {
           };
         }
 
-        // Prevent duplicate active reservation for the same procurement on this ledger (fixes VULN-2 accounting overwrite)
-        if (procurementId !== null) {
-          const activeProcRes = await db.query(
-            `SELECT lifecycle_stage
-               FROM budget_ledger_entries
-              WHERE ledger_id = $1 AND procurement_id = $2 AND owner_id = $3
-              ORDER BY created_at DESC,
-                       CASE lifecycle_stage
-                         WHEN 'RESERVED' THEN 1
-                         WHEN 'APPROVED' THEN 2
-                         WHEN 'COMMITTED' THEN 3
-                         WHEN 'SETTLED' THEN 4
-                         WHEN 'RELEASED' THEN 5
-                         ELSE 0
-                       END DESC,
-                       id DESC
-              LIMIT 1`,
-            [ledgerId, procurementId, ownerId],
-          );
-          if (
-            activeProcRes.rows.length === 1 &&
-            activeProcRes.rows[0]!.lifecycle_stage !== "RELEASED"
-          ) {
-            return {
-              ok: false,
-              code: "RESERVATION_ALREADY_EXISTS",
-              message: `Procurement ${procurementId} already has an active internal ledger reservation (${String(activeProcRes.rows[0]!.lifecycle_stage)})`,
-            };
-          }
-        }
-
         const bal = await computeBalances(db, ledger);
         const reqCents = toCents(amount);
         if (reqCents > bal.availableCents) {
@@ -340,13 +319,14 @@ export function createInternalBudgetLedger(transaction: Transaction) {
           };
         }
 
+        const reservationGroupId = randomUUID();
         const inserted = await db.query(
           `INSERT INTO budget_ledger_entries
-             (ledger_id, procurement_id, owner_id, lifecycle_stage, amount_lkr, idempotency_key, actor, reason)
-           VALUES ($1, $2, $3, 'RESERVED', $4::numeric, $5, $6, $7)
-           RETURNING id, ledger_id, procurement_id, lifecycle_stage, amount_lkr::text AS amount_lkr,
+             (ledger_id, procurement_id, owner_id, reservation_group_id, lifecycle_stage, amount_lkr, idempotency_key, actor, reason)
+           VALUES ($1, $2, $3, $4, 'RESERVED', $5::numeric, $6, $7, $8)
+           RETURNING id, ledger_id, procurement_id, reservation_group_id, lifecycle_stage, amount_lkr::text AS amount_lkr,
                      idempotency_key, actor, reason, external_ref, created_at`,
-          [ledgerId, procurementId, ownerId, amount, key, input.actor, input.reason],
+          [ledgerId, procurementId, ownerId, reservationGroupId, amount, key, input.actor, input.reason],
         );
         return {
           ok: true,
@@ -362,6 +342,7 @@ export function createInternalBudgetLedger(transaction: Transaction) {
       ownerId: string;
       ledgerId: string;
       procurementId: string;
+      reservationGroupId?: string;
       targetStage: Exclude<LedgerLifecycleStage, "AVAILABLE" | "RESERVED">;
       idempotencyKey: string;
       actor: string;
@@ -371,6 +352,7 @@ export function createInternalBudgetLedger(transaction: Transaction) {
       const ownerId = idSchema.parse(input.ownerId).toLowerCase();
       const ledgerId = idSchema.parse(input.ledgerId).toLowerCase();
       const procurementId = idSchema.parse(input.procurementId).toLowerCase();
+      const targetGroupId = input.reservationGroupId ? idSchema.parse(input.reservationGroupId).toLowerCase() : null;
       const key = input.idempotencyKey.trim();
       if (!key) throw new BudgetLedgerError("idempotencyKey is required");
 
@@ -384,7 +366,7 @@ export function createInternalBudgetLedger(transaction: Transaction) {
         }
 
         const existing = await db.query(
-          `SELECT id, ledger_id, procurement_id, owner_id, lifecycle_stage, amount_lkr::text AS amount_lkr,
+          `SELECT id, ledger_id, procurement_id, owner_id, reservation_group_id, lifecycle_stage, amount_lkr::text AS amount_lkr,
                   idempotency_key, actor, reason, external_ref, created_at
              FROM budget_ledger_entries
             WHERE idempotency_key = $1`,
@@ -398,30 +380,49 @@ export function createInternalBudgetLedger(transaction: Transaction) {
             String(row.owner_id).toLowerCase() !== ownerId ||
             entry.ledgerId !== ledgerId ||
             entry.procurementId !== procurementId ||
-            entry.lifecycleStage !== input.targetStage
+            entry.lifecycleStage !== input.targetStage ||
+            (targetGroupId !== null && entry.reservationGroupId.toLowerCase() !== targetGroupId)
           ) {
             throw new BudgetLedgerError("idempotencyKey already used for a different ledger transition");
           }
           return { ok: true, entry, repeated: true };
         }
 
-        const latestRes = await db.query(
-          `SELECT lifecycle_stage, amount_lkr::text AS amount_lkr
-             FROM budget_ledger_entries
-            WHERE ledger_id = $1 AND procurement_id = $2 AND owner_id = $3
-            ORDER BY created_at DESC,
-                     CASE lifecycle_stage
-                       WHEN 'RESERVED' THEN 1
-                       WHEN 'APPROVED' THEN 2
-                       WHEN 'COMMITTED' THEN 3
-                       WHEN 'SETTLED' THEN 4
-                       WHEN 'RELEASED' THEN 5
-                       ELSE 0
-                     END DESC,
-                     id DESC
-            LIMIT 1`,
-          [ledgerId, procurementId, ownerId],
-        );
+        const latestRes = targetGroupId
+          ? await db.query(
+              `SELECT reservation_group_id, lifecycle_stage, amount_lkr::text AS amount_lkr
+                 FROM budget_ledger_entries
+                WHERE ledger_id = $1 AND procurement_id = $2 AND owner_id = $3 AND reservation_group_id = $4
+                ORDER BY created_at DESC,
+                         CASE lifecycle_stage
+                           WHEN 'RESERVED' THEN 1
+                           WHEN 'APPROVED' THEN 2
+                           WHEN 'COMMITTED' THEN 3
+                           WHEN 'SETTLED' THEN 4
+                           WHEN 'RELEASED' THEN 5
+                           ELSE 0
+                         END DESC,
+                         id DESC
+                LIMIT 1`,
+              [ledgerId, procurementId, ownerId, targetGroupId],
+            )
+          : await db.query(
+              `SELECT reservation_group_id, lifecycle_stage, amount_lkr::text AS amount_lkr
+                 FROM budget_ledger_entries
+                WHERE ledger_id = $1 AND procurement_id = $2 AND owner_id = $3
+                ORDER BY created_at DESC,
+                         CASE lifecycle_stage
+                           WHEN 'RESERVED' THEN 1
+                           WHEN 'APPROVED' THEN 2
+                           WHEN 'COMMITTED' THEN 3
+                           WHEN 'SETTLED' THEN 4
+                           WHEN 'RELEASED' THEN 5
+                           ELSE 0
+                         END DESC,
+                         id DESC
+                LIMIT 1`,
+              [ledgerId, procurementId, ownerId],
+            );
         if (latestRes.rows.length !== 1) {
           return {
             ok: false,
@@ -431,6 +432,9 @@ export function createInternalBudgetLedger(transaction: Transaction) {
         }
         const currentStage = latestRes.rows[0]!.lifecycle_stage as LedgerLifecycleStage;
         const amountLkr = String(latestRes.rows[0]!.amount_lkr);
+        const resolvedGroupId = latestRes.rows[0]!.reservation_group_id
+          ? String(latestRes.rows[0]!.reservation_group_id)
+          : targetGroupId ?? randomUUID();
         if (!VALID_NEXT_STAGES[currentStage].includes(input.targetStage)) {
           return {
             ok: false,
@@ -441,14 +445,15 @@ export function createInternalBudgetLedger(transaction: Transaction) {
 
         const inserted = await db.query(
           `INSERT INTO budget_ledger_entries
-             (ledger_id, procurement_id, owner_id, lifecycle_stage, amount_lkr, idempotency_key, actor, reason, external_ref)
-           VALUES ($1, $2, $3, $4, $5::numeric, $6, $7, $8, $9)
-           RETURNING id, ledger_id, procurement_id, lifecycle_stage, amount_lkr::text AS amount_lkr,
+             (ledger_id, procurement_id, owner_id, reservation_group_id, lifecycle_stage, amount_lkr, idempotency_key, actor, reason, external_ref)
+           VALUES ($1, $2, $3, $4, $5, $6::numeric, $7, $8, $9, $10)
+           RETURNING id, ledger_id, procurement_id, reservation_group_id, lifecycle_stage, amount_lkr::text AS amount_lkr,
                      idempotency_key, actor, reason, external_ref, created_at`,
           [
             ledgerId,
             procurementId,
             ownerId,
+            resolvedGroupId,
             input.targetStage,
             amountLkr,
             key,

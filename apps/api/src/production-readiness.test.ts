@@ -438,7 +438,7 @@ describe("Production Readiness — Agent Runner, Supplier Verification & Interna
         [otherOwnerId],
       );
 
-      // VULN-2: second active reservation for same procurement on same ledger MUST be blocked
+      // VULN-2: two distinct reservations for same procurement on same ledger are BOTH accounted for (70k + 25k = 95k)
       const res1 = await ledgerSvc.reserve({
         ownerId,
         ledgerId: ledgerA.id,
@@ -457,14 +457,25 @@ describe("Production Readiness — Agent Runner, Supplier Verification & Interna
         amountLkr: "25000.00",
         idempotencyKey: "sec-res-2",
         actor: `agent:${agentId}`,
-        reason: "Duplicate reservation attempt on same procurement",
+        reason: "Second reservation on same procurement",
       });
-      assert.equal(res2.ok, false);
-      if (!res2.ok) assert.equal(res2.code, "RESERVATION_ALREADY_EXISTS");
+      assert.equal(res2.ok, true);
 
       const bal = await ledgerSvc.getLedgerBalance(ownerId, ledgerA.id);
-      assert.equal(bal?.reservedLkr, "70000.00");
-      assert.equal(bal?.availableLkr, "30000.00");
+      assert.equal(bal?.reservedLkr, "95000.00");
+      assert.equal(bal?.availableLkr, "5000.00");
+
+      const resOver = await ledgerSvc.reserve({
+        ownerId,
+        ledgerId: ledgerA.id,
+        procurementId,
+        amountLkr: "10000.00",
+        idempotencyKey: "sec-res-over",
+        actor: `agent:${agentId}`,
+        reason: "Overspend attempt",
+      });
+      assert.equal(resOver.ok, false);
+      if (!resOver.ok) assert.equal(resOver.code, "BUDGET_EXCEEDED");
 
       // VULN-1: Owner B replaying Owner A's transition idempotencyKey MUST throw (never leak Owner A's entry)
       const transA = await ledgerSvc.transition({
