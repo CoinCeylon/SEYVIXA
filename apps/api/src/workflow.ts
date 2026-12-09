@@ -31,6 +31,10 @@ import {
   transitionEscrowLifecycle,
 } from "./escrow-state-machine.ts";
 import {
+  enqueueBudgetReleaseOutbox,
+  processBudgetReleaseOutbox,
+} from "./budget-recovery.ts";
+import {
   getOwnedProcurement,
   getOwnerWallet,
   listDecisionLog,
@@ -54,6 +58,8 @@ export interface WorkflowDeps {
   readonly stepTimeoutMs?: number;
   /** Optional hook for deterministic timeout/failure testing. */
   readonly beforeStep?: (step: WorkflowStep) => Promise<void>;
+  /** Optional test hook: when true, leaves committed outbox events PENDING to simulate crash before worker drain. */
+  readonly skipImmediateOutboxDrain?: boolean;
 }
 
 export type WorkflowOperationResult =
@@ -398,6 +404,17 @@ export async function executeWorkflowControl(
         return { ok: true, workflow: locked };
       }
       reservationToRelease = locked.reservation_id;
+      if (locked.reservation_id) {
+        await enqueueBudgetReleaseOutbox(txDb, {
+          eventType: "WORKFLOW_CANCELLED",
+          workflowId: locked.id,
+          procurementId: procId,
+          ownerId,
+          reservationId: locked.reservation_id,
+          idempotencyKey: `wf:${procId}:outbox:cancel:${locked.reservation_id}`,
+          now,
+        });
+      }
       await releaseInternalLedger(txDb, locked.state_snapshot, "cancel", request.reason ?? "Workflow cancelled by owner");
       await syncRunnerSession(txDb, locked.state_snapshot, "CANCELLED", "CANCELLED", request.reason ?? "Workflow cancelled by owner");
       const existingEscrowCancel = await getEscrowLifecycleByProcurement(txDb, ownerId, procId);
@@ -431,8 +448,12 @@ export async function executeWorkflowControl(
       const updated = (await getOwnedProcurementWorkflow(txDb, ownerId, procId))!;
       return { ok: true, workflow: updated };
     });
-    if (outcome.ok && reservationToRelease && deps.budget) {
-      await deps.budget.release(reservationToRelease).catch(() => undefined);
+    if (outcome.ok && reservationToRelease && deps.budget && !deps.skipImmediateOutboxDrain) {
+      await processBudgetReleaseOutbox(
+        db,
+        { transaction: deps.transaction, budget: deps.budget, now: deps.now },
+        { ownerId, limit: 10 },
+      );
     }
     return outcome;
   }
@@ -461,6 +482,17 @@ export async function executeWorkflowControl(
         };
       }
       reservationToRelease = locked.reservation_id;
+      if (locked.reservation_id) {
+        await enqueueBudgetReleaseOutbox(txDb, {
+          eventType: "WORKFLOW_REJECTED",
+          workflowId: locked.id,
+          procurementId: procId,
+          ownerId,
+          reservationId: locked.reservation_id,
+          idempotencyKey: `wf:${procId}:outbox:reject:${locked.reservation_id}`,
+          now,
+        });
+      }
       await releaseInternalLedger(txDb, locked.state_snapshot, "reject", request.reason ?? "Owner rejected proposed purchase");
       await syncRunnerSession(txDb, locked.state_snapshot, "CANCELLED", "OWNER_REJECTED", request.reason ?? "Owner rejected proposed purchase");
       await txDb.query(
@@ -481,8 +513,12 @@ export async function executeWorkflowControl(
       const updated = (await getOwnedProcurementWorkflow(txDb, ownerId, procId))!;
       return { ok: true, workflow: updated };
     });
-    if (outcome.ok && reservationToRelease && deps.budget) {
-      await deps.budget.release(reservationToRelease).catch(() => undefined);
+    if (outcome.ok && reservationToRelease && deps.budget && !deps.skipImmediateOutboxDrain) {
+      await processBudgetReleaseOutbox(
+        db,
+        { transaction: deps.transaction, budget: deps.budget, now: deps.now },
+        { ownerId, limit: 10 },
+      );
     }
     return outcome;
   }
@@ -583,6 +619,17 @@ export async function executeWorkflowControl(
         const svCheck = await getSupplierVerification(txDb, ownerId, qsCheck.result.supplier_id, now);
         if (svCheck && (svCheck.status === "REJECTED" || svCheck.status === "EXPIRED")) {
           blockedReservationToRelease = locked.reservation_id;
+          if (locked.reservation_id) {
+            await enqueueBudgetReleaseOutbox(txDb, {
+              eventType: "APPROVAL_BLOCKED_COMPENSATION",
+              workflowId: locked.id,
+              procurementId: procId,
+              ownerId,
+              reservationId: locked.reservation_id,
+              idempotencyKey: `wf:${procId}:outbox:sv-blocked:${locked.reservation_id}`,
+              now,
+            });
+          }
           await releaseInternalLedger(txDb, locked.state_snapshot, "sv-blocked", `Supplier verification ${svCheck.status} at approval time`);
           await syncRunnerSession(txDb, locked.state_snapshot, "FAILED", "SUPPLIER_REVALIDATION_FAILED", `Supplier verification is ${svCheck.status}`);
           return {
@@ -836,8 +883,12 @@ export async function executeWorkflowControl(
 
       return { ok: true, workflow: (await getOwnedProcurementWorkflow(txDb, ownerId, procId))! };
     });
-    if (blockedReservationToRelease && deps.budget) {
-      await deps.budget.release(blockedReservationToRelease).catch(() => undefined);
+    if (blockedReservationToRelease && deps.budget && !deps.skipImmediateOutboxDrain) {
+      await processBudgetReleaseOutbox(
+        db,
+        { transaction: deps.transaction, budget: deps.budget, now: deps.now },
+        { ownerId, limit: 10 },
+      );
     }
     return outcome;
   }
@@ -910,22 +961,47 @@ export async function executeWorkflowControl(
   }
 
   const failStep = async (step: WorkflowStep, message: string): Promise<WorkflowOperationResult> => {
-    await appendWorkflowEvent(db, {
-      workflowId,
-      procurementId: procId,
-      ownerId,
-      step,
-      status: "FAILED",
-      attempt,
-      errorMessage: message,
-      now,
+    await runInTx(async (txDb) => {
+      await appendWorkflowEvent(txDb, {
+        workflowId,
+        procurementId: procId,
+        ownerId,
+        step,
+        status: "FAILED",
+        attempt,
+        errorMessage: message,
+        now,
+      });
+      await txDb.query(
+        `UPDATE procurement_workflows
+            SET status = 'FAILED', current_step = $2, last_error = $3,
+                reservation_id = COALESCE($4, reservation_id),
+                state_snapshot = $5::jsonb, updated_at = $6
+          WHERE id = $1`,
+        [workflowId, step, message, reservationId, JSON.stringify(snapshot), now],
+      );
+      // Durable compensation (fixes VULN-1): if a BudgetGuard reservation was already created before this failure,
+      // atomically enqueue an outbox release and release any internal ledger entry.
+      if (reservationId) {
+        await enqueueBudgetReleaseOutbox(txDb, {
+          eventType: "WORKFLOW_FAILED_COMPENSATION",
+          workflowId,
+          procurementId: procId,
+          ownerId,
+          reservationId,
+          idempotencyKey: `wf:${procId}:outbox:fail:${reservationId}`,
+          now,
+        });
+      }
+      await releaseInternalLedger(txDb, snapshot, `fail:${step}`, `Workflow failed at ${step}: ${message}`);
     });
-    await db.query(
-      `UPDATE procurement_workflows
-          SET status = 'FAILED', current_step = $2, last_error = $3, state_snapshot = $4::jsonb, updated_at = $5
-        WHERE id = $1`,
-      [workflowId, step, message, JSON.stringify(snapshot), now],
-    );
+    if (reservationId && deps.budget && !deps.skipImmediateOutboxDrain) {
+      await processBudgetReleaseOutbox(
+        db,
+        { transaction: deps.transaction, budget: deps.budget, now: deps.now },
+        { ownerId, limit: 10 },
+      );
+    }
     return { ok: true, workflow: (await getOwnedProcurementWorkflow(db, ownerId, procId))! };
   };
 
@@ -1280,9 +1356,6 @@ export async function executeWorkflowControl(
     }
     snapshot.action_twin = sim.result;
     if (sim.result.simulation_outcome === "WOULD_DENY") {
-      if (reservationId && deps.budget) {
-        await deps.budget.release(reservationId).catch(() => undefined);
-      }
       return await failStep(
         "ACTION_TWIN_SIMULATE",
         `ACTION_TWIN_WOULD_DENY: ${sim.result.reason_codes.join(", ")}`,

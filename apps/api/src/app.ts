@@ -183,6 +183,7 @@ export type AppOptions = {
   // Connected owner-controlled workflow test hooks.
   workflowStepTimeoutMs?: number;
   workflowBeforeStep?: (step: WorkflowStep) => Promise<void>;
+  workflowSkipImmediateOutboxDrain?: boolean;
   logger?: false | { stream?: NodeJS.WritableStream; level?: string };
   now?: () => Date;
 };
@@ -586,6 +587,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
       now,
       stepTimeoutMs: options.workflowStepTimeoutMs,
       beforeStep: options.workflowBeforeStep,
+      skipImmediateOutboxDrain: options.workflowSkipImmediateOutboxDrain,
     });
     if (!outcome.ok) return reply.code(outcome.status).send({ error: outcome.error, message: outcome.message });
     request.log.info(
