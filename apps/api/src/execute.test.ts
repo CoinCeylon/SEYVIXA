@@ -211,6 +211,58 @@ describe("execute a purchase proposal (agent)", () => {
     assert.equal((await row(a.actionId)).status, "APPROVED");
   });
 
+  test("G1: an expired grant of the procurement's owner next to a live grant of another owner is refused at execute with OWNER_MISMATCH", async () => {
+    const otherOwnerId = await insertId("INSERT INTO users (name, role) VALUES ('Other Owner', 'owner') RETURNING id", []);
+    // Replace the default long-lived grant with a short-lived grant that expires after 60s (before the 5m ticket TTL).
+    await db.query("DELETE FROM agent_grants WHERE id = $1", [grantId]);
+    await createGrant(
+      db,
+      { ownerId, agentId, scopes: SCOPES, spendLimit: "120000.00", expiresAt: new Date(T0.getTime() + 60_000), issuer: "seyvixa-seed" },
+      KEY,
+    );
+    const evalServer = app();
+    const a = await propose(evalServer);
+
+    // Another owner grants the same agent a live grant before execution time.
+    await createGrant(
+      db,
+      { ownerId: otherOwnerId, agentId, scopes: SCOPES, spendLimit: "120000.00", expiresAt: new Date("2026-12-31T23:59:59.000Z"), issuer: "seyvixa-seed" },
+      KEY,
+    );
+    let ran = 0;
+    const execServer = app({
+      now: () => new Date(T0.getTime() + 120_000),
+      executors: { PROPOSE_PURCHASE: async () => { ran += 1; return { outcome: "SUCCEEDED" }; } },
+    });
+    const res = await execute(execServer, asAgent(), { action_id: a.actionId, ticket: a.ticket });
+    assert.equal(res.statusCode, 403);
+    assert.equal(res.json().error, "OWNER_MISMATCH");
+    assert.equal(ran, 0);
+    assert.equal((await row(a.actionId)).status, "APPROVED");
+  });
+
+  test("G1: a tampered grant of the procurement's owner next to a live grant of another owner is refused at execute with GRANT_INTEGRITY_FAILED", async () => {
+    const otherOwnerId = await insertId("INSERT INTO users (name, role) VALUES ('Other Owner', 'owner') RETURNING id", []);
+    let ran = 0;
+    const server = app({
+      executors: { PROPOSE_PURCHASE: async () => { ran += 1; return { outcome: "SUCCEEDED" }; } },
+    });
+    const a = await propose(server);
+
+    await createGrant(
+      db,
+      { ownerId: otherOwnerId, agentId, scopes: SCOPES, spendLimit: "120000.00", expiresAt: new Date("2026-12-31T23:59:59.000Z"), issuer: "seyvixa-seed" },
+      KEY,
+    );
+    await db.query("UPDATE agent_grants SET spend_limit = '999999.00' WHERE id = $1", [grantId]);
+
+    const res = await execute(server, asAgent(), { action_id: a.actionId, ticket: a.ticket });
+    assert.equal(res.statusCode, 403);
+    assert.equal(res.json().error, "GRANT_INTEGRITY_FAILED");
+    assert.equal(ran, 0);
+    assert.equal((await row(a.actionId)).status, "APPROVED");
+  });
+
   test("a stale policy version and a payload that no longer matches its hash are refused", async () => {
     const server = app();
     const a = await propose(server);
