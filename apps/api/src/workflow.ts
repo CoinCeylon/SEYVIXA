@@ -25,6 +25,11 @@ import { simulateAction, type ActionTwinExplanationEnhancer } from "./action-twi
 import { createAgentExecutionSession } from "./agent-runner.ts";
 import { getSupplierVerification } from "./supplier-verification-service.ts";
 import {
+  createEscrowLifecycle,
+  getEscrowLifecycleByProcurement,
+  transitionEscrowLifecycle,
+} from "./escrow-state-machine.ts";
+import {
   getOwnedProcurement,
   getOwnerWallet,
   listDecisionLog,
@@ -380,6 +385,19 @@ export async function executeWorkflowControl(
     }
     await releaseInternalLedger(existing.state_snapshot, "cancel", request.reason ?? "Workflow cancelled by owner");
     await syncRunnerSession(existing.state_snapshot, "CANCELLED", "CANCELLED", request.reason ?? "Workflow cancelled by owner");
+    const existingEscrowCancel = await getEscrowLifecycleByProcurement(db, ownerId, procId).catch(() => null);
+    if (existingEscrowCancel && existingEscrowCancel.status === "CREATED") {
+      await transitionEscrowLifecycle(db, {
+        escrowId: existingEscrowCancel.id,
+        ownerId,
+        targetStatus: "CANCELLED",
+        actorRole: "owner",
+        actorId: `owner:${ownerId}`,
+        reason: request.reason ?? "Workflow cancelled by owner",
+        idempotencyKey: `wf:${procId}:escrow:cancel`,
+        now,
+      }).catch(() => undefined);
+    }
     await db.query(
       `UPDATE procurement_workflows
           SET status = 'CANCELLED', last_error = $3, updated_at = $2
@@ -708,10 +726,30 @@ export async function executeWorkflowControl(
       now,
     });
 
+    // Create persistent policy-governed Escrow Lifecycle record (status = CREATED; NEVER FUNDED/RELEASED until confirmed on-chain)
+    let escrowLifecycleId: string | null = null;
+    if (deps.escrow && qsCheck?.result.supplier_id) {
+      const createdEscrow = await createEscrowLifecycle(db, {
+        ownerId,
+        procurementId: procId,
+        supplierId: qsCheck.result.supplier_id,
+        actionId: escrowActionId,
+        amountTada: deps.escrow.amountTada,
+        scriptAddress: deps.escrow.scriptAddress,
+        refundDeadline: new Date(now.getTime() + 72 * 60 * 60 * 1000),
+        now,
+      }).catch(() => null);
+      if (createdEscrow && createdEscrow.ok) {
+        escrowLifecycleId = createdEscrow.escrow.id;
+      }
+    }
+
     const nextSnapshot = {
       ...existing.state_snapshot,
       escrow_action_id: escrowActionId,
       escrow_action_hash: escrowActionHash,
+      escrow_lifecycle_id: escrowLifecycleId,
+      escrow_lifecycle_status: escrowLifecycleId ? "CREATED" : null,
       receipt_id: summary.receipt_id,
     };
 

@@ -298,7 +298,16 @@ describe("PR #203 Remediation — Adversarial TOCTOU, Crash Recovery & Real HTTP
       assert.equal(ledgerAfterStart.rows[0]!.lifecycle_stage, "RESERVED");
       assert.equal(ledgerAfterStart.rows[0]!.amount_lkr, "62000.00");
 
-      // Approve workflow -> transitions agent_execution_sessions to COMPLETED & budget_ledger_entries RESERVED -> APPROVED -> COMMITTED
+      // Unauthorized approval (no session cookie) MUST be rejected with 401
+      const unauthApprove = await app.inject({
+        method: "POST",
+        url: `/api/procurements/${httpProcId}/workflow`,
+        payload: { action: "approve", approval_binding: wfStart.approval_binding },
+      });
+      assert.equal(unauthApprove.statusCode, 401);
+
+      // Approve workflow -> transitions agent_execution_sessions to COMPLETED, budget_ledger_entries RESERVED -> APPROVED -> COMMITTED,
+      // and creates escrow_lifecycle_records in CREATED state (never FUNDED/RELEASED until on-chain confirmation)
       const approveRes = await app.inject({
         method: "POST",
         url: `/api/procurements/${httpProcId}/workflow`,
@@ -308,8 +317,25 @@ describe("PR #203 Remediation — Adversarial TOCTOU, Crash Recovery & Real HTTP
       assert.equal(approveRes.statusCode, 200);
       assert.equal(approveRes.json().workflow.status, "SETTLEMENT_PREPARED");
 
+      // Idempotent duplicate HTTP approve retry returns 200 without duplicating ledger or escrow rows
+      const approveRetry = await app.inject({
+        method: "POST",
+        url: `/api/procurements/${httpProcId}/workflow`,
+        headers: { cookie },
+        payload: { action: "approve", approval_binding: wfStart.approval_binding },
+      });
+      assert.equal(approveRetry.statusCode, 200);
+
       const sessAfterApprove = await db.query("SELECT status FROM agent_execution_sessions WHERE procurement_id = $1", [httpProcId]);
       assert.equal(sessAfterApprove.rows[0]!.status, "COMPLETED");
+
+      const escrowAfterApprove = await db.query(
+        "SELECT id, status, action_id FROM escrow_lifecycle_records WHERE procurement_id = $1",
+        [httpProcId],
+      );
+      assert.equal(escrowAfterApprove.rows.length, 1);
+      assert.equal(escrowAfterApprove.rows[0]!.status, "CREATED");
+      assert.equal(escrowAfterApprove.rows[0]!.action_id, approveRes.json().workflow.escrow_action_id);
 
       const ledgerAfterApprove = await db.query(
         "SELECT lifecycle_stage FROM budget_ledger_entries WHERE procurement_id = $1 ORDER BY created_at ASC, CASE lifecycle_stage WHEN 'RESERVED' THEN 1 WHEN 'APPROVED' THEN 2 WHEN 'COMMITTED' THEN 3 ELSE 4 END ASC",

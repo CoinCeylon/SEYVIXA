@@ -210,9 +210,15 @@ export async function createEscrowLifecycle(
     `INSERT INTO escrow_lifecycle_records
        (procurement_id, owner_id, supplier_id, action_id, network, status, amount_tada, script_address, refund_deadline, created_at, updated_at)
      VALUES ($1, $2, $3, $4, 'preprod', 'CREATED', $5, $6, $7, $8, $8)
+     ON CONFLICT (procurement_id) DO NOTHING
      RETURNING id`,
     [procurementId, ownerId, supplierId, actionId, input.amountTada, input.scriptAddress, input.refundDeadline, now],
   );
+  if (res.rows.length === 0) {
+    const raced = await getEscrowLifecycleByProcurement(db, ownerId, procurementId);
+    if (raced) return { ok: true, escrow: raced, repeated: true };
+    return { ok: false, status: 409, error: "ESCROW_ALREADY_EXISTS", message: "Escrow lifecycle record already exists" };
+  }
   const escrowId = String(res.rows[0]!.id);
   await db.query(
     `INSERT INTO escrow_lifecycle_events (escrow_id, owner_id, from_status, to_status, actor_role, actor_id, reason, created_at)
@@ -223,6 +229,8 @@ export async function createEscrowLifecycle(
   const loaded = await loadEscrowWithEvents(db, escrowId, ownerId);
   return { ok: true, escrow: loaded! };
 }
+
+export type EscrowTransaction = <T>(fn: (txDb: Queryable) => Promise<T>) => Promise<T>;
 
 export async function transitionEscrowLifecycle(
   db: Queryable,
@@ -236,120 +244,162 @@ export async function transitionEscrowLifecycle(
     readonly txHash?: string | null;
     readonly idempotencyKey?: string | null;
     readonly now?: Date;
+    /** Optional PostgreSQL transaction wrapper; when omitted, executes on `db` directly (caller holds tx). */
+    readonly transaction?: EscrowTransaction;
   },
 ): Promise<EscrowStateMachineResult> {
   const escrowId = idSchema.parse(input.escrowId).toLowerCase();
   const ownerId = idSchema.parse(input.ownerId).toLowerCase();
   const now = input.now ?? new Date();
 
-  const current = await loadEscrowWithEvents(db, escrowId, ownerId);
-  if (!current) {
-    return { ok: false, status: 404, error: "ESCROW_NOT_FOUND", message: "Escrow lifecycle record not found for owner" };
-  }
+  const runInTx = input.transaction ?? (async <T>(fn: (txDb: Queryable) => Promise<T>) => fn(db));
 
-  const idem = input.idempotencyKey?.trim() || null;
-  if (idem) {
-    const dup = await db.query(
-      `SELECT escrow_id, owner_id, to_status FROM escrow_lifecycle_events WHERE idempotency_key = $1`,
-      [idem],
+  return runInTx(async (txDb) => {
+    // 1. Acquire PostgreSQL row-level lock FOR UPDATE to serialize concurrent conflicting transitions
+    const lockRes = await txDb.query(
+      `SELECT id FROM escrow_lifecycle_records WHERE id = $1 AND owner_id = $2 FOR UPDATE`,
+      [escrowId, ownerId],
     );
-    if (dup.rows.length === 1) {
-      const row = dup.rows[0]!;
-      if (
-        String(row.owner_id).toLowerCase() !== ownerId ||
-        String(row.escrow_id).toLowerCase() !== escrowId ||
-        String(row.to_status) !== input.targetStatus
-      ) {
-        return {
-          ok: false,
-          status: 409,
-          error: "IDEMPOTENCY_KEY_CONFLICT",
-          message: "Idempotency key already used for a different escrow transition",
-        };
-      }
-      return { ok: true, escrow: current, repeated: true };
+    if (lockRes.rows.length !== 1) {
+      return { ok: false, status: 404, error: "ESCROW_NOT_FOUND", message: "Escrow lifecycle record not found for owner" };
     }
-  }
 
-  // Enforce role permissions (agents are never valid actor roles)
-  if (!ALLOWED_ROLES_FOR_TARGET[input.targetStatus].includes(input.actorRole)) {
-    return {
-      ok: false,
-      status: 403,
-      error: "ESCROW_ROLE_FORBIDDEN",
-      message: `Role '${input.actorRole}' is not authorized to transition escrow to ${input.targetStatus}`,
-    };
-  }
+    // 2. Re-read authoritative locked state & events after obtaining the row lock
+    const current = await loadEscrowWithEvents(txDb, escrowId, ownerId);
+    if (!current) {
+      return { ok: false, status: 404, error: "ESCROW_NOT_FOUND", message: "Escrow lifecycle record not found for owner" };
+    }
 
-  // Enforce strict state machine transitions & prevent duplicate settlement
-  if (!ALLOWED_TRANSITIONS[current.status].includes(input.targetStatus)) {
-    return {
-      ok: false,
-      status: 409,
-      error: "INVALID_ESCROW_TRANSITION",
-      message: `Cannot transition escrow from ${current.status} to ${input.targetStatus}`,
-    };
-  }
+    const idem = input.idempotencyKey?.trim() || null;
+    if (idem) {
+      const dup = await txDb.query(
+        `SELECT escrow_id, owner_id, to_status FROM escrow_lifecycle_events WHERE idempotency_key = $1`,
+        [idem],
+      );
+      if (dup.rows.length === 1) {
+        const row = dup.rows[0]!;
+        if (
+          String(row.owner_id).toLowerCase() !== ownerId ||
+          String(row.escrow_id).toLowerCase() !== escrowId ||
+          String(row.to_status) !== input.targetStatus
+        ) {
+          return {
+            ok: false,
+            status: 409,
+            error: "IDEMPOTENCY_KEY_CONFLICT",
+            message: "Idempotency key already used for a different escrow transition",
+          };
+        }
+        return { ok: true, escrow: current, repeated: true };
+      }
+    }
 
-  // Time-based expiration guard
-  if (input.targetStatus === "EXPIRED" && now < new Date(current.refundDeadline)) {
-    return {
-      ok: false,
-      status: 409,
-      error: "REFUND_DEADLINE_NOT_REACHED",
-      message: `Escrow cannot expire before refund_deadline (${current.refundDeadline})`,
-    };
-  }
-
-  // On-chain tx hash validation for FUNDED / RELEASED / REFUNDED
-  let txHash: string | null = input.txHash?.trim().toLowerCase() || null;
-  if (input.targetStatus === "FUNDED" || input.targetStatus === "RELEASED" || input.targetStatus === "REFUNDED") {
-    if (!txHash || !HEX_64_RE.test(txHash)) {
+    // 3. Enforce role permissions & actor identity binding (agents are never valid actor roles)
+    if (!ALLOWED_ROLES_FOR_TARGET[input.targetStatus].includes(input.actorRole)) {
       return {
         ok: false,
-        status: 400,
-        error: "INVALID_TX_HASH",
-        message: `Transition to ${input.targetStatus} requires a verified 64-hex Cardano Preprod txHash`,
+        status: 403,
+        error: "ESCROW_ROLE_FORBIDDEN",
+        message: `Role '${input.actorRole}' is not authorized to transition escrow to ${input.targetStatus}`,
       };
     }
-  } else {
-    txHash = null;
-  }
+    const cleanActorId = input.actorId.trim();
+    if (
+      input.actorRole === "supplier" &&
+      cleanActorId.toLowerCase() !== `supplier:${current.supplierId}` &&
+      cleanActorId.toLowerCase() !== current.supplierId
+    ) {
+      return {
+        ok: false,
+        status: 403,
+        error: "ESCROW_SUPPLIER_IDENTITY_MISMATCH",
+        message: "Supplier actor identity does not match the escrow's bound supplier",
+      };
+    }
+    if (
+      input.actorRole === "owner" &&
+      cleanActorId.toLowerCase() !== `owner:${ownerId}` &&
+      cleanActorId.toLowerCase() !== ownerId
+    ) {
+      return {
+        ok: false,
+        status: 403,
+        error: "ESCROW_OWNER_IDENTITY_MISMATCH",
+        message: "Owner actor identity does not match the escrow's bound owner",
+      };
+    }
 
-  await db.query(
-    `UPDATE escrow_lifecycle_records
-        SET status = $2,
-            lock_tx_hash = CASE WHEN $2 = 'FUNDED' THEN $3 ELSE lock_tx_hash END,
-            settlement_tx_hash = CASE WHEN $2 IN ('RELEASED', 'REFUNDED') THEN $3 ELSE settlement_tx_hash END,
-            supplier_acked_at = CASE WHEN $2 = 'SUPPLIER_ACKNOWLEDGED' THEN $4 ELSE supplier_acked_at END,
-            delivery_confirmed_at = CASE WHEN $2 = 'DELIVERY_CONFIRMED' THEN $4 ELSE delivery_confirmed_at END,
-            dispute_reason = CASE WHEN $2 = 'DISPUTED' THEN $5 ELSE dispute_reason END,
-            dispute_resolution = CASE WHEN status = 'DISPUTED' AND $2 IN ('RELEASE_PENDING', 'REFUND_PENDING') THEN $5 ELSE dispute_resolution END,
-            updated_at = $4
-      WHERE id = $1 AND owner_id = $6`,
-    [escrowId, input.targetStatus, txHash, now, input.reason.trim(), ownerId],
-  );
+    // 4. Enforce strict state machine transitions & prevent duplicate settlement
+    if (!ALLOWED_TRANSITIONS[current.status].includes(input.targetStatus)) {
+      return {
+        ok: false,
+        status: 409,
+        error: "INVALID_ESCROW_TRANSITION",
+        message: `Cannot transition escrow from ${current.status} to ${input.targetStatus}`,
+      };
+    }
 
-  await db.query(
-    `INSERT INTO escrow_lifecycle_events
-       (escrow_id, owner_id, from_status, to_status, actor_role, actor_id, tx_hash, reason, idempotency_key, created_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-    [
-      escrowId,
-      ownerId,
-      current.status,
-      input.targetStatus,
-      input.actorRole,
-      input.actorId.trim(),
-      txHash,
-      input.reason.trim(),
-      idem,
-      now,
-    ],
-  );
+    // 5. Time-based expiration guard
+    if (input.targetStatus === "EXPIRED" && now < new Date(current.refundDeadline)) {
+      return {
+        ok: false,
+        status: 409,
+        error: "REFUND_DEADLINE_NOT_REACHED",
+        message: `Escrow cannot expire before refund_deadline (${current.refundDeadline})`,
+      };
+    }
 
-  const updated = await loadEscrowWithEvents(db, escrowId, ownerId);
-  return { ok: true, escrow: updated! };
+    // 6. On-chain tx hash validation for FUNDED / RELEASED / REFUNDED
+    let txHash: string | null = input.txHash?.trim().toLowerCase() || null;
+    if (input.targetStatus === "FUNDED" || input.targetStatus === "RELEASED" || input.targetStatus === "REFUNDED") {
+      if (!txHash || !HEX_64_RE.test(txHash)) {
+        return {
+          ok: false,
+          status: 400,
+          error: "INVALID_TX_HASH",
+          message: `Transition to ${input.targetStatus} requires a verified 64-hex Cardano Preprod txHash`,
+        };
+      }
+    } else {
+      txHash = null;
+    }
+
+    // 7. Atomically update state and append immutable audit event inside the locked transaction
+    await txDb.query(
+      `UPDATE escrow_lifecycle_records
+          SET status = $2,
+              lock_tx_hash = CASE WHEN $2 = 'FUNDED' THEN $3 ELSE lock_tx_hash END,
+              settlement_tx_hash = CASE WHEN $2 IN ('RELEASED', 'REFUNDED') THEN $3 ELSE settlement_tx_hash END,
+              supplier_acked_at = CASE WHEN $2 = 'SUPPLIER_ACKNOWLEDGED' THEN $4 ELSE supplier_acked_at END,
+              delivery_confirmed_at = CASE WHEN $2 = 'DELIVERY_CONFIRMED' THEN $4 ELSE delivery_confirmed_at END,
+              dispute_reason = CASE WHEN $2 = 'DISPUTED' THEN $5 ELSE dispute_reason END,
+              dispute_resolution = CASE WHEN status = 'DISPUTED' AND $2 IN ('RELEASE_PENDING', 'REFUND_PENDING') THEN $5 ELSE dispute_resolution END,
+              updated_at = $4
+        WHERE id = $1 AND owner_id = $6`,
+      [escrowId, input.targetStatus, txHash, now, input.reason.trim(), ownerId],
+    );
+
+    await txDb.query(
+      `INSERT INTO escrow_lifecycle_events
+         (escrow_id, owner_id, from_status, to_status, actor_role, actor_id, tx_hash, reason, idempotency_key, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+      [
+        escrowId,
+        ownerId,
+        current.status,
+        input.targetStatus,
+        input.actorRole,
+        cleanActorId,
+        txHash,
+        input.reason.trim(),
+        idem,
+        now,
+      ],
+    );
+
+    const updated = await loadEscrowWithEvents(txDb, escrowId, ownerId);
+    return { ok: true, escrow: updated! };
+  });
 }
 
 export async function getEscrowLifecycleByProcurement(
