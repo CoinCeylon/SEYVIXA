@@ -46,4 +46,14 @@ docs/*
 !docs/prompts/**
 !docs/implementation/
 !docs/implementation/**
+!docs/strategy/
+!docs/strategy/**
+!docs/demos/
+!docs/demos/**
+!docs/blockchain/
+!docs/blockchain/**
+!docs/business/
+!docs/business/**
+!docs/presentation/
+!docs/presentation/**
 !docs/GO_LIVE_GUIDE.md

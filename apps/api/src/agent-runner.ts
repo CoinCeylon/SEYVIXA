@@ -515,6 +515,26 @@ export async function decideAgentExecutionSession(
   const cleanOwnerId = idSchema.parse(input.ownerId).toLowerCase();
   const now = deps.now();
 
+  // Lock the session row FOR UPDATE to prevent concurrent duplicate approvals / TOCTOU races
+  const lockRes = await db.query(
+    `SELECT id FROM agent_execution_sessions WHERE id = $1 AND owner_id = $2 FOR UPDATE`,
+    [cleanSessionId, cleanOwnerId],
+  );
+  if (lockRes.rows.length !== 1) {
+    return { ok: false, status: 404, error: "SESSION_NOT_FOUND", message: "Execution session not found for owner" };
+  }
+
+  // Revalidate approver authority (user must still exist and hold role = 'owner')
+  const approverRes = await db.query(`SELECT role FROM users WHERE id = $1`, [cleanOwnerId]);
+  if (approverRes.rows.length !== 1 || String(approverRes.rows[0]!.role) !== "owner") {
+    return {
+      ok: false,
+      status: 403,
+      error: "APPROVER_AUTHORITY_REVOKED",
+      message: "Requesting user no longer holds owner approval authority",
+    };
+  }
+
   const session = await loadSessionWithLogs(db, cleanSessionId, cleanOwnerId);
   if (!session) {
     return { ok: false, status: 404, error: "SESSION_NOT_FOUND", message: "Execution session not found for owner" };
@@ -555,7 +575,92 @@ export async function decideAgentExecutionSession(
     return { ok: true, session: updated! };
   }
 
-  // APPROVE -> APPROVED -> EXECUTING -> COMPLETED (revalidating policy & budget at execution time)
+  // APPROVE -> Revalidate policy, quote authenticity & supplier verification at execution time (fixes VULN-3 TOCTOU)
+  const failToctou = async (reasonCode: string, message: string): Promise<RunnerResult> => {
+    if (deps.budget && session.reservationId) {
+      await deps.budget.release(session.reservationId);
+    }
+    await db.query(
+      `UPDATE agent_execution_sessions
+          SET status = 'FAILED',
+              current_step = 'EXECUTION_REVALIDATION_FAILED',
+              last_error = $2,
+              updated_at = $3
+        WHERE id = $1`,
+      [cleanSessionId, `${reasonCode}: ${message}`, now],
+    );
+    await appendLog(db, {
+      sessionId: cleanSessionId,
+      traceId: session.traceId,
+      ownerId: cleanOwnerId,
+      stepName: "EXECUTION_REVALIDATION_FAILED",
+      level: "AUDIT",
+      message: `Execution blocked by TOCTOU revalidation (${reasonCode}): ${message}`,
+      detail: { reason_code: reasonCode, released_reservation_id: session.reservationId },
+    });
+    return { ok: false, status: 409, error: reasonCode, message };
+  };
+
+  if (!session.agentId || !session.selectedSupplierId || !session.selectedQuoteId) {
+    return failToctou("INCOMPLETE_PROPOSAL_STATE", "Session is missing agent, supplier, or quote binding");
+  }
+
+  // Revalidate procurement still exists and belongs to the approving owner
+  const ownedProc = await getOwnedProcurement(db, cleanOwnerId, session.procurementId);
+  if (!ownedProc) {
+    return failToctou("PROCUREMENT_OWNERSHIP_INVALID", "Procurement no longer exists or is not owned by approver");
+  }
+
+  // Revalidate budget reservation is still actively RESERVED (not released or expired)
+  if (session.reservationId) {
+    const resCheck = await db.query(
+      `SELECT status FROM budget_reservations WHERE id = $1 AND procurement_id = $2`,
+      [session.reservationId, session.procurementId],
+    );
+    if (resCheck.rows.length !== 1 || String(resCheck.rows[0]!.status) !== "RESERVED") {
+      return failToctou(
+        "BUDGET_RESERVATION_INVALID",
+        `Budget reservation ${session.reservationId} is no longer RESERVED (found ${String(resCheck.rows[0]?.status ?? "MISSING")})`,
+      );
+    }
+  }
+
+  const proposedAmountLkr = String((session.recommendation as Record<string, unknown> | null)?.amount_lkr ?? "");
+  const recheckPolicy = await checkPolicy(
+    db,
+    {
+      caller: { kind: "agent", agentId: session.agentId },
+      tool: "PROPOSE_PURCHASE",
+      resource: `quotes/${session.selectedSupplierId}`,
+      parameters: { total_lkr: proposedAmountLkr },
+    },
+    deps.integrityKey,
+    now,
+  );
+  if (recheckPolicy.decision !== "ALLOW") {
+    const code = recheckPolicy.decision === "DENY" ? recheckPolicy.reasonCode : "POLICY_DENIED";
+    return failToctou(`POLICY_REVALIDATION_FAILED`, `Policy Gateway denied execution (${code})`);
+  }
+
+  const recheckQuote = await verifyStoredQuoteReadOnly(db, {
+    quoteId: session.selectedQuoteId,
+    procurementId: session.procurementId,
+    now,
+  });
+  const qsStatus = recheckQuote?.result.status ?? "UNSIGNED";
+  if (qsStatus === "FAILED" || qsStatus === "REVOKED_KEY" || qsStatus === "EXPIRED") {
+    return failToctou("QUOTE_REVALIDATION_FAILED", `QuoteShield status is ${qsStatus} at execution time`);
+  }
+
+  const recheckSupplier = await getSupplierVerification(db, cleanOwnerId, session.selectedSupplierId, now);
+  if (recheckSupplier && (recheckSupplier.status === "REJECTED" || recheckSupplier.status === "EXPIRED")) {
+    return failToctou(
+      "SUPPLIER_REVALIDATION_FAILED",
+      `Supplier verification status is ${recheckSupplier.status} at execution time`,
+    );
+  }
+
+  // APPROVE -> APPROVED -> EXECUTING -> COMPLETED (revalidated policy, quote & supplier at execution time)
   await db.query(
     `UPDATE agent_execution_sessions SET status = 'APPROVED', current_step = 'OWNER_APPROVED', updated_at = $2 WHERE id = $1`,
     [cleanSessionId, now],
@@ -652,6 +757,26 @@ export async function cancelAgentExecutionSession(
   const cleanOwnerId = idSchema.parse(ownerId).toLowerCase();
   const now = deps.now();
 
+  // Lock the session row FOR UPDATE to prevent concurrent duplicate approvals / TOCTOU races
+  const lockRes = await db.query(
+    `SELECT id FROM agent_execution_sessions WHERE id = $1 AND owner_id = $2 FOR UPDATE`,
+    [cleanSessionId, cleanOwnerId],
+  );
+  if (lockRes.rows.length !== 1) {
+    return { ok: false, status: 404, error: "SESSION_NOT_FOUND", message: "Execution session not found for owner" };
+  }
+
+  // Revalidate approver authority (user must still exist and hold role = 'owner')
+  const approverRes = await db.query(`SELECT role FROM users WHERE id = $1`, [cleanOwnerId]);
+  if (approverRes.rows.length !== 1 || String(approverRes.rows[0]!.role) !== "owner") {
+    return {
+      ok: false,
+      status: 403,
+      error: "APPROVER_AUTHORITY_REVOKED",
+      message: "Requesting user no longer holds owner approval authority",
+    };
+  }
+
   const session = await loadSessionWithLogs(db, cleanSessionId, cleanOwnerId);
   if (!session) {
     return { ok: false, status: 404, error: "SESSION_NOT_FOUND", message: "Execution session not found for owner" };
@@ -688,8 +813,31 @@ export async function cancelAgentExecutionSession(
 }
 
 /**
- * Background worker tick: claims due PENDING or retryable FAILED sessions (`next_retry_at <= now`)
- * and runs them sequentially, supporting autonomous resumption after transient crashes.
+ * Crash recovery: marks stale RUNNING sessions whose `updated_at + timeout_ms` has elapsed as FAILED
+ * with an immediate retry window (if `attempt_count < max_attempts`), preventing stranded sessions after
+ * process crashes without duplicating financial commitments.
+ */
+export async function recoverStaleRunningSessions(
+  db: Queryable,
+  now: Date = new Date(),
+): Promise<number> {
+  const res = await db.query(
+    `UPDATE agent_execution_sessions
+        SET status = 'FAILED',
+            last_error = 'CRASH_RECOVERY: session timed out in RUNNING state',
+            next_retry_at = CASE WHEN attempt_count < max_attempts THEN $1 ELSE NULL END,
+            updated_at = $1
+      WHERE status = 'RUNNING'
+        AND updated_at + (timeout_ms * interval '1 millisecond') <= $1
+      RETURNING id`,
+    [now],
+  );
+  return res.rows.length;
+}
+
+/**
+ * Background worker tick: recovers stale crashed sessions, then claims due PENDING or retryable
+ * FAILED sessions (`next_retry_at <= now`) and runs them sequentially.
  */
 export async function pollAndRunPendingSessions(
   db: Queryable,
@@ -697,12 +845,14 @@ export async function pollAndRunPendingSessions(
   limit = 10,
 ): Promise<AgentExecutionSession[]> {
   const now = deps.now();
+  await recoverStaleRunningSessions(db, now);
   const due = await db.query(
     `SELECT id, owner_id FROM agent_execution_sessions
       WHERE status = 'PENDING'
          OR (status = 'FAILED' AND next_retry_at IS NOT NULL AND next_retry_at <= $1 AND attempt_count < max_attempts)
       ORDER BY created_at ASC
-      LIMIT $2`,
+      LIMIT $2
+      FOR UPDATE SKIP LOCKED`,
     [now, limit],
   );
   const processed: AgentExecutionSession[] = [];
