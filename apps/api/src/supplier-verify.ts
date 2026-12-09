@@ -175,8 +175,11 @@ export function createMidnightPreviewVerifier(config: {
           ? matchingAction.state.toLowerCase()
           : JSON.stringify(matchingAction.state ?? "").toLowerCase();
       const supplierHex = Buffer.from(input.supplierId, "utf8").toString("hex");
+      const supplierUuidHex = input.supplierId.replace(/-/g, "").toLowerCase();
       const hasSupplier =
-        stateStr.includes(input.supplierId.toLowerCase()) || stateStr.includes(supplierHex);
+        stateStr.includes(input.supplierId.toLowerCase()) ||
+        stateStr.includes(supplierHex) ||
+        (supplierUuidHex.length === 32 && stateStr.includes(supplierUuidHex));
       const hasNonce = stateStr.includes(input.challengeNonce.toLowerCase());
 
       if (!hasSupplier || !hasNonce) {
