@@ -98,6 +98,18 @@ import {
   type SourceXLlmExtractor,
 } from "./sourcex-live.ts";
 import { getEscrowLifecycle, reconcileProcurementEscrow } from "./escrow-lifecycle.ts";
+import {
+  AGENT_PROVIDERS,
+  AGENT_TYPES,
+  getOwnerAgent,
+  getOwnerAgentPermissions,
+  listOwnerAgents,
+  recordAgentRegistryAudit,
+  registerAgent,
+  setOwnerAgentPermissions,
+  transitionOwnerAgentStatus,
+  updateOwnerAgent,
+} from "./agent-registry.ts";
 
 // Returns the session's owner id, or null when there is no valid session (T2.1, decisions D19 and D35).
 export type GetSessionOwnerId = (request: FastifyRequest) => Promise<string | null>;
@@ -138,6 +150,30 @@ const reserveBody = z.strictObject({
 });
 // Login body: strict, so no owner_id (or anything else) can ride along.
 const loginBody = z.strictObject({ login: z.string().min(1).max(256), password: z.string().min(1).max(256) });
+
+// PR #214: AI Agent Registry & Centralized Permission Management request schemas.
+// Strict objects ensure owner_id, status, provider_verified, or credential_hash can never be supplied by callers.
+const registerAgentBody = z.strictObject({
+  name: z.string().min(2).max(100),
+  provider: z.enum(AGENT_PROVIDERS).optional(),
+  agent_type: z.enum(AGENT_TYPES).optional(),
+  description: z.string().max(500).nullable().optional(),
+});
+const updateAgentBody = z.strictObject({
+  name: z.string().min(2).max(100).optional(),
+  provider: z.enum(AGENT_PROVIDERS).optional(),
+  agent_type: z.enum(AGENT_TYPES).optional(),
+  description: z.string().max(500).nullable().optional(),
+});
+const agentLifecycleReasonBody = z.strictObject({
+  reason: z.string().max(300).optional(),
+});
+const setAgentPermissionsBody = z.strictObject({
+  scopes: z.array(z.string()).optional(),
+  spend_limit: positiveLkrAmountSchema.optional(),
+  expires_at: timestampSchema.optional(),
+  revoke_all: z.boolean().optional(),
+});
 
 export type AppOptions = {
   db: Queryable;
@@ -282,8 +318,10 @@ export function buildApp(options: AppOptions): FastifyInstance {
     let inactiveAgentId: string | null = null;
     if (request.headers.authorization !== undefined) {
       const auth = await authenticateAgent(request, db);
-      if (auth.ok) caller = { kind: "agent", agentId: auth.agentId };
-      else if (auth.kind === "AGENT_INACTIVE") {
+      if (auth.ok) {
+        caller = { kind: "agent", agentId: auth.agentId };
+        await db.query("UPDATE agents SET last_activity_at = $2 WHERE id = $1", [auth.agentId, now()]).catch(() => undefined);
+      } else if (auth.kind === "AGENT_INACTIVE") {
         caller = { kind: "agent", agentId: auth.agentId };
         inactiveAgentId = auth.agentId;
       } else return reply.code(401).send({ error: "UNAUTHENTICATED" });
@@ -711,8 +749,24 @@ export function buildApp(options: AppOptions): FastifyInstance {
     // 3. The session owner and the agent must exist.
     const owner = await db.query("SELECT id FROM users WHERE id = $1", [ownerId]);
     if (owner.rows.length !== 1) return reply.code(401).send({ error: "UNAUTHENTICATED" });
-    const agent = await db.query("SELECT id FROM agents WHERE id = $1", [params.data.id]);
+    const agent = await db.query("SELECT id, owner_id, status FROM agents WHERE id = $1", [params.data.id]);
     if (agent.rows.length !== 1) return reply.code(404).send({ error: "NOT_FOUND" });
+    const agentRow = agent.rows[0]!;
+    // PR #214: enforce owner isolation for registered agents (legacy agents with owner_id IS NULL stay compatible).
+    if (typeof agentRow.owner_id === "string" && agentRow.owner_id !== ownerId) {
+      await recordAgentRegistryAudit(db, {
+        ownerId,
+        agentId: params.data.id.toLowerCase(),
+        action: "UNAUTHORIZED_ATTEMPT",
+        decision: "DENY",
+        detail: { route: "POST /api/agents/:id/grants", reason: "cross_owner_agent_access" },
+        now: now(),
+      }).catch(() => undefined);
+      return reply.code(404).send({ error: "NOT_FOUND" });
+    }
+    if (agentRow.status === "REVOKED") {
+      return reply.code(409).send({ error: "AGENT_REVOKED" });
+    }
 
     // 4. Create the grant. The issuer is set here, the tag is computed here.
     const grant = await createGrant(
@@ -777,8 +831,10 @@ export function buildApp(options: AppOptions): FastifyInstance {
     let caller: { kind: "agent"; agentId: string } | { kind: "owner"; ownerId: string };
     if (request.headers.authorization !== undefined) {
       const auth = await authenticateAgent(request, db);
-      if (auth.ok) caller = { kind: "agent", agentId: auth.agentId };
-      else if (auth.kind === "AGENT_INACTIVE") return reply.code(403).send({ error: "AGENT_INACTIVE" });
+      if (auth.ok) {
+        caller = { kind: "agent", agentId: auth.agentId };
+        await db.query("UPDATE agents SET last_activity_at = $2 WHERE id = $1", [auth.agentId, now()]).catch(() => undefined);
+      } else if (auth.kind === "AGENT_INACTIVE") return reply.code(403).send({ error: "AGENT_INACTIVE" });
       else return reply.code(401).send({ error: "UNAUTHENTICATED" });
     } else {
       const ownerId = await sessionOwner(request);
@@ -991,6 +1047,169 @@ export function buildApp(options: AppOptions): FastifyInstance {
       }
       return reply.code(200).send(result.data);
     }
+  });
+
+  // PR #214 — AI Agent Registry & Centralized Permission Management (owner session only; agent tokens get 401).
+  // Strict owner isolation: cross-owner lookups/mutations return 404 and record an UNAUTHORIZED_ATTEMPT audit entry.
+  app.post("/api/agents", async (request, reply) => {
+    const ownerId = await sessionOwner(request);
+    if (ownerId === null) return reply.code(401).send({ error: "UNAUTHENTICATED" });
+    const body = registerAgentBody.safeParse(request.body);
+    if (!body.success) return reply.code(400).send({ error: "INVALID_REQUEST" });
+    const outcome = await registerAgent(db, ownerId, body.data, { transaction: options.transaction, now });
+    if (!outcome.ok) return reply.code(outcome.status).send({ error: outcome.error, message: outcome.message });
+    request.log.info(
+      { event: "agent_registered", owner_id: ownerId, agent_id: outcome.data.agent.id, trace_id: outcome.data.trace_id },
+      "agent registered",
+    );
+    return reply.code(201).send(outcome.data);
+  });
+
+  app.get("/api/agents", async (request, reply) => {
+    const ownerId = await sessionOwner(request);
+    if (ownerId === null) return reply.code(401).send({ error: "UNAUTHENTICATED" });
+    const agents = await listOwnerAgents(db, ownerId);
+    return reply.code(200).send({ agents });
+  });
+
+  app.get("/api/agents/:id", async (request, reply) => {
+    const ownerId = await sessionOwner(request);
+    if (ownerId === null) return reply.code(401).send({ error: "UNAUTHENTICATED" });
+    const params = paramsSchema.safeParse(request.params);
+    if (!params.success) return reply.code(400).send({ error: "INVALID_REQUEST" });
+    const agent = await getOwnerAgent(db, ownerId, params.data.id);
+    if (!agent) {
+      await recordAgentRegistryAudit(db, {
+        ownerId,
+        agentId: params.data.id.toLowerCase(),
+        action: "UNAUTHORIZED_ATTEMPT",
+        decision: "DENY",
+        detail: { route: "GET /api/agents/:id", reason: "agent_not_found_or_cross_owner" },
+        now: now(),
+      }).catch(() => undefined);
+      return reply.code(404).send({ error: "NOT_FOUND" });
+    }
+    return reply.code(200).send({ agent });
+  });
+
+  app.patch("/api/agents/:id", async (request, reply) => {
+    const ownerId = await sessionOwner(request);
+    if (ownerId === null) return reply.code(401).send({ error: "UNAUTHENTICATED" });
+    const params = paramsSchema.safeParse(request.params);
+    const body = updateAgentBody.safeParse(request.body);
+    if (!params.success || !body.success) return reply.code(400).send({ error: "INVALID_REQUEST" });
+    const outcome = await updateOwnerAgent(db, ownerId, params.data.id, body.data, { transaction: options.transaction, now });
+    if (!outcome.ok) {
+      if (outcome.status === 404) {
+        await recordAgentRegistryAudit(db, {
+          ownerId,
+          agentId: params.data.id.toLowerCase(),
+          action: "UNAUTHORIZED_ATTEMPT",
+          decision: "DENY",
+          detail: { route: "PATCH /api/agents/:id", reason: "agent_not_found_or_cross_owner" },
+          now: now(),
+        }).catch(() => undefined);
+      }
+      return reply.code(outcome.status).send({ error: outcome.error, message: outcome.message });
+    }
+    request.log.info(
+      { event: "agent_updated", owner_id: ownerId, agent_id: outcome.data.agent.id, trace_id: outcome.data.trace_id },
+      "agent updated",
+    );
+    return reply.code(200).send(outcome.data);
+  });
+
+  const handleAgentTransition = (action: "suspend" | "reactivate" | "revoke") => async (request: FastifyRequest, reply: import("fastify").FastifyReply) => {
+    const ownerId = await sessionOwner(request);
+    if (ownerId === null) return reply.code(401).send({ error: "UNAUTHENTICATED" });
+    const params = paramsSchema.safeParse(request.params);
+    const body = agentLifecycleReasonBody.safeParse(request.body ?? {});
+    if (!params.success || !body.success) return reply.code(400).send({ error: "INVALID_REQUEST" });
+    const outcome = await transitionOwnerAgentStatus(db, ownerId, params.data.id, action, {
+      transaction: options.transaction,
+      integrityKey,
+      now,
+      reason: body.data.reason,
+    });
+    if (!outcome.ok) {
+      if (outcome.status === 404) {
+        await recordAgentRegistryAudit(db, {
+          ownerId,
+          agentId: params.data.id.toLowerCase(),
+          action: "UNAUTHORIZED_ATTEMPT",
+          decision: "DENY",
+          detail: { route: `POST /api/agents/:id/${action}`, reason: "agent_not_found_or_cross_owner" },
+          now: now(),
+        }).catch(() => undefined);
+      }
+      return reply.code(outcome.status).send({ error: outcome.error, message: outcome.message });
+    }
+    request.log.info(
+      { event: `agent_${action}`, owner_id: ownerId, agent_id: outcome.data.agent.id, trace_id: outcome.data.trace_id },
+      `agent ${action}`,
+    );
+    return reply.code(200).send(outcome.data);
+  };
+
+  app.post("/api/agents/:id/suspend", handleAgentTransition("suspend"));
+  app.post("/api/agents/:id/reactivate", handleAgentTransition("reactivate"));
+  app.post("/api/agents/:id/revoke", handleAgentTransition("revoke"));
+
+  app.get("/api/agents/:id/permissions", async (request, reply) => {
+    const ownerId = await sessionOwner(request);
+    if (ownerId === null) return reply.code(401).send({ error: "UNAUTHENTICATED" });
+    const params = paramsSchema.safeParse(request.params);
+    if (!params.success) return reply.code(400).send({ error: "INVALID_REQUEST" });
+    const outcome = await getOwnerAgentPermissions(db, ownerId, params.data.id, integrityKey, now());
+    if (!outcome.ok) {
+      if (outcome.status === 404) {
+        await recordAgentRegistryAudit(db, {
+          ownerId,
+          agentId: params.data.id.toLowerCase(),
+          action: "UNAUTHORIZED_ATTEMPT",
+          decision: "DENY",
+          detail: { route: "GET /api/agents/:id/permissions", reason: "agent_not_found_or_cross_owner" },
+          now: now(),
+        }).catch(() => undefined);
+      }
+      return reply.code(outcome.status).send({ error: outcome.error, message: outcome.message });
+    }
+    return reply.code(200).send(outcome.data);
+  });
+
+  app.put("/api/agents/:id/permissions", async (request, reply) => {
+    const ownerId = await sessionOwner(request);
+    if (ownerId === null) return reply.code(401).send({ error: "UNAUTHENTICATED" });
+    const params = paramsSchema.safeParse(request.params);
+    const body = setAgentPermissionsBody.safeParse(request.body);
+    if (!params.success || !body.success) return reply.code(400).send({ error: "INVALID_REQUEST" });
+    const outcome = await setOwnerAgentPermissions(db, ownerId, params.data.id, body.data, {
+      transaction: options.transaction,
+      integrityKey,
+      now,
+    });
+    if (!outcome.ok) {
+      if (outcome.status === 404) {
+        await recordAgentRegistryAudit(db, {
+          ownerId,
+          agentId: params.data.id.toLowerCase(),
+          action: "UNAUTHORIZED_ATTEMPT",
+          decision: "DENY",
+          detail: { route: "PUT /api/agents/:id/permissions", reason: "agent_not_found_or_cross_owner" },
+          now: now(),
+        }).catch(() => undefined);
+      }
+      return reply.code(outcome.status).send({
+        error: outcome.error,
+        message: outcome.message,
+        ...(outcome.problems ? { problems: outcome.problems } : {}),
+      });
+    }
+    request.log.info(
+      { event: "agent_permissions_updated", owner_id: ownerId, agent_id: params.data.id.toLowerCase(), trace_id: outcome.data.trace_id },
+      "agent permissions updated",
+    );
+    return reply.code(200).send(outcome.data);
   });
 
   return app;
