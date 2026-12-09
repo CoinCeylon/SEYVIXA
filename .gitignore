@@ -46,6 +46,8 @@ docs/*
 !docs/prompts/**
 !docs/implementation/
 !docs/implementation/**
+!docs/architecture/
+!docs/architecture/**
 !docs/strategy/
 !docs/strategy/**
 !docs/demos/
