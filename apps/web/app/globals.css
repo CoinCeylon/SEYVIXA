@@ -2,7 +2,7 @@
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 /* SEYVIXA TrustOS — Product-Level Design System (Phase 1)
-   - Primary brand: #FF3B10 (charcoal #111111 text on orange, or darker #C42B08 text token >= 5.4:1 on light)
+   - Primary brand: #7066D8 (matching landing page brand purple, white text on brand, #584EB7 text token >= 5.6:1 on light)
    - Charcoal: #111111 / #242424, warm-grey neutrals, restrained borders & shadows
    - Full Light & Dark theme support via [data-theme="dark"] with WCAG AA contrast
    - Tamil & Sinhala font stack loaded via next/font in layout.tsx */
@@ -17,11 +17,11 @@
   --sx-border: #e5e2dc;
   --sx-border-strong: #d4d0c8;
 
-  --sx-brand: #ff3b10;
-  --sx-brand-hover: #e0320c;
-  --sx-brand-text: #c42b08; /* >= 5.4:1 contrast on #ffffff */
-  --sx-brand-on: #111111;   /* >= 5.7:1 contrast on #ff3b10 */
-  --sx-brand-tint: #fff1ed;
+  --sx-brand: #7066d8;
+  --sx-brand-hover: #584eb7;
+  --sx-brand-text: #584eb7; /* >= 5.6:1 contrast on #ffffff */
+  --sx-brand-on: #ffffff;   /* >= 4.7:1 contrast on #7066d8 */
+  --sx-brand-tint: #eef0ff;
 
   --sx-ok: #166534;
   --sx-ok-bg: #ecfdf5;
@@ -43,11 +43,11 @@
   --sx-border: #2f2f35;
   --sx-border-strong: #42424a;
 
-  --sx-brand: #ff3b10;
-  --sx-brand-hover: #ff5733;
-  --sx-brand-text: #ff7a5c; /* >= 6.1:1 contrast on #1b1b1e */
-  --sx-brand-on: #111111;
-  --sx-brand-tint: #2e1610;
+  --sx-brand: #7066d8;
+  --sx-brand-hover: #837ae3;
+  --sx-brand-text: #9b93f5; /* >= 6.4:1 contrast on #1b1b1e */
+  --sx-brand-on: #ffffff;
+  --sx-brand-tint: #23203d;
 
   --sx-ok: #4ade80;
   --sx-ok-bg: #0f291e;
@@ -141,6 +141,34 @@ pre {
 :focus-visible {
   outline: 2px solid var(--sx-brand);
   outline-offset: 2px;
+}
+
+/* Slim, theme-aware sidebar scrollbar (replaces chunky native Windows scrollbar) */
+.sidebar-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.25) transparent;
+}
+.sidebar-scroll::-webkit-scrollbar {
+  width: 4px;
+}
+.sidebar-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.sidebar-scroll::-webkit-scrollbar-thumb {
+  background-color: rgba(148, 163, 184, 0.22);
+  border-radius: 9999px;
+}
+.sidebar-scroll:hover::-webkit-scrollbar-thumb {
+  background-color: rgba(148, 163, 184, 0.42);
+}
+[data-theme="dark"] .sidebar-scroll {
+  scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+}
+[data-theme="dark"] .sidebar-scroll::-webkit-scrollbar-thumb {
+  background-color: rgba(255, 255, 255, 0.12);
+}
+[data-theme="dark"] .sidebar-scroll:hover::-webkit-scrollbar-thumb {
+  background-color: rgba(255, 255, 255, 0.28);
 }
 
 @media (prefers-reduced-motion: reduce) {

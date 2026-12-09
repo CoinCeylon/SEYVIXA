@@ -164,100 +164,98 @@ export default function AppShell({ children }: { children: ReactNode }) {
 
   const sidebarContent = (isMobileDrawer: boolean) => (
     <div className="flex h-full flex-col justify-between">
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        {/* Brand Header */}
-        <div className="flex h-14 items-center justify-between border-b border-border px-3">
-          <Link href="/ai" className="flex items-center gap-2.5 min-w-0" title="SEYVIXA TrustOS">
-            <div
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-brand text-brand-on font-mono text-xs font-extrabold"
-              aria-hidden="true"
-            >
-              SX
-            </div>
-            {(!collapsed || isMobileDrawer) && (
-              <span className="truncate text-sm font-bold tracking-tight text-foreground">
-                SEYVIXA <span className="font-semibold text-brand-text">TrustOS</span>
-              </span>
-            )}
-          </Link>
-          {isMobileDrawer ? (
-            <button
-              type="button"
-              onClick={() => setMobileOpen(false)}
-              aria-label="Close navigation drawer"
-              className="inline-flex h-8 w-8 items-center justify-center rounded border border-border text-muted-foreground hover:text-foreground"
-            >
-              ✕
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={toggleSidebarCollapsed}
-              aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-              title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-              className="hidden h-7 w-7 items-center justify-center rounded border border-border text-xs text-muted-foreground hover:bg-muted hover:text-foreground lg:inline-flex"
-            >
-              {collapsed ? '»' : '«'}
-            </button>
+      {/* Brand Header (pinned at top) */}
+      <div className="flex h-14 shrink-0 items-center justify-between border-b border-border px-3">
+        <Link href="/ai" className="flex items-center gap-2.5 min-w-0" title="SEYVIXA TrustOS">
+          <div
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-brand text-brand-on font-mono text-xs font-extrabold"
+            aria-hidden="true"
+          >
+            SX
+          </div>
+          {(!collapsed || isMobileDrawer) && (
+            <span className="truncate text-sm font-bold tracking-tight text-foreground">
+              SEYVIXA <span className="font-semibold text-brand-text">TrustOS</span>
+            </span>
           )}
-        </div>
-
-        {/* 5-Group Collapsible Navigation */}
-        <nav aria-label="Main navigation" className="space-y-3 p-2">
-          {visibleGroups.map((group) => {
-            const isOpen = openGroups[group.id] ?? true;
-            return (
-              <div key={group.id} className="space-y-0.5">
-                {(!collapsed || isMobileDrawer) ? (
-                  <button
-                    type="button"
-                    onClick={() => toggleGroup(group.id)}
-                    aria-expanded={isOpen}
-                    className="flex w-full items-center justify-between rounded px-2 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground hover:text-foreground"
-                  >
-                    <span>{group.label}</span>
-                    <span aria-hidden="true">{isOpen ? '▾' : '▸'}</span>
-                  </button>
-                ) : (
-                  <div className="my-1 border-t border-border" role="separator" />
-                )}
-
-                {(isOpen || (collapsed && !isMobileDrawer)) && (
-                  <ul className="space-y-0.5">
-                    {group.items.map((item) => {
-                      const active =
-                        pathname === item.href ||
-                        (item.href !== '/ai' && pathname.startsWith(`${item.href}/`));
-                      return (
-                        <li key={item.id}>
-                          <Link
-                            href={item.href}
-                            title={item.label}
-                            aria-current={active ? 'page' : undefined}
-                            className={`flex min-h-9 items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[13px] font-medium transition-colors ${
-                              collapsed && !isMobileDrawer ? 'justify-center' : ''
-                            } ${
-                              active
-                                ? 'bg-brand-tint text-brand-text font-semibold'
-                                : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-                            }`}
-                          >
-                            <GroupIcon groupId={group.id} />
-                            {(!collapsed || isMobileDrawer) && <span className="truncate">{item.label}</span>}
-                          </Link>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </div>
-            );
-          })}
-        </nav>
+        </Link>
+        {isMobileDrawer ? (
+          <button
+            type="button"
+            onClick={() => setMobileOpen(false)}
+            aria-label="Close navigation drawer"
+            className="inline-flex h-8 w-8 items-center justify-center rounded border border-border text-muted-foreground hover:text-foreground"
+          >
+            ✕
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={toggleSidebarCollapsed}
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            className="hidden h-7 w-7 items-center justify-center rounded border border-border text-xs text-muted-foreground hover:bg-muted hover:text-foreground lg:inline-flex"
+          >
+            {collapsed ? '»' : '«'}
+          </button>
+        )}
       </div>
 
+      {/* 5-Group Collapsible Navigation (compact + slim custom scrollbar) */}
+      <nav aria-label="Main navigation" className="sidebar-scroll min-h-0 flex-1 overflow-y-auto space-y-2 p-2">
+        {visibleGroups.map((group) => {
+          const isOpen = openGroups[group.id] ?? true;
+          return (
+            <div key={group.id} className="space-y-0.5">
+              {(!collapsed || isMobileDrawer) ? (
+                <button
+                  type="button"
+                  onClick={() => toggleGroup(group.id)}
+                  aria-expanded={isOpen}
+                  className="flex w-full items-center justify-between rounded px-2 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground hover:text-foreground"
+                >
+                  <span>{group.label}</span>
+                  <span aria-hidden="true">{isOpen ? '▾' : '▸'}</span>
+                </button>
+              ) : (
+                <div className="my-1 border-t border-border" role="separator" />
+              )}
+
+              {(isOpen || (collapsed && !isMobileDrawer)) && (
+                <ul className="space-y-0.5">
+                  {group.items.map((item) => {
+                    const active =
+                      pathname === item.href ||
+                      (item.href !== '/ai' && pathname.startsWith(`${item.href}/`));
+                    return (
+                      <li key={item.id}>
+                        <Link
+                          href={item.href}
+                          title={item.label}
+                          aria-current={active ? 'page' : undefined}
+                          className={`flex min-h-8 items-center gap-2 rounded-md px-2.5 py-1 text-[12.5px] font-medium transition-colors ${
+                            collapsed && !isMobileDrawer ? 'justify-center' : ''
+                          } ${
+                            active
+                              ? 'bg-brand-tint text-brand-text font-semibold'
+                              : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                          }`}
+                        >
+                          <GroupIcon groupId={group.id} />
+                          {(!collapsed || isMobileDrawer) && <span className="truncate">{item.label}</span>}
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          );
+        })}
+      </nav>
+
       {/* Footer: Owner Session */}
-      <div className="border-t border-border p-2.5 space-y-2">
+      <div className="shrink-0 border-t border-border p-2 space-y-1.5">
         {(!collapsed || isMobileDrawer) && (
           <div className="flex items-center justify-between rounded border border-border bg-muted px-2.5 py-1">
             <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Role</span>
@@ -267,7 +265,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
         <Link
           href={`/login?next=${encodeURIComponent(pathname || '/ai')}`}
           title="Owner sign-in"
-          className="flex min-h-9 items-center justify-center gap-2 rounded-md border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-muted"
+          className="flex min-h-8 items-center justify-center gap-2 rounded-md border border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground hover:bg-muted"
         >
           <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-tint font-mono text-[10px] font-bold text-brand-text">
             OW
@@ -283,7 +281,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
       {/* Desktop Sidebar */}
       <aside
         className={`hidden h-full shrink-0 border-r border-border bg-card lg:block transition-[width] duration-150 ${
-          collapsed ? 'w-16' : 'w-64'
+          collapsed ? 'w-16' : 'w-56'
         }`}
       >
         {sidebarContent(false)}
