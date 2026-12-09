@@ -69,6 +69,9 @@ export default function BudgetGauge({
             <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 border border-emerald-100">
               Row Locks Active
             </span>
+            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700 border border-slate-200">
+              Internal Ledger
+            </span>
           </h2>
           <p className="mt-0.5 text-xs text-slate-500">
             Real-time financial authority tracking, concurrency row locks, and idempotent reservations.
