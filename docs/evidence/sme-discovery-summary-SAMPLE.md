@@ -1,125 +1,115 @@
-# SEYVIXA – SME Discovery Interview Summary (SAMPLE / SIMULATED EXAMPLE)
+# SIMULATED DATA – NOT REAL INTERVIEW EVIDENCE
 
-> **WARNING — SAMPLE / SIMULATED DOCUMENT ONLY — NOT REAL INTERVIEW EVIDENCE.**
+## SEYVIXA – SME Discovery Interview Summary (Consolidated Sample Report)
+
+> **WARNING: SIMULATED DATA – NOT REAL INTERVIEW EVIDENCE.**
 >
-> This file is an **illustrative formatting example** created because `0` genuine interviews are currently recorded in [`docs/evidence/interview-log.md`](interview-log.md) (as of 2026-12-09).
-> - **Do not** copy these simulated rows into `docs/evidence/interview-log.md`.
-> - **Do not** cite these numbers in the pitch deck, demo video, or Blueprint §16 evidence line.
-> - Replace this example with real human responses in [`docs/evidence/sme-discovery-summary.md`](sme-discovery-summary.md) once genuine interviews (I1, I2, I3, T10.2) are completed.
+> This consolidated report summarises **three fictional hospitality-sector sample records** created strictly as a demonstration dataset for T10.2 because `0` genuine interviews are currently recorded in [`docs/evidence/interview-log.md`](interview-log.md).
+> - **Source sample records:** [`P01-sample.md`](simulated-interviews/P01-sample.md) (Small Hotel Owner), [`P02-sample.md`](simulated-interviews/P02-sample.md) (Guesthouse Owner), [`P03-sample.md`](simulated-interviews/P03-sample.md) (Hospitality Procurement Officer).
+> - **Official real-evidence summary (unchanged, `0` real interviews):** [`docs/evidence/sme-discovery-summary.md`](sme-discovery-summary.md).
+> - **Do not** copy simulated rows into `docs/evidence/interview-log.md`, **do not** invent participant consent or quotations, and **do not** cite these figures in the pitch deck or Blueprint §16 evidence line.
 
 ---
 
-### 1. Interview Overview *(Simulated Sample)*
+### 1. Interview Overview *(Simulated Dataset)*
 
-- **Number of sample (simulated) interviews:** `3` *(0 genuine interviews)*
-- **Simulated participant roles:** Hotel Owner, Guesthouse Owner, Procurement Officer
-- **Simulated business types:** Small Hotel, Guesthouse, Small Hospitality Business
-- **Interview dates:** `not given` *(simulated example; no real interviews conducted)*
-- **Privacy compliance (Decision D23):** Role and business type only; no personal names, phone numbers, business names, or unpermitted quotes.
+| Sample ID | Role (D23 Anonymised) | Business Type | Source Record | Consent / Quotes |
+|---|---|---|---|---|
+| `P01` | Small Hotel Owner | Small Hotel | [`P01-sample.md`](simulated-interviews/P01-sample.md) | Not applicable (simulated — none) |
+| `P02` | Guesthouse Owner | Guesthouse | [`P02-sample.md`](simulated-interviews/P02-sample.md) | Not applicable (simulated — none) |
+| `P03` | Hospitality Procurement Officer | Small Hospitality Business | [`P03-sample.md`](simulated-interviews/P03-sample.md) | Not applicable (simulated — none) |
 
----
-
-### 2. What We Learned *(Simulated Sample — Blueprint §15.2 Q1–Q2)*
-
-The illustrative sample responses depict small hospitality businesses managing supplier procurement through WhatsApp messages, phone calls, and manual records. In smaller properties, the owner retains final purchasing authority while staff gather quotations and coordinate with suppliers. Spreadsheets or notebooks are used to track orders and invoices, without a centralised approval or procurement ledger. Participants in the sample emphasise checking supplier reliability, delivery terms, and prior transaction history before approving spend.
+- **Number of simulated records:** `3` (`0` genuine interviews conducted)
+- **Interview dates:** `not given` *(simulated dataset)*
 
 ---
 
-### 3. Main Problems Identified *(Simulated Sample — Blueprint §15.2 Q3 & Q6)*
+### 2. What We Learned *(Simulated — Blueprint §15.2 Q1–Q2)*
 
-The following pain points appear in the illustrative sample responses (not verified customer evidence):
-
-- **Manual procurement processes:** Supplier quotations arrive across disconnected channels (WhatsApp, phone, paper).
-- **Duplicate purchases:** Multiple staff members can accidentally place overlapping orders for the same stock.
-- **Limited approval tracking:** Lack of a clear record showing who authorised a specific purchase and under what terms.
-- **Supplier verification gaps:** Difficulty confirming supplier reliability and credentials consistently.
-- **Fragmented financial records:** Quotations, invoices, and payment records are scattered, complicating audits and disputes.
-- **Unauthorised purchasing:** Purchases can occur outside the owner's intended spending limits or approval rules.
+Across `P01`–`P03`, small hospitality procurement relies on fragmented, manual channels (WhatsApp threads, phone calls, emails, notebooks, and ad-hoc spreadsheets). Owners hold informal final approval authority while staff collect supplier quotes, but spending limits are communicated verbally rather than enforced programmatically. Checking supplier reliability, delivery days, and quotation consistency before approving spend is a recurring manual bottleneck.
 
 ---
 
-### 4. Financial Impact *(Simulated Sample — Blueprint §15.2 Q7)*
+### 3. Main Problems Identified *(Simulated — Blueprint §15.2 Q3 & Q6)*
 
-> **Notice:** All figures below are **fictional sample values**, not real business records.
+- **Manual, fragmented procurement (`P01`, `P02`, `P03`):** Supplier quotes and approvals are scattered across messaging apps, calls, and spreadsheets.
+- **Duplicate & overlapping purchases (`P01`, `P02`):** Multiple staff members can place redundant orders during shift handovers or owner absences.
+- **Uncontrolled spending & quote drift (`P01`, `P03`):** Price increases or mid-thread quote revisions can go unnoticed without version binding and hard budget ceilings.
+- **Supplier verification gaps (`P02`, `P03`):** Urgent purchases from unverified vendors expose businesses to inflated pricing or unreliable delivery.
+- **Weak audit & dispute evidence (`P01`, `P02`, `P03`):** Lack of a single tamper-evident record linking the original quote, exact approved total, and settlement proof.
 
-| Sample Participant (D23 Anonymised) | Simulated Incident Cost (LKR) | Simulated Resolution Time |
-|---|---:|---:|
-| Hotel Owner (Small Hotel) | LKR 12,500 | 3 days |
-| Guesthouse Owner (Guesthouse) | LKR 8,500 | 2 days |
-| Procurement Officer (Small Hospitality Business) | LKR 15,000 | 4 days |
+---
 
-**Verified Arithmetic on Sample Figures (`n = 3` simulated rows):**
-- **Total simulated incident costs:** `12,500 + 8,500 + 15,000 = LKR 36,000`
+### 4. Financial Impact *(Simulated — Blueprint §15.2 Q7)*
+
+> **SIMULATED DATA – NOT REAL INTERVIEW EVIDENCE:** Figures below are fictional example inputs only.
+
+| Sample ID | Role | Simulated Incident Cost (LKR) | Simulated Resolution Time |
+|---|---|---:|---:|
+| `P01` | Small Hotel Owner | LKR 12,500 | 3 days |
+| `P02` | Guesthouse Owner | LKR 8,500 | 2 days |
+| `P03` | Hospitality Procurement Officer | LKR 15,000 | 4 days |
+
+**Verified Arithmetic (`n = 3` simulated records):**
+- **Total simulated incident cost:** `12,500 + 8,500 + 15,000 = LKR 36,000`
 - **Average simulated incident cost:** `36,000 / 3 = LKR 12,000`
 - **Average simulated resolution time:** `(3 + 2 + 4) / 3 = 3 days`
-- **Missing real data:** Actual incident costs and resolution times from real SMEs are `not given`.
+- **Actual real-world SME incident data:** `not given` (pending real interviews).
 
 ---
 
-### 5. Willingness to Pay *(Simulated Sample — Blueprint §15.2 Q8)*
+### 5. Willingness to Pay *(Simulated — Blueprint §15.2 Q8)*
 
-| Sample Participant (D23 Anonymised) | Simulated Willingness to Pay | Simulated Monthly Fee (LKR) |
-|---|---|---:|
-| Hotel Owner (Small Hotel) | Yes | LKR 3,000 |
-| Guesthouse Owner (Guesthouse) | Yes | LKR 2,000 |
-| Procurement Officer (Small Hospitality Business) | `not given` | `not given` |
+| Sample ID | Role | Simulated Willingness to Pay | Simulated Monthly Fee (LKR) |
+|---|---|---|---:|
+| `P01` | Small Hotel Owner | Yes | LKR 3,000 |
+| `P02` | Guesthouse Owner | Yes | LKR 2,000 |
+| `P03` | Hospitality Procurement Officer | `not given` | `not given` |
 
-**Observations:** Two of the three simulated respondents indicated willingness to pay (`LKR 3,000` and `LKR 2,000` per month; one `not given`). Because these values are simulated and `n = 2` numeric entries is not a market sample, **no market pricing conclusions** may be drawn.
-
----
-
-### 6. Acceptance of AI-Assisted Procurement *(Simulated Sample — Blueprint §15.2 Q4–Q6)*
-
-In the illustrative responses, participants are open to AI assistance when strict guardrails and human approval remain mandatory:
-- **Acceptable AI assistance:** Comparing supplier quotations, discovering suitable suppliers, drafting structured purchase recommendations, organising procurement records, and flagging unusual or duplicate requests.
-- **Unacceptable AI autonomy:** Independently authorising or executing financial transactions, or accessing restricted confidential business records (Blueprint §15.2 Q4 — e.g. payroll or private financial files).
-- **Non-negotiable control:** The business owner retains final approval authority, backed by tamper-evident audit and dispute records (Blueprint §15.2 Q6).
+In this fictional dataset, the two owner personas (`P01`, `P02`) indicate willingness to pay (`LKR 3,000/month` and `LKR 2,000/month`), while the procurement officer (`P03`) defers pricing authority (`not given`). No real market pricing conclusions may be drawn until genuine interviews are completed.
 
 ---
 
-### 7. Staff and Software Permissions *(Simulated Sample — Blueprint §15.2 Q9)*
+### 6. Acceptance of AI-Assisted Procurement & Permission Concerns *(Simulated — Blueprint §15.2 Q4–Q6)*
 
-The illustrative responses favour applying consistent spending limits and approval rules across employees, software tools, and AI agents:
-- Employees must stay within assigned spending limits.
-- AI agents must never bypass owner approval.
-- Every purchasing request and decision must be logged for owner review and audit history.
-
-**Claim boundary (Blueprint §16 & `AI_CONTEXT.md`):** SEYVIXA's current MVP enforces permissions **only for its two AI agents** (Procurement Agent and Finance Agent). Extending identical controls to human staff and general software is planned future work (Stage 2) and is not built today.
+- **Desired AI assistance (`P01`, `P02`, `P03`):** Supplier discovery, side-by-side quotation comparison, quote revision/tamper checks, duplicate detection, and structured purchase recommendation drafting.
+- **Hard AI permission concerns (Q4):** Strict isolation from confidential business records — specifically payroll (`payroll.csv`), owner bank credentials, guest identity records, tax filings, and private corporate-rate/rebate agreements.
+- **Non-negotiable human approval requirement (Q5):** AI must never independently authorise or execute financial commitments. Final owner approval bound to the exact supplier, quote revision, and total amount is mandatory.
 
 ---
 
-### 8. What Surprised Us *(Simulated Sample)*
+### 7. Staff and Software Permissions *(Simulated — Blueprint §15.2 Q9)*
 
-In the illustrative responses, two points stand out as hypotheses to test in real interviews:
-1. Resistance is directed at **unauthorised financial execution**, not at AI assisting with supplier research and quotation comparison.
-2. Reliable, dispute-ready **purchasing and audit records** are valued as highly as finding the lowest supplier price.
+All three simulated roles expect consistent spending ceilings, role-based limits, and immutable audit trails across employees, software tools, and AI agents.
+
+**Blueprint §16 / `AI_CONTEXT.md` Claim Boundary:** SEYVIXA's current MVP enforces permissions **only for its two AI agents** (Procurement Agent and Finance Agent). Extending identical controls to human staff and general software is planned future work (Stage 2) and is not built today.
 
 ---
 
-### 9. Changes to SEYVIXA *(Hypotheses to Validate — Not Yet Customer-Validated)*
+### 8. What Surprised Us *(Simulated Hypotheses to Test)*
 
-Because all rows in this document are simulated, **every item below is an unvalidated recommendation requiring real interview confirmation**:
+1. Participants in the sample welcome AI assistance for tedious sourcing and quote comparison when an **external deterministic policy boundary** prevents unauthorised spend.
+2. **Auditability and quote-integrity tracking** (preventing silent price revisions and proving what was approved) rank alongside cost savings as primary value drivers.
 
-| # | Recommended Product Focus | Status | Alignment with SEYVIXA Architecture |
+---
+
+### 9. Product Implications & Recommendations *(Unvalidated Hypotheses — Require Real Interviews)*
+
+| # | Recommendation / Product Implication | Validation Status | SEYVIXA Alignment |
 |---|---|---|---|
-| 1 | Side-by-side supplier comparison (price, delivery, QuoteShield) | Needs real validation | Supported on Screen 1 (`/workspace`) & SourceX AI (`/ai/sourcex`). |
-| 2 | Mandatory human-in-the-loop owner approval | Needs real validation | Enforced via CIP-30 action-hash signing on Screen 2 (`/trust`). |
-| 3 | Atomic spending limits & duplicate-spend prevention | Needs real validation | Enforced server-side via PostgreSQL row locks (`BudgetGuard`). |
-| 4 | Immutable audit trail & offline-verifiable receipts | Needs real validation | Gateway `policy_events` + Ed25519 `receipt.v0` & `tools/verifier`. |
-| 5 | Supplier credential & eligibility verification | Needs real validation | Midnight eligibility check (currently simulated issuer, Blueprint §13). |
-| 6 | Clear procurement & approval dashboard | Needs real validation | 3-screen console + AI Intelligence Overview (`/ai`). |
-| 7 | Role-based spending limits for staff & software | Future work (not in MVP) | Planned Stage 2 extension; only AI agents enforced in MVP. |
-
-Positioning note: Present SEYVIXA as a **bounded, owner-controlled AI procurement trust layer**, not an autonomous purchasing system.
+| 1 | Side-by-side supplier comparison (price, delivery, QuoteShield status) | Hypothesis (needs real interviews) | Screen 1 (`/workspace`), SourceX AI (`/ai/sourcex`), QuoteShield AI (`/ai/quoteshield`) |
+| 2 | Mandatory human-in-the-loop owner approval bound to canonical action hash | Hypothesis (needs real interviews) | Screen 2 (`/trust`) CIP-30 wallet approval (`POST /api/approvals`) |
+| 3 | Atomic budget ceilings & duplicate-spend prevention | Hypothesis (needs real interviews) | `BudgetGuard` PostgreSQL row locks (`services/budget`) |
+| 4 | Hard out-of-model file/scope isolation (`payroll.csv` blocked) | Hypothesis (needs real interviews) | Policy Gateway (`apps/api/src/policy.ts`) |
+| 5 | Immutable audit trail & standalone verifiable receipts | Hypothesis (needs real interviews) | `policy_events` + Ed25519 `receipt.v0` & `tools/verifier` |
+| 6 | Privacy-preserving supplier eligibility verification | Hypothesis (needs real interviews) | Midnight eligibility contract (currently simulated issuer, Blueprint §13) |
+| 7 | Unified RBAC for staff & software beyond AI agents | Future Stage 2 scope (not in MVP) | Planned roadmap item (Blueprint §15.4) |
 
 ---
 
 ### 10. Limitations
 
-- **Simulated data only:** All 3 interviews, LKR figures, and opinions in this file are fictional examples and **must not** be presented as real customer feedback or market validation.
-- **Zero real geographical/business coverage:** No real Sri Lankan hotel owners, guesthouse owners, accountants, or procurement staff were interviewed for this sample.
-- **Prototype boundaries (Blueprint §15.5 & §16):**
-  - Cardano Preprod escrow is a **buyer-controlled prototype** using test ADA (zero monetary value; no LKR/ADA conversion; does not verify physical delivery).
-  - Midnight supplier eligibility uses a **simulated issuer** in the prototype.
-  - Only AI agents are enforced in the current MVP.
-- **Required replacement:** Conduct genuine interviews (I1, I2, I3, T10.2), log anonymised real responses in [`docs/evidence/interview-log.md`](interview-log.md), and populate [`docs/evidence/sme-discovery-summary.md`](sme-discovery-summary.md) with real evidence.
+- **SIMULATED DATA – NOT REAL INTERVIEW EVIDENCE:** All 3 records (`P01`–`P03`) and calculations are fictional demonstration data and provide **zero** market validation.
+- **No fabricated consent or quotes:** No real human consent was collected and no direct quotations are included.
+- **Prototype boundaries (Blueprint §15.5 & §16):** Cardano Preprod escrow is a buyer-controlled prototype (test ADA has zero monetary value; no LKR/ADA conversion; no physical delivery verification); Midnight supplier eligibility uses a simulated issuer; only AI agents are enforced in the MVP.
+- **Required next step:** Use [`docs/evidence/sme-interview-guide.md`](sme-interview-guide.md) to conduct 3–5 real interviews, log anonymised real answers in [`docs/evidence/interview-log.md`](interview-log.md), and replace `not given` entries in [`docs/evidence/sme-discovery-summary.md`](sme-discovery-summary.md).
