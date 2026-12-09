@@ -657,5 +657,54 @@ describe("T5.5 — Midnight Supplier Verification Service & Replay Protection", 
       assert.equal(downRes.data.valid, false);
       assert.match(downRes.data.reason ?? "", /unreachable/i);
     });
+
+    it("matches real Midnight Preview Ledger 9 serialized state encoding UUID as 16-byte hex inside Bytes<32>", async () => {
+      const { db } = createMockDb();
+      const ch = await issueChallenge(db, {
+        ownerId: OWNER_ID,
+        procurementId: PROCUREMENT_ID,
+        supplierId: SUPPLIER_A_ID,
+        now: NOW,
+      });
+      assert.equal(ch.kind, "CHALLENGE_ISSUED");
+
+      const contractAddr = "0845581b9ea04ebc86594245ce5e4003c87527bda9cb169ecd62ce8a98ea3317";
+      const txHash = "905dd95eb8e401210d31133f2272cefea584843e64b4e031b2aa62180fb58607";
+      const supplierUuidHex = SUPPLIER_A_ID.replace(/-/g, "").toLowerCase();
+      const serializedStateHex = `6d69646e696768743a636f6e74726163742d73746174655b76385d3a${supplierUuidHex}0000${ch.data.challenge_nonce}`;
+
+      const verifier = createMidnightPreviewVerifier({
+        indexerUrl: "https://indexer.preview.midnight.network/api/v4/graphql",
+        contractAddress: contractAddr,
+        fetch: async () =>
+          new Response(
+            JSON.stringify({
+              data: {
+                transactions: [
+                  {
+                    hash: txHash,
+                    contractActions: [{ address: contractAddr, state: serializedStateHex }],
+                  },
+                ],
+              },
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          ),
+      });
+
+      const res = await verifyProof(db, {
+        ownerId: OWNER_ID,
+        procurementId: PROCUREMENT_ID,
+        supplierId: SUPPLIER_A_ID,
+        challengeId: ch.data.challenge_id,
+        proof: { tx_hash: txHash },
+        now: NOW,
+        midnightVerifier: verifier,
+      });
+      assert.equal(res.kind, "VERIFIED");
+      assert.equal(res.data.valid, true);
+      assert.equal(res.data.verification_level, 1);
+      assert.equal(res.data.midnight_tx_hash, txHash);
+    });
   });
 });
