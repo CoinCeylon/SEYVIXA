@@ -555,7 +555,72 @@ export async function decideAgentExecutionSession(
     return { ok: true, session: updated! };
   }
 
-  // APPROVE -> APPROVED -> EXECUTING -> COMPLETED (revalidating policy & budget at execution time)
+  // APPROVE -> Revalidate policy, quote authenticity & supplier verification at execution time (fixes VULN-3 TOCTOU)
+  const failToctou = async (reasonCode: string, message: string): Promise<RunnerResult> => {
+    if (deps.budget && session.reservationId) {
+      await deps.budget.release(session.reservationId);
+    }
+    await db.query(
+      `UPDATE agent_execution_sessions
+          SET status = 'FAILED',
+              current_step = 'EXECUTION_REVALIDATION_FAILED',
+              last_error = $2,
+              updated_at = $3
+        WHERE id = $1`,
+      [cleanSessionId, `${reasonCode}: ${message}`, now],
+    );
+    await appendLog(db, {
+      sessionId: cleanSessionId,
+      traceId: session.traceId,
+      ownerId: cleanOwnerId,
+      stepName: "EXECUTION_REVALIDATION_FAILED",
+      level: "AUDIT",
+      message: `Execution blocked by TOCTOU revalidation (${reasonCode}): ${message}`,
+      detail: { reason_code: reasonCode, released_reservation_id: session.reservationId },
+    });
+    return { ok: false, status: 409, error: reasonCode, message };
+  };
+
+  if (!session.agentId || !session.selectedSupplierId || !session.selectedQuoteId) {
+    return failToctou("INCOMPLETE_PROPOSAL_STATE", "Session is missing agent, supplier, or quote binding");
+  }
+
+  const proposedAmountLkr = String((session.recommendation as Record<string, unknown> | null)?.amount_lkr ?? "");
+  const recheckPolicy = await checkPolicy(
+    db,
+    {
+      caller: { kind: "agent", agentId: session.agentId },
+      tool: "PROPOSE_PURCHASE",
+      resource: `quotes/${session.selectedSupplierId}`,
+      parameters: { total_lkr: proposedAmountLkr },
+    },
+    deps.integrityKey,
+    now,
+  );
+  if (recheckPolicy.decision !== "ALLOW") {
+    const code = recheckPolicy.decision === "DENY" ? recheckPolicy.reasonCode : "POLICY_DENIED";
+    return failToctou(`POLICY_REVALIDATION_FAILED`, `Policy Gateway denied execution (${code})`);
+  }
+
+  const recheckQuote = await verifyStoredQuoteReadOnly(db, {
+    quoteId: session.selectedQuoteId,
+    procurementId: session.procurementId,
+    now,
+  });
+  const qsStatus = recheckQuote?.result.status ?? "UNSIGNED";
+  if (qsStatus === "FAILED" || qsStatus === "REVOKED_KEY" || qsStatus === "EXPIRED") {
+    return failToctou("QUOTE_REVALIDATION_FAILED", `QuoteShield status is ${qsStatus} at execution time`);
+  }
+
+  const recheckSupplier = await getSupplierVerification(db, cleanOwnerId, session.selectedSupplierId, now);
+  if (recheckSupplier && (recheckSupplier.status === "REJECTED" || recheckSupplier.status === "EXPIRED")) {
+    return failToctou(
+      "SUPPLIER_REVALIDATION_FAILED",
+      `Supplier verification status is ${recheckSupplier.status} at execution time`,
+    );
+  }
+
+  // APPROVE -> APPROVED -> EXECUTING -> COMPLETED (revalidated policy, quote & supplier at execution time)
   await db.query(
     `UPDATE agent_execution_sessions SET status = 'APPROVED', current_step = 'OWNER_APPROVED', updated_at = $2 WHERE id = $1`,
     [cleanSessionId, now],
@@ -702,7 +767,8 @@ export async function pollAndRunPendingSessions(
       WHERE status = 'PENDING'
          OR (status = 'FAILED' AND next_retry_at IS NOT NULL AND next_retry_at <= $1 AND attempt_count < max_attempts)
       ORDER BY created_at ASC
-      LIMIT $2`,
+      LIMIT $2
+      FOR UPDATE SKIP LOCKED`,
     [now, limit],
   );
   const processed: AgentExecutionSession[] = [];

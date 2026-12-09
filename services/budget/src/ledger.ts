@@ -59,7 +59,11 @@ export type LedgerReserveResult =
       readonly requiresApproval: boolean;
       readonly availableAfterLkr: string;
     }
-  | { readonly ok: false; readonly code: "BUDGET_EXCEEDED" | "LEDGER_NOT_FOUND"; readonly message: string };
+  | {
+      readonly ok: false;
+      readonly code: "BUDGET_EXCEEDED" | "LEDGER_NOT_FOUND" | "RESERVATION_ALREADY_EXISTS";
+      readonly message: string;
+    };
 
 export type LedgerTransitionResult =
   | { readonly ok: true; readonly entry: BudgetLedgerEntryRecord; readonly repeated: boolean }
@@ -295,6 +299,37 @@ export function createInternalBudgetLedger(transaction: Transaction) {
           };
         }
 
+        // Prevent duplicate active reservation for the same procurement on this ledger (fixes VULN-2 accounting overwrite)
+        if (procurementId !== null) {
+          const activeProcRes = await db.query(
+            `SELECT lifecycle_stage
+               FROM budget_ledger_entries
+              WHERE ledger_id = $1 AND procurement_id = $2 AND owner_id = $3
+              ORDER BY created_at DESC,
+                       CASE lifecycle_stage
+                         WHEN 'RESERVED' THEN 1
+                         WHEN 'APPROVED' THEN 2
+                         WHEN 'COMMITTED' THEN 3
+                         WHEN 'SETTLED' THEN 4
+                         WHEN 'RELEASED' THEN 5
+                         ELSE 0
+                       END DESC,
+                       id DESC
+              LIMIT 1`,
+            [ledgerId, procurementId, ownerId],
+          );
+          if (
+            activeProcRes.rows.length === 1 &&
+            activeProcRes.rows[0]!.lifecycle_stage !== "RELEASED"
+          ) {
+            return {
+              ok: false,
+              code: "RESERVATION_ALREADY_EXISTS",
+              message: `Procurement ${procurementId} already has an active internal ledger reservation (${String(activeProcRes.rows[0]!.lifecycle_stage)})`,
+            };
+          }
+        }
+
         const bal = await computeBalances(db, ledger);
         const reqCents = toCents(amount);
         if (reqCents > bal.availableCents) {
@@ -349,14 +384,25 @@ export function createInternalBudgetLedger(transaction: Transaction) {
         }
 
         const existing = await db.query(
-          `SELECT id, ledger_id, procurement_id, lifecycle_stage, amount_lkr::text AS amount_lkr,
+          `SELECT id, ledger_id, procurement_id, owner_id, lifecycle_stage, amount_lkr::text AS amount_lkr,
                   idempotency_key, actor, reason, external_ref, created_at
              FROM budget_ledger_entries
             WHERE idempotency_key = $1`,
           [key],
         );
         if (existing.rows.length === 1) {
-          return { ok: true, entry: mapEntry(existing.rows[0]!), repeated: true };
+          const row = existing.rows[0]!;
+          const entry = mapEntry(row);
+          // Strict cross-owner & parameter isolation on idempotent replay (fixes VULN-1)
+          if (
+            String(row.owner_id).toLowerCase() !== ownerId ||
+            entry.ledgerId !== ledgerId ||
+            entry.procurementId !== procurementId ||
+            entry.lifecycleStage !== input.targetStage
+          ) {
+            throw new BudgetLedgerError("idempotencyKey already used for a different ledger transition");
+          }
+          return { ok: true, entry, repeated: true };
         }
 
         const latestRes = await db.query(

@@ -22,6 +22,8 @@ import {
   type EscrowConfig,
 } from "./actions.ts";
 import { simulateAction, type ActionTwinExplanationEnhancer } from "./action-twin.ts";
+import { createAgentExecutionSession } from "./agent-runner.ts";
+import { getSupplierVerification } from "./supplier-verification-service.ts";
 import {
   getOwnedProcurement,
   getOwnerWallet,
@@ -678,6 +680,20 @@ export async function executeWorkflowControl(
   const snapshot: Record<string, unknown> = existing?.state_snapshot ? { ...existing.state_snapshot } : {};
   let reservationId = existing?.reservation_id ?? null;
 
+  // Bind a persistent Agent Execution Session + trace_id (migration 0007) to this workflow run
+  if (!snapshot.agent_session_id) {
+    const runnerSession = await createAgentExecutionSession(db, {
+      ownerId,
+      procurementId: procId,
+      idempotencyKey: request.idempotency_key ? `wf:${request.idempotency_key}` : undefined,
+      now,
+    }).catch(() => null);
+    if (runnerSession && runnerSession.ok) {
+      snapshot.agent_session_id = runnerSession.session.id;
+      snapshot.agent_trace_id = runnerSession.session.traceId;
+    }
+  }
+
   const failStep = async (step: WorkflowStep, message: string): Promise<WorkflowOperationResult> => {
     await appendWorkflowEvent(db, {
       workflowId,
@@ -878,6 +894,14 @@ export async function executeWorkflowControl(
       return await failStep("QUOTESHIELD_VERIFY", "QUOTESHIELD_UNAVAILABLE: could not verify selected quote.");
     }
     snapshot.quote_shield = qsCheck.result;
+    const supplierVerif = await getSupplierVerification(db, ownerId, selectedQuote.supplier_id, now).catch(() => null);
+    snapshot.supplier_verification_status = supplierVerif?.status ?? "UNVERIFIED";
+    if (supplierVerif && supplierVerif.status === "REJECTED") {
+      return await failStep(
+        "QUOTESHIELD_VERIFY",
+        `SUPPLIER_VERIFICATION_REJECTED: supplier ${selectedQuote.supplier_id} was rejected during KYB review.`,
+      );
+    }
     if ((qsCheck.hasSignedRevision || qsCheck.supplierHasEnrolledKey) && qsCheck.result.status !== "VERIFIED") {
       return await failStep(
         "QUOTESHIELD_VERIFY",
