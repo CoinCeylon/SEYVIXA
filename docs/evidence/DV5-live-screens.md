@@ -45,3 +45,30 @@
 
 1. **PostgreSQL-backed `pnpm --filter @seyvixa/api test` (including `src/procurements.test.ts` Task A DB test):** Docker Desktop daemon was not running on this host during the 1 Dec verification pass (`localhost:5432` closed). The Task A DB integration test (`apps/api/src/procurements.test.ts`) was typechecked cleanly (`tsc --noEmit` exit 0) and should be executed against PostgreSQL once Docker Desktop is started.
 2. **Manual Chrome browser click-through against the running seeded local gateway + `apps/web`:** Not run while PostgreSQL / gateway container is stopped; real-TSX SSR rendering of all 3 screens (live, empty, and mock fallback states) is covered by `apps/web/app/components/dv5-render.test.ts`.
+
+---
+
+## 5. Addendum — Live PostgreSQL API & Authenticated Chrome Verification (2026-12-09)
+
+Re-verified on `origin/development` (`3a1be63`) against running Docker PostgreSQL (`seyvixa-db-1`), Connectors (`:4100`), Gateway API (`:4000`), and Next.js Web Console (`:3000`):
+
+### 5.1 Full PostgreSQL API & Workspace Test Results
+| Check | Command | Observed Result |
+|---|---|---|
+| Full PostgreSQL API suite (clean migrated DB `0001`–`0007`, incl. `src/procurements.test.ts` Task A DB tests) | `pnpm --filter @seyvixa/api test` | **402 / 402 pass** (`372/372` unit/integration + `30/30` P0 & committed tests, `0` failed) |
+| Shared schemas (incl. Task A response schema) | `pnpm --filter @seyvixa/shared test` | **64 / 64 pass** (`0` failed) |
+| Web unit, page-flow & SSR render tests | `pnpm --filter @seyvixa/web test` | **145 / 145 pass** (`0` failed) |
+| Workspace TypeScript checks & Next.js build | `pnpm -r --if-present typecheck` & `pnpm --filter @seyvixa/web build` | **7 / 7 packages pass**, **30 / 30 routes compiled** |
+
+### 5.2 Authenticated Live Chrome Verification (Screens 1–3)
+Authenticated via real `POST /api/auth/login` (`HTTP 200`, HttpOnly `sva_session` cookie) against the live seeded local gateway and verified at both Desktop (`1440×900`) and Mobile (`375×812`) viewports:
+
+| Screen | Live Gateway Badge | Mock Labels Shown? | Desktop (`1440px`) Overflow | Mobile (`375px`) Overflow | Observed Live Data |
+|---|---|---|---|---|---|
+| **Screen 1 (`/workspace`)** | `Live gateway` | None (`false`) | `false` | `false` (`375 / 375px`) | Stored procurement `"Buy 100 guest kits for the hotel. Deliver by 2026-12-05."`, `LKR 120,000.00`, `3` quotes, `2` agent grants (`Finance Agent`, `Procurement Agent`). |
+| **Screen 2 (`/trust`)** | `Live gateway` | None (`false`) | `false` | `false` (`375 / 375px`) | Live quote selector (`Supplier A — LKR 70,000.00`), `LIVE QUOTE READY FOR GATEWAY EVALUATION`, zero expired mock action fixtures. |
+| **Screen 3 (`/settlement`)** | `Live gateway` | None (`false`) | `false` | `false` (`375 / 375px`) | `Stored gateway data. Chain records have not been independently verified by this screen.`, `No stored actions available.`, `No stored chain settlements available.`, `Buyer Address: Wallet not registered yet`. |
+
+### 5.3 Remaining Human Actions for DV5
+1. **Interactive Lace CIP-30 browser extension signing:** Headless Chrome cannot interact with the user's Lace wallet extension popup; requires manual click-through in a Lace-equipped Chrome profile once the owner wallet is registered.
+2. **Abdul's D42 review of Task A:** Independent D42 sign-off on the additive `GET /api/procurements/:id` fields and corresponding `docs/DECISIONS.md` entry.
