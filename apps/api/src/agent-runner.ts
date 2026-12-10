@@ -367,7 +367,9 @@ export async function runAgentExecutionSession(
       if (qsStatus === "FAILED" || qsStatus === "REVOKED_KEY" || qsStatus === "EXPIRED") {
         continue;
       }
-      if (sv && sv.status === "REJECTED") {
+      // Blueprint 6.3: only suppliers with a VERIFIED eligibility status may be recommended.
+      // Missing, UNVERIFIED, MANUAL_REVIEW, EXPIRED and REJECTED suppliers are excluded.
+      if (!sv || sv.status !== "VERIFIED") {
         continue;
       }
       candidates.push({
@@ -376,7 +378,7 @@ export async function runAgentExecutionSession(
         amountLkr: q.amount,
         amountCents: toCents(q.amount),
         quoteStatus: qsStatus,
-        supplierVerificationStatus: sv?.status ?? "UNVERIFIED",
+        supplierVerificationStatus: sv.status,
       });
     }
 
@@ -384,13 +386,10 @@ export async function runAgentExecutionSession(
       throw new Error("NO_ELIGIBLE_QUOTATIONS_AFTER_SECURITY_CHECKS");
     }
 
-    // Prefer VERIFIED suppliers first, then lowest exact-cent LKR price
-    candidates.sort((a, b) => {
-      const aVer = a.supplierVerificationStatus === "VERIFIED" ? 0 : 1;
-      const bVer = b.supplierVerificationStatus === "VERIFIED" ? 0 : 1;
-      if (aVer !== bVer) return aVer - bVer;
-      return a.amountCents < b.amountCents ? -1 : a.amountCents > b.amountCents ? 1 : 0;
-    });
+    // All remaining candidates are VERIFIED; pick the lowest exact-cent LKR price
+    candidates.sort((a, b) =>
+      a.amountCents < b.amountCents ? -1 : a.amountCents > b.amountCents ? 1 : 0,
+    );
     const best = candidates[0]!;
 
     // Step 3: Policy check for PROPOSE_PURCHASE with exact quote total

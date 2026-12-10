@@ -23,7 +23,7 @@ import {
   type EscrowConfig,
 } from "./actions.ts";
 import { simulateAction, type ActionTwinExplanationEnhancer } from "./action-twin.ts";
-import { createAgentExecutionSession } from "./agent-runner.ts";
+import { createAgentExecutionSession, runAgentExecutionSession } from "./agent-runner.ts";
 import { getSupplierVerification } from "./supplier-verification-service.ts";
 import {
   createEscrowLifecycle,
@@ -953,7 +953,13 @@ export async function executeWorkflowControl(
       procurementId: procId,
       idempotencyKey: request.idempotency_key ? `wf:${request.idempotency_key}` : undefined,
       now,
-    }).catch(() => null);
+    }).catch((err: unknown) => {
+      snapshot.agent_runner = {
+        status: "SESSION_CREATE_FAILED",
+        error: err instanceof Error ? err.message : String(err),
+      };
+      return null;
+    });
     if (runnerSession && runnerSession.ok) {
       snapshot.agent_session_id = runnerSession.session.id;
       snapshot.agent_trace_id = runnerSession.session.traceId;
@@ -1219,6 +1225,44 @@ export async function executeWorkflowControl(
       },
       now,
     });
+
+    // Run the bound agent execution session (policy + quote checks + trace). Advisory only:
+    // no budget dependency is passed (this workflow reserves budget itself in BUDGET_RESERVE),
+    // and a runner failure never changes the workflow outcome. It is recorded, not swallowed.
+    if (typeof snapshot.agent_session_id === "string") {
+      try {
+        const runnerRun = await runAgentExecutionSession(
+          db,
+          { integrityKey: deps.integrityKey, now: deps.now },
+          snapshot.agent_session_id,
+          ownerId,
+        );
+        const runnerSummary = runnerRun.ok
+          ? {
+              status: runnerRun.session.status,
+              error: runnerRun.session.lastError,
+              supplier_id: runnerRun.session.selectedSupplierId,
+              quote_id: runnerRun.session.selectedQuoteId,
+            }
+          : { status: "NOT_RUN", error: `${runnerRun.error}: ${runnerRun.message}` };
+        snapshot.agent_runner = runnerSummary;
+        await appendWorkflowEvent(db, {
+          workflowId,
+          procurementId: procId,
+          ownerId,
+          step: "QUOTESHIELD_VERIFY",
+          status: runnerSummary.status === "WAITING_FOR_APPROVAL" ? "SUCCEEDED" : "FALLBACK",
+          attempt,
+          detail: {
+            summary: `Agent runner session ${snapshot.agent_session_id}: ${runnerSummary.status}${runnerSummary.error ? ` (${runnerSummary.error})` : ""}. Advisory; trace_id ${String(snapshot.agent_trace_id ?? "n/a")}.`,
+            ...runnerSummary,
+          },
+          now,
+        });
+      } catch (err) {
+        snapshot.agent_runner = { status: "ERROR", error: err instanceof Error ? err.message : String(err) };
+      }
+    }
 
     // Step 7: FINANCE_EVALUATE (exact BigInt integer-cent check)
     const budgetSummary = await runWithTimeout(
