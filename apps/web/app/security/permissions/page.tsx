@@ -45,32 +45,36 @@ export default function AgentPermissionsPage() {
           }
         />
 
-        <AgentControlPlanePanel />
-
-        <div className="border-t border-slate-200 pt-6 dark:border-slate-800">
-          <h2 className="mb-3 text-base font-semibold text-slate-900 dark:text-slate-100">
-            Active Procurement Grants Snapshot
-          </h2>
-          <ProcurementSelector
-            procurementId={procurementId}
-            onSelect={setProcurementId}
-            onClear={clearProcurement}
-            onRefresh={refresh}
-            loading={loading}
-          />
-        </div>
-
-        {error && !signedOut && <GatewayNotice message={error} onRetry={refresh} />}
-
         {signedOut ? (
           <SignInRequired onRetry={refresh} />
-        ) : !procurementId ? (
-          <NoProcurementState onSelectDefault={() => setProcurementId(DEFAULT_PROCUREMENT_ID)} />
-        ) : loading && !detail ? (
-          <SkeletonLoader rows={3} />
-        ) : detail ? (
-          <PermissionsTable grants={grants} agents={agents} />
-        ) : null}
+        ) : (
+          <>
+            <AgentControlPlanePanel />
+
+            <div className="border-t border-slate-200 pt-6 dark:border-slate-800">
+              <h2 className="mb-3 text-base font-semibold text-slate-900 dark:text-slate-100">
+                Active Procurement Grants Snapshot
+              </h2>
+              <ProcurementSelector
+                procurementId={procurementId}
+                onSelect={setProcurementId}
+                onClear={clearProcurement}
+                onRefresh={refresh}
+                loading={loading}
+              />
+            </div>
+
+            {error && <GatewayNotice message={error} onRetry={refresh} />}
+
+            {!procurementId ? (
+              <NoProcurementState onSelectDefault={() => setProcurementId(DEFAULT_PROCUREMENT_ID)} />
+            ) : loading && !detail ? (
+              <SkeletonLoader rows={3} />
+            ) : detail ? (
+              <PermissionsTable grants={grants} agents={agents} />
+            ) : null}
+          </>
+        )}
       </div>
     </main>
   );
