@@ -721,10 +721,11 @@ export function buildApp(options: AppOptions): FastifyInstance {
         spendLimit: body.data.spend_limit,
         expiresAt,
         issuer: API_GRANT_ISSUER,
+        audit: true, // T1.5: the GRANT_CREATE policy_events row is written with the grant
       },
       integrityKey,
     );
-    // Audit line (a policy_events row does not fit this event: reason_code is NOT NULL). No secrets in it.
+    // Log line as well as the policy_events row. No secrets in it.
     request.log.info(
       { event: "grant_created", grant_id: grant.id, agent_id: grant.agent_id, owner_id: grant.owner_id },
       "grant created",
