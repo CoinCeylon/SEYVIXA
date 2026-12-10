@@ -290,6 +290,12 @@ describe("PR #203 Remediation — Adversarial TOCTOU, Crash Recovery & Real HTTP
       assert.match(String(sessAfterStart.rows[0]!.trace_id), /^trc_/);
       assert.equal(sessAfterStart.rows[0]!.status, "WAITING_FOR_APPROVAL");
 
+      // D79: TRUST_RAG runs the real TrustRAG ranking in advisory mode; a stored quote without delivery_days is skipped, never invented.
+      const advisory = (wfStart.state_snapshot.trust_rag as { advisory?: Record<string, unknown> }).advisory;
+      assert.equal(advisory?.label, "DETERMINISTIC FALLBACK");
+      assert.equal(advisory?.status, "NO_PROPOSAL");
+      assert.equal(advisory?.quotes_skipped_incomplete, 1);
+
       // D77: the eligibility value for the selected supplier is recorded with its real source.
       const snap = wfStart.state_snapshot as Record<string, unknown>;
       const elig = (snap.supplier_eligibility as Record<string, { status: string; source: string }> | undefined)?.[supplierId];
