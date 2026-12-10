@@ -26,6 +26,7 @@ import {
 import { simulateAction, type ActionTwinExplanationEnhancer } from "./action-twin.ts";
 import { createAgentExecutionSession, runAgentExecutionSession } from "./agent-runner.ts";
 import { getSupplierVerification } from "./supplier-verification-service.ts";
+import { runTrustRagAdvisory } from "./trust-rag-advisory.ts";
 import {
   createEscrowLifecycle,
   getEscrowLifecycleByProcurement,
@@ -1068,10 +1069,19 @@ export async function executeWorkflowControl(
       timeoutMs,
       "TRUST_RAG",
     );
+    const trustRagAdvisory = await runTrustRagAdvisory(db, {
+      ownerId,
+      procurementId: procId,
+      description: procurement.description,
+      budgetLkr: procurement.budget,
+      quotes,
+      now,
+    });
     snapshot.trust_rag = {
       active_grants: permissions.filter((p) => p.revoked_at === null).length,
       stored_quotes: quotes.length,
       prior_policy_events: decisions.length,
+      advisory: trustRagAdvisory,
     };
     await appendWorkflowEvent(db, {
       workflowId,
@@ -1081,7 +1091,7 @@ export async function executeWorkflowControl(
       status: "SUCCEEDED",
       attempt,
       detail: {
-        summary: `Retrieved ${quotes.length} owner-scoped quote(s) and ${permissions.length} grant(s) via authorized read path.`,
+        summary: `Retrieved ${quotes.length} owner-scoped quote(s) and ${permissions.length} grant(s) via authorized read path. TrustRAG advisory ranking (${trustRagAdvisory.label}, no model call, no proposal created): ${trustRagAdvisory.status}.`,
       },
       now,
     });
