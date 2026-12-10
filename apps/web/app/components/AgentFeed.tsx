@@ -4,6 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import defaultEvents from '../../mocks/decisions.json';
 import defaultAgents from '../../mocks/agents.json';
+import { shouldShowMockBadge } from '../../lib/ai-panels';
 
 export interface PolicyEventItem {
   id: string;
@@ -64,10 +65,18 @@ export function formatTime(isoString: string): string {
 }
 
 export default function AgentFeed({
-  events = defaultEvents as PolicyEventItem[],
-  agents = defaultAgents as AgentItem[],
+  events: eventsProp,
+  agents: agentsProp,
   isMockSource = false,
 }: AgentFeedProps) {
+  const events = eventsProp ?? (defaultEvents as PolicyEventItem[]);
+  const agents = agentsProp ?? (defaultAgents as AgentItem[]);
+  // Falling back to the bundled mocks must never look like live data.
+  const showMockBadge = shouldShowMockBadge({
+    isMockSource,
+    eventsProvided: eventsProp !== undefined,
+    agentsProvided: agentsProp !== undefined,
+  });
   const agentMap = React.useMemo(() => {
     const map = new Map<string, string>();
     for (const a of agents) {
@@ -95,7 +104,7 @@ export default function AgentFeed({
             <h2 className="text-sm font-semibold text-slate-900">
               Agent activity ({sortedEvents.length} {sortedEvents.length === 1 ? 'event' : 'events'})
             </h2>
-            {isMockSource && (
+            {showMockBadge && (
               <span className="rounded-full border border-border bg-slate-50 px-2 py-0.5 font-mono text-[11px] text-slate-500">
                 Mock data
               </span>

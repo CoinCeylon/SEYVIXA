@@ -284,3 +284,30 @@ export function buildTrustArenaRows(report: TrustArenaReportArtifact = LATEST_TR
     },
   ];
 }
+
+/**
+ * Provenance for the TrustRAG module card. The workflow's TRUST_RAG step counts the owner's grants and
+ * quotes and makes no model call, so a TRUST_RAG event is never evidence of a live AI run. This returns
+ * LIVE AI for nothing: it is either a deterministic count over live gateway data, a cached mock, or unavailable.
+ */
+export function deriveTrustRagProvenance(input: {
+  hasDetail: boolean;
+  source: string | null;
+  decisionLogCount: number;
+}): 'DETERMINISTIC FALLBACK' | 'CACHED' | 'UNAVAILABLE' {
+  if (!input.hasDetail) return 'UNAVAILABLE';
+  if (input.source !== 'api') return 'CACHED';
+  return input.decisionLogCount > 0 ? 'DETERMINISTIC FALLBACK' : 'UNAVAILABLE';
+}
+
+/**
+ * The agent feed must say "Mock data" whenever it shows bundled mock events or agents, including when a
+ * caller omits the props and the component falls back to its defaults.
+ */
+export function shouldShowMockBadge(input: {
+  isMockSource: boolean;
+  eventsProvided: boolean;
+  agentsProvided: boolean;
+}): boolean {
+  return input.isMockSource || !input.eventsProvided || !input.agentsProvided;
+}

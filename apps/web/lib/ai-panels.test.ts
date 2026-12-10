@@ -171,3 +171,34 @@ describe('Phase F — Real Rendered TSX Component Tests (IntentGuardPanel & Trus
     assert.ok(html.includes('15/15 passed'));
   });
 });
+
+import { deriveTrustRagProvenance, shouldShowMockBadge } from './ai-panels.ts';
+
+describe('deriveTrustRagProvenance (the TRUST_RAG step makes no model call)', () => {
+  it('is never LIVE AI, even for live API data with TRUST_RAG events', () => {
+    for (const source of ['api', 'mock', 'fallback']) {
+      for (const decisionLogCount of [0, 1, 50]) {
+        for (const hasDetail of [true, false]) {
+          const state = deriveTrustRagProvenance({ hasDetail, source, decisionLogCount });
+          assert.notEqual(state as string, 'LIVE AI');
+        }
+      }
+    }
+  });
+
+  it('maps the remaining cases honestly', () => {
+    assert.equal(deriveTrustRagProvenance({ hasDetail: false, source: 'api', decisionLogCount: 3 }), 'UNAVAILABLE');
+    assert.equal(deriveTrustRagProvenance({ hasDetail: true, source: 'mock', decisionLogCount: 3 }), 'CACHED');
+    assert.equal(deriveTrustRagProvenance({ hasDetail: true, source: 'api', decisionLogCount: 3 }), 'DETERMINISTIC FALLBACK');
+    assert.equal(deriveTrustRagProvenance({ hasDetail: true, source: 'api', decisionLogCount: 0 }), 'UNAVAILABLE');
+  });
+});
+
+describe('shouldShowMockBadge', () => {
+  it('shows the badge for mock sources and whenever the bundled defaults would be used', () => {
+    assert.equal(shouldShowMockBadge({ isMockSource: true, eventsProvided: true, agentsProvided: true }), true);
+    assert.equal(shouldShowMockBadge({ isMockSource: false, eventsProvided: false, agentsProvided: true }), true);
+    assert.equal(shouldShowMockBadge({ isMockSource: false, eventsProvided: true, agentsProvided: false }), true);
+    assert.equal(shouldShowMockBadge({ isMockSource: false, eventsProvided: true, agentsProvided: true }), false);
+  });
+});
