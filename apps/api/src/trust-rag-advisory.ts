@@ -3,6 +3,7 @@
 // path stays the workflow's own. Supplier content is data: quote notes are scanned by TrustRAG, never followed.
 import { agentEligibilityFromVerification, type SupplierQuote } from "@seyvixa/shared";
 import { runTrustRagWorkflow } from "@seyvixa/agents/trust-rag";
+import type { LlmProvider } from "@seyvixa/agents/llm-provider";
 import type { SupplierQuote as AgentQuote } from "@seyvixa/agents/types";
 import type { Queryable } from "./agent-auth.ts";
 import { toCents } from "./policy.ts";
@@ -10,7 +11,8 @@ import { getSupplierVerification } from "./supplier-verification-service.ts";
 
 export interface TrustRagAdvisorySummary {
   status: "RANKED" | "NO_PROPOSAL" | "UNAVAILABLE";
-  label: "DETERMINISTIC FALLBACK";
+  label: "LIVE AI" | "DETERMINISTIC FALLBACK";
+  model: string | null;
   execution_mode: string | null;
   quotes_considered: number;
   quotes_skipped_incomplete: number;
@@ -24,6 +26,7 @@ export interface TrustRagAdvisorySummary {
 const UNAVAILABLE = (error: string, considered: number, skipped: number): TrustRagAdvisorySummary => ({
   status: "UNAVAILABLE",
   label: "DETERMINISTIC FALLBACK",
+  model: null,
   execution_mode: null,
   quotes_considered: considered,
   quotes_skipped_incomplete: skipped,
@@ -70,6 +73,8 @@ export async function runTrustRagAdvisory(
     description: string;
     budgetLkr: string;
     quotes: readonly SupplierQuote[];
+    /** Optional live LLM. The model only ranks; it never decides permissions and no proposal or ticket is created. */
+    llmProvider?: LlmProvider | null;
     now?: Date;
   },
 ): Promise<TrustRagAdvisorySummary> {
@@ -84,7 +89,7 @@ export async function runTrustRagAdvisory(
       else preloaded.push(aq);
     }
     const res = await runTrustRagWorkflow(
-      { client: null, llmProvider: null },
+      { client: null, llmProvider: input.llmProvider ?? null },
       {
         procurementId: input.procurementId,
         ownerRequestText: input.description,
@@ -96,7 +101,9 @@ export async function runTrustRagAdvisory(
     const noProposal = "no_proposal" in res.proposal && res.proposal.no_proposal === true;
     return {
       status: noProposal ? "NO_PROPOSAL" : "RANKED",
-      label: "DETERMINISTIC FALLBACK",
+      // LIVE AI only when the model call really succeeded; a provider failure falls back and is labelled so.
+      label: res.execution_mode === "gemini_live" ? "LIVE AI" : "DETERMINISTIC FALLBACK",
+      model: res.execution_mode === "gemini_live" ? res.model : null,
       execution_mode: res.execution_mode,
       quotes_considered: preloaded.length,
       quotes_skipped_incomplete: skipped,
