@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, test } from "node:test";
 import pg from "pg";
 import { createAgent } from "./agent-auth.ts";
 import { buildApp, type AppOptions } from "./app.ts";
-import { loadValidGrant } from "./grants.ts";
+import { createGrant, loadValidGrant } from "./grants.ts";
 import { SESSION_COOKIE, SESSION_TTL_MS } from "./session.ts";
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -266,6 +266,24 @@ describe("POST /api/agents/:id/grants", () => {
     assert.ok(check.ok);
     assert.equal(check.grant.id, body.id);
     assert.equal(check.grant.owner_id, ownerId);
+  });
+
+  test("T1.5: a created grant writes one GRANT_CREATE audit row; rejected requests and direct createGrant write none", async () => {
+    const server = app();
+    const cookie = await logIn(server);
+    const events = async () =>
+      (await db.query("SELECT agent_id, action, decision, reason_code, resource, procurement_id FROM policy_events WHERE action = 'GRANT_CREATE'")).rows;
+    assert.equal((await post(server, { ...validBody(), scopes: ["not:a:scope"] }, agentId, { cookie })).statusCode, 400);
+    assert.equal((await post(server, { ...validBody(), owner_id: ownerId }, agentId, { cookie })).statusCode, 400);
+    assert.deepEqual(await events(), []);
+    const response = await post(server, validBody(), agentId, { cookie });
+    assert.equal(response.statusCode, 201);
+    assert.deepEqual(await events(), [
+      { agent_id: null, action: "GRANT_CREATE", decision: "ALLOW", reason_code: "ALLOW", resource: `grants/${response.json().id}`, procurement_id: null },
+    ]);
+    const direct = await createGrant(db, { ownerId, agentId, scopes: ["quote:read"], spendLimit: "1.00", expiresAt: new Date("2026-12-31T00:00:00.000Z"), issuer: "seyvixa-seed" }, KEY);
+    assert.ok(direct.id);
+    assert.equal((await events()).length, 1);
   });
 
   test("owner_id in the body is rejected, even if it is the session owner", async () => {

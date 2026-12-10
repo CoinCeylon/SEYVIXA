@@ -106,6 +106,9 @@ export async function createGrant(
     spendLimit: string;
     expiresAt: Date;
     issuer: string;
+    // T1.5: true writes the GRANT_CREATE policy_events row in the same statement as the grant. Only the owner's
+    // route sets it. Seed scripts and tests leave it off, so their rows stay out of the decision log counts.
+    audit?: boolean;
   },
   key: string,
 ): Promise<Grant> {
@@ -121,10 +124,18 @@ export async function createGrant(
     issuer: input.issuer,
   };
   const tag = computeGrantIntegrityTag(fields, key);
+  // One statement writes the grant and its audit row, so a grant never exists without its audit row. The audit row
+  // is an owner action (no agent), like PROCUREMENT_CREATE. It carries no scopes, tag or key.
   const result = await db.query(
-    `INSERT INTO agent_grants (id, agent_id, owner_id, scopes, spend_limit, expires_at, revoked_at, issuer, integrity_tag)
-     VALUES ($1, $2, $3, $4, $5, $6, NULL, $7, $8) RETURNING ${COLUMNS}`,
-    [id, input.agentId, input.ownerId, input.scopes, input.spendLimit, input.expiresAt, input.issuer, tag],
+    `WITH g AS (
+       INSERT INTO agent_grants (id, agent_id, owner_id, scopes, spend_limit, expires_at, revoked_at, issuer, integrity_tag)
+       VALUES ($1, $2, $3, $4, $5, $6, NULL, $7, $8) RETURNING ${COLUMNS}
+     ), e AS (
+       INSERT INTO policy_events (agent_id, action, decision, reason_code, resource)
+       SELECT NULL, 'GRANT_CREATE', 'ALLOW', 'ALLOW', 'grants/' || g.id::text FROM g WHERE $9::boolean
+     )
+     SELECT ${COLUMNS} FROM g`,
+    [id, input.agentId, input.ownerId, input.scopes, input.spendLimit, input.expiresAt, input.issuer, tag, input.audit === true],
   );
   return toGrant(result.rows[0]!);
 }
