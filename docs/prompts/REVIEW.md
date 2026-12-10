@@ -27,4 +27,4 @@ Finish with one line: READY or NOT READY for review by the buddy (and by Abdul i
 
 1. Fix every BLOCKER and FIX, or write in the PR description why it is wrong.
 2. Paste the review output and your answers into the PR description.
-3. If the review found an invented API or a deviation you cannot resolve, stop and ask Abdul. Do not argue with the Blueprint.
+3. If the review found an invented API or a deviation, fix it in favour of the Blueprint and record the choice in `docs/DECISIONS.md` (D73). Ask Abdul only in a critical situation listed in `CLAUDE.md`. Do not argue with the Blueprint.

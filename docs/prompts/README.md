@@ -1,12 +1,12 @@
 # Prompt pack — index
 
-One task card per task. Run one card per fresh AI session. Attach `docs/AI_CONTEXT.md` and the card. Before every PR run `docs/prompts/REVIEW.md`.
+One task card per task. Run one card per fresh AI session. Since D73 the agent does not ask Abdul for approval: it takes the highly recommended option, records it in `docs/DECISIONS.md`, and continues. It stops and asks only in a critical situation (see `CLAUDE.md`, "How to work"). Attach `docs/AI_CONTEXT.md` and the card. Before every PR run `docs/prompts/REVIEW.md`.
 
 **Batch 1** covers tasks due 23 to 29 Nov. Later batches are not written yet. Dates are the guide's original target dates. Overdue tasks have a must-finish date (decision D5). Task splits and new tasks are in `docs/DECISIONS.md` (D3, D6, D10, D11).
 
 ## Who works on what now (Abdul updates this)
 
-A task is yours only when it is listed here for you or Abdul sends you a card. After finishing, stop and report. Do not pick the next task from `docs/guide.md`.
+A task is yours only when it is listed here for you or Abdul sends you a card. After finishing, report, then take the next card listed for you in this table (D73). Do not pick a task from `docs/guide.md` that is not listed for you.
 
 | Member | Open card(s) | Next |
 |---|---|---|
@@ -34,7 +34,7 @@ To save setup cost, later work for Abdul and Divejikan is grouped into bundle ca
 | [DV5](divejikan/DV5-live-screens.md) | Live data on Screens 1 to 3, replacing mock fixtures | Divejikan (draft) | DV3, BB, seed |
 | [DV6](divejikan/DV6-review-and-mentoring.md) | D42 second review of #99, #79, #97, and mentoring reviews | Divejikan (draft) | none |
 
-Security-critical paths (`tools/verifier`, `keys/`, `tools/keygen`, `apps/api`, `contracts/cardano`, escrow and receipt code) need a review by someone other than the author before merge (decision D42).
+Security-critical paths (`tools/verifier`, `keys/`, `tools/keygen`, `apps/api`, `contracts/cardano`, escrow and receipt code) need one review pass by a teammate other than the author before merge (decision D42; the teammate's AI agent may do it, D73). Nobody merges their own PR.
 
 ## How to use a card
 
