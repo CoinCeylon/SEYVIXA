@@ -296,6 +296,11 @@ describe("PR #203 Remediation — Adversarial TOCTOU, Crash Recovery & Real HTTP
       assert.equal(advisory?.status, "NO_PROPOSAL");
       assert.equal(advisory?.quotes_skipped_incomplete, 1);
 
+      // D81: the reservation ran under the scoped grant holder and says it is not the Finance Agent's own grant.
+      const br = (wfStart.state_snapshot as Record<string, unknown>).budget_reservation as Record<string, unknown>;
+      assert.equal(br.reserved_by_agent_id, agentId);
+      assert.equal(br.reserve_identity, "other_grant_holder");
+
       // D77: the eligibility value for the selected supplier is recorded with its real source.
       const snap = wfStart.state_snapshot as Record<string, unknown>;
       const elig = (snap.supplier_eligibility as Record<string, { status: string; source: string }> | undefined)?.[supplierId];
