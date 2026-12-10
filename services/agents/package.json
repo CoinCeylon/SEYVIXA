@@ -7,7 +7,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./trust-rag": "./src/trust-rag.ts",
-    "./types": "./src/types.ts"
+    "./types": "./src/types.ts",
+    "./llm-provider": "./src/llm-provider.ts"
   },
   "scripts": {
     "test": "node --test \"src/**/*.test.ts\"",
