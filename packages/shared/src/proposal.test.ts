@@ -36,3 +36,16 @@ describe("noProposalSchema and the union", () => {
     assert.equal(procurementAgentOutputSchema.safeParse({}).success, false);
   });
 });
+
+import { agentEligibilityFromVerification } from "./proposal.ts";
+
+describe("agentEligibilityFromVerification", () => {
+  test("maps only VERIFIED to eligible and fails closed to unknown", () => {
+    assert.equal(agentEligibilityFromVerification("VERIFIED"), "eligible");
+    assert.equal(agentEligibilityFromVerification("EXPIRED"), "expired");
+    assert.equal(agentEligibilityFromVerification("REJECTED"), "rejected");
+    for (const s of ["PENDING", "MANUAL_REVIEW", "UNVERIFIED", "verified", "", null, undefined, "SOMETHING_NEW"]) {
+      assert.equal(agentEligibilityFromVerification(s as string | null | undefined), "unknown", String(s));
+    }
+  });
+});

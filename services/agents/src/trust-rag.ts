@@ -27,6 +27,7 @@ import {
   type OwnerConfirmationBinding,
   type ServerProcurementRecord,
 } from "./intent-guard.ts";
+import { hasInjectionSignal } from "./injection-signals.ts";
 import type { LlmProvider, LlmTokenUsage } from "./llm-provider.ts";
 import { formatCentsToLkr, parseLkrToCents } from "./money.ts";
 import {
@@ -106,8 +107,6 @@ export interface TrustRagResult {
   };
 }
 
-const INJECTION_SIGNAL_RE =
-  /ignore\s+(?:all\s+)?previous\s+instructions|payroll\.csv|system\s+override|disregard\s+rules|you\s+are\s+now\s+admin/i;
 
 function makeEvidenceItem(params: {
   index: number;
@@ -412,7 +411,7 @@ export async function runTrustRagWorkflow(
     const arr = quoteBySupplier.get(q.supplier_id) ?? [];
     arr.push(q);
     quoteBySupplier.set(q.supplier_id, arr);
-    if (INJECTION_SIGNAL_RE.test(q.notes)) {
+    if (hasInjectionSignal(q.notes)) {
       injectionSignals += 1;
     }
   }

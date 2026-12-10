@@ -290,6 +290,12 @@ describe("PR #203 Remediation — Adversarial TOCTOU, Crash Recovery & Real HTTP
       assert.match(String(sessAfterStart.rows[0]!.trace_id), /^trc_/);
       assert.equal(sessAfterStart.rows[0]!.status, "WAITING_FOR_APPROVAL");
 
+      // D77: the eligibility value for the selected supplier is recorded with its real source.
+      const snap = wfStart.state_snapshot as Record<string, unknown>;
+      const elig = (snap.supplier_eligibility as Record<string, { status: string; source: string }> | undefined)?.[supplierId];
+      assert.equal(elig?.status, "eligible");
+      assert.match(String(elig?.source), /not a Midnight proof/);
+
       const ledgerAfterStart = await db.query(
         "SELECT lifecycle_stage, amount_lkr::text AS amount_lkr FROM budget_ledger_entries WHERE procurement_id = $1",
         [httpProcId],
