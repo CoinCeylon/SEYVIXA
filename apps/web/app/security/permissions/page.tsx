@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import AgentControlPlanePanel from '../../components/AgentControlPlanePanel';
 import GatewayNotice from '../../components/GatewayNotice';
 import PermissionsTable from '../../components/PermissionsTable';
 import SignInRequired from '../../components/SignInRequired';
@@ -44,13 +45,20 @@ export default function AgentPermissionsPage() {
           }
         />
 
-        <ProcurementSelector
-          procurementId={procurementId}
-          onSelect={setProcurementId}
-          onClear={clearProcurement}
-          onRefresh={refresh}
-          loading={loading}
-        />
+        <AgentControlPlanePanel />
+
+        <div className="border-t border-slate-200 pt-6 dark:border-slate-800">
+          <h2 className="mb-3 text-base font-semibold text-slate-900 dark:text-slate-100">
+            Active Procurement Grants Snapshot
+          </h2>
+          <ProcurementSelector
+            procurementId={procurementId}
+            onSelect={setProcurementId}
+            onClear={clearProcurement}
+            onRefresh={refresh}
+            loading={loading}
+          />
+        </div>
 
         {error && !signedOut && <GatewayNotice message={error} onRetry={refresh} />}
 
