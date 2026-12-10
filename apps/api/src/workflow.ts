@@ -26,6 +26,7 @@ import {
 import { simulateAction, type ActionTwinExplanationEnhancer } from "./action-twin.ts";
 import { createAgentExecutionSession, runAgentExecutionSession } from "./agent-runner.ts";
 import { getSupplierVerification } from "./supplier-verification-service.ts";
+import type { LlmProvider } from "@seyvixa/agents/llm-provider";
 import { runTrustRagAdvisory } from "./trust-rag-advisory.ts";
 import {
   createEscrowLifecycle,
@@ -56,6 +57,8 @@ export interface WorkflowDeps {
   /** Real PostgreSQL transaction wrapper (`poolTransaction(pool)` in prod, `savepointTransaction(db)` in tests). */
   readonly transaction?: ExecuteTransaction;
   readonly actionTwinExplainer?: ActionTwinExplanationEnhancer;
+  /** D80: optional LLM for the advisory TRUST_RAG ranking; null/absent = deterministic fallback. */
+  readonly trustRagLlmProvider?: LlmProvider | null;
   readonly now: () => Date;
   readonly stepTimeoutMs?: number;
   /** Optional hook for deterministic timeout/failure testing. */
@@ -1075,6 +1078,7 @@ export async function executeWorkflowControl(
       description: procurement.description,
       budgetLkr: procurement.budget,
       quotes,
+      llmProvider: deps.trustRagLlmProvider ?? null,
       now,
     });
     snapshot.trust_rag = {
@@ -1091,7 +1095,7 @@ export async function executeWorkflowControl(
       status: "SUCCEEDED",
       attempt,
       detail: {
-        summary: `Retrieved ${quotes.length} owner-scoped quote(s) and ${permissions.length} grant(s) via authorized read path. TrustRAG advisory ranking (${trustRagAdvisory.label}, no model call, no proposal created): ${trustRagAdvisory.status}.`,
+        summary: `Retrieved ${quotes.length} owner-scoped quote(s) and ${permissions.length} grant(s) via authorized read path. TrustRAG advisory ranking (${trustRagAdvisory.label}${trustRagAdvisory.label === "LIVE AI" ? "" : ", no model call"}; no proposal or ticket created): ${trustRagAdvisory.status}.`,
       },
       now,
     });
