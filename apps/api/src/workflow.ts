@@ -12,6 +12,7 @@ import {
   type WorkflowStatus,
   type WorkflowStep,
   type WorkflowStepSummary,
+  agentEligibilityFromVerification,
 } from "@seyvixa/shared";
 import { createInternalBudgetLedger, type BudgetGuard, type TxClient } from "@seyvixa/budget";
 import type { Queryable } from "./agent-auth.ts";
@@ -1193,6 +1194,14 @@ export async function executeWorkflowControl(
     snapshot.quote_shield = qsCheck.result;
     const supplierVerif = await getSupplierVerification(db, ownerId, selectedQuote.supplier_id, now).catch(() => null);
     snapshot.supplier_verification_status = supplierVerif?.status ?? "UNVERIFIED";
+    // Eligibility value an agent may copy (Blueprint 6.3). Source is the manual KYB review result
+    // (D77), NOT a Midnight proof: Midnight is not wired into this workflow.
+    snapshot.supplier_eligibility = {
+      [selectedQuote.supplier_id]: {
+        status: agentEligibilityFromVerification(supplierVerif?.status),
+        source: "supplier_verification_service (manual KYB review, not a Midnight proof)",
+      },
+    };
     if (supplierVerif && supplierVerif.status === "REJECTED") {
       return await failStep(
         "QUOTESHIELD_VERIFY",
