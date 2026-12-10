@@ -285,19 +285,76 @@ export function buildTrustArenaRows(report: TrustArenaReportArtifact = LATEST_TR
   ];
 }
 
+export interface TrustRagAdvisory {
+  status: 'RANKED' | 'NO_PROPOSAL' | 'UNAVAILABLE';
+  label: 'LIVE AI' | 'DETERMINISTIC FALLBACK';
+  model: string | null;
+  execution_mode: string | null;
+  quotes_considered: number;
+  quotes_skipped_incomplete: number;
+}
+
 /**
- * Provenance for the TrustRAG module card. The workflow's TRUST_RAG step counts the owner's grants and
- * quotes and makes no model call, so a TRUST_RAG event is never evidence of a live AI run. This returns
- * LIVE AI for nothing: it is either a deterministic count over live gateway data, a cached mock, or unavailable.
+ * Reads the advisory TRUST_RAG result the API stores in `state_snapshot.trust_rag.advisory` (D79, D80).
+ * Returns null for a missing or malformed value, so nothing is ever assumed about a run that did not report one.
+ */
+export function readTrustRagAdvisory(snapshot: unknown): TrustRagAdvisory | null {
+  if (typeof snapshot !== 'object' || snapshot === null) return null;
+  const trustRag = (snapshot as Record<string, unknown>).trust_rag;
+  if (typeof trustRag !== 'object' || trustRag === null) return null;
+  const a = (trustRag as Record<string, unknown>).advisory;
+  if (typeof a !== 'object' || a === null) return null;
+  const r = a as Record<string, unknown>;
+  const status = r.status;
+  const label = r.label;
+  if (status !== 'RANKED' && status !== 'NO_PROPOSAL' && status !== 'UNAVAILABLE') return null;
+  if (label !== 'LIVE AI' && label !== 'DETERMINISTIC FALLBACK') return null;
+  const count = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : null);
+  const considered = count(r.quotes_considered);
+  const skipped = count(r.quotes_skipped_incomplete);
+  if (considered === null || skipped === null) return null;
+  return {
+    status,
+    label,
+    model: typeof r.model === 'string' && r.model.length > 0 ? r.model : null,
+    execution_mode: typeof r.execution_mode === 'string' ? r.execution_mode : null,
+    quotes_considered: considered,
+    quotes_skipped_incomplete: skipped,
+  };
+}
+
+/**
+ * Provenance for the TrustRAG module card (D78, D82). LIVE AI is shown only when the live API reports an
+ * advisory run that really used a model: label LIVE AI, execution mode gemini_live, a named model and a status
+ * other than UNAVAILABLE. Mock or cached data can never show LIVE AI. Anything else is a deterministic count over
+ * live gateway data, a cached mock, or unavailable.
  */
 export function deriveTrustRagProvenance(input: {
   hasDetail: boolean;
   source: string | null;
   decisionLogCount: number;
-}): 'DETERMINISTIC FALLBACK' | 'CACHED' | 'UNAVAILABLE' {
+  advisory?: TrustRagAdvisory | null;
+}): 'LIVE AI' | 'DETERMINISTIC FALLBACK' | 'CACHED' | 'UNAVAILABLE' {
   if (!input.hasDetail) return 'UNAVAILABLE';
   if (input.source !== 'api') return 'CACHED';
-  return input.decisionLogCount > 0 ? 'DETERMINISTIC FALLBACK' : 'UNAVAILABLE';
+  const a = input.advisory;
+  if (
+    a &&
+    a.label === 'LIVE AI' &&
+    a.execution_mode === 'gemini_live' &&
+    a.model !== null &&
+    a.status !== 'UNAVAILABLE'
+  ) {
+    return 'LIVE AI';
+  }
+  return input.decisionLogCount > 0 || a ? 'DETERMINISTIC FALLBACK' : 'UNAVAILABLE';
+}
+
+/** One-line card text for the advisory result; never says a proposal or ticket exists. */
+export function describeTrustRagAdvisory(a: TrustRagAdvisory): string {
+  const skipped = a.quotes_skipped_incomplete > 0 ? `, ${a.quotes_skipped_incomplete} skipped (incomplete)` : '';
+  const how = a.label === 'LIVE AI' && a.model ? `model ${a.model}` : 'no model call';
+  return `Advisory ranking ${a.status}: ${a.quotes_considered} quote(s) considered${skipped} (${how}; no proposal or ticket created)`;
 }
 
 /**
