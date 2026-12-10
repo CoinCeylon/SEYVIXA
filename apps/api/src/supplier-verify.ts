@@ -375,7 +375,8 @@ export async function verifyProof(
     isValid = zkResult.valid;
     failureReason = zkResult.reason;
     contractAddress = zkResult.contractAddress;
-    if (zkResult.level === 1) {
+    // Level 1 only when the proof really verified. A failed check keeps the Level 2 label (T5.4-R, Blueprint 13).
+    if (zkResult.level === 1 && zkResult.valid) {
       verificationMode = "midnight_preview_zk";
       verificationLevel = 1;
       fallbackLabel = MIDNIGHT_LEVEL_1_LABEL;
@@ -383,9 +384,6 @@ export async function verifyProof(
     }
   } else if (input.requireLivePreview === true) {
     isValid = false;
-    verificationMode = "midnight_preview_zk";
-    verificationLevel = 1;
-    fallbackLabel = MIDNIGHT_LEVEL_1_LABEL;
     failureReason =
       "MIDNIGHT_PREVIEW_UNAVAILABLE: Live Midnight Preview verifier is not configured; fail closed without simulated fallback.";
   } else {
