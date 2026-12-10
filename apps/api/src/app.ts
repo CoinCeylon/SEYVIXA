@@ -3,6 +3,7 @@
 // Nothing in the request can name the owner, and an agent credential is never accepted here.
 import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
 import { z } from "zod";
+import type { LlmProvider } from "@seyvixa/agents/llm-provider";
 import {
   type BudgetStub,
   type BudgetSummary,
@@ -215,6 +216,8 @@ export type AppOptions = {
   getBudget?: (procurementId: string) => Promise<BudgetSummary>;
   // ActionTwin AI (AQT2, AQT3): optional Gemini explainer & simulate rate limit override for tests.
   actionTwinExplainer?: ActionTwinExplanationEnhancer;
+  // D80: optional LLM provider for the advisory TRUST_RAG ranking. Null/absent = deterministic fallback.
+  trustRagLlmProvider?: LlmProvider | null;
   simulateRateLimitMax?: number;
   // Connected owner-controlled workflow test hooks.
   workflowStepTimeoutMs?: number;
@@ -622,6 +625,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
       getBudget: options.getBudget,
       transaction: options.transaction,
       actionTwinExplainer: options.actionTwinExplainer,
+      trustRagLlmProvider: options.trustRagLlmProvider,
       now,
       stepTimeoutMs: options.workflowStepTimeoutMs,
       beforeStep: options.workflowBeforeStep,

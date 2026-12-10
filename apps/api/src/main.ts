@@ -13,6 +13,7 @@ import { reconcileOpenActions, type ChainPort, type SettlementSucceededHook } fr
 import { processBudgetReleaseOutbox } from "./budget-recovery.ts";
 import { createConnectorClient } from "./connector-client.ts";
 import { loadApiConfig } from "./config.ts";
+import { loadGeminiProviderFromEnv } from "@seyvixa/agents/llm-provider";
 import { createActionTwinGeminiExplainer } from "./action-twin-ai.ts";
 import { poolTransaction } from "./pool-transaction.ts";
 import { ensureSettlementReceipts } from "./receipts.ts";
@@ -85,6 +86,8 @@ const app = buildApp({
   // T4.3: Real read-only budget summary for GET /api/procurements/:id
   getBudget: createGetBudget(pool),
   actionTwinExplainer: createActionTwinGeminiExplainer(),
+  // D80: null unless GEMINI_API_KEY is set; the TRUST_RAG step then stays DETERMINISTIC FALLBACK.
+  trustRagLlmProvider: loadGeminiProviderFromEnv(),
   logger: { level: process.env.LOG_LEVEL ?? "info" },
 });
 
