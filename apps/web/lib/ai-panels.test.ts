@@ -172,25 +172,80 @@ describe('Phase F — Real Rendered TSX Component Tests (IntentGuardPanel & Trus
   });
 });
 
-import { deriveTrustRagProvenance, shouldShowMockBadge } from './ai-panels.ts';
+import {
+  deriveTrustRagProvenance,
+  describeTrustRagAdvisory,
+  readTrustRagAdvisory,
+  shouldShowMockBadge,
+  type TrustRagAdvisory,
+} from './ai-panels.ts';
 
-describe('deriveTrustRagProvenance (the TRUST_RAG step makes no model call)', () => {
-  it('is never LIVE AI, even for live API data with TRUST_RAG events', () => {
-    for (const source of ['api', 'mock', 'fallback']) {
-      for (const decisionLogCount of [0, 1, 50]) {
-        for (const hasDetail of [true, false]) {
-          const state = deriveTrustRagProvenance({ hasDetail, source, decisionLogCount });
-          assert.notEqual(state as string, 'LIVE AI');
-        }
-      }
+const liveAdvisory: TrustRagAdvisory = {
+  status: 'RANKED',
+  label: 'LIVE AI',
+  model: 'gemini-test',
+  execution_mode: 'gemini_live',
+  quotes_considered: 2,
+  quotes_skipped_incomplete: 1,
+};
+const snapshotWith = (advisory: unknown) => ({ trust_rag: { advisory } });
+
+describe('readTrustRagAdvisory', () => {
+  it('reads a well-formed advisory and rejects anything else', () => {
+    assert.deepEqual(readTrustRagAdvisory(snapshotWith(liveAdvisory)), liveAdvisory);
+    assert.equal(readTrustRagAdvisory(undefined), null);
+    assert.equal(readTrustRagAdvisory({}), null);
+    assert.equal(readTrustRagAdvisory({ trust_rag: { active_grants: 1 } }), null);
+    assert.equal(readTrustRagAdvisory(snapshotWith({ ...liveAdvisory, label: 'VERIFIED' })), null);
+    assert.equal(readTrustRagAdvisory(snapshotWith({ ...liveAdvisory, quotes_considered: -1 })), null);
+    assert.equal(readTrustRagAdvisory(snapshotWith({ ...liveAdvisory, status: 'OK' })), null);
+  });
+});
+
+describe('deriveTrustRagProvenance (D78, D82)', () => {
+  const base = { hasDetail: true, source: 'api', decisionLogCount: 3 };
+
+  it('is LIVE AI only for a live-API advisory that really used a model', () => {
+    assert.equal(deriveTrustRagProvenance({ ...base, advisory: liveAdvisory }), 'LIVE AI');
+  });
+
+  it('never shows LIVE AI for mock or cached data, even with a LIVE AI advisory', () => {
+    for (const source of ['mock', 'fallback', null]) {
+      assert.notEqual(deriveTrustRagProvenance({ ...base, source, advisory: liveAdvisory }) as string, 'LIVE AI');
+    }
+    assert.equal(deriveTrustRagProvenance({ ...base, source: 'mock', advisory: liveAdvisory }), 'CACHED');
+  });
+
+  it('does not trust a LIVE AI label that the other fields contradict', () => {
+    const forged: TrustRagAdvisory[] = [
+      { ...liveAdvisory, model: null },
+      { ...liveAdvisory, execution_mode: 'deterministic_fallback' },
+      { ...liveAdvisory, execution_mode: null },
+      { ...liveAdvisory, status: 'UNAVAILABLE' },
+      { ...liveAdvisory, label: 'DETERMINISTIC FALLBACK' },
+    ];
+    for (const advisory of forged) {
+      assert.equal(deriveTrustRagProvenance({ ...base, advisory }), 'DETERMINISTIC FALLBACK');
     }
   });
 
-  it('maps the remaining cases honestly', () => {
+  it('keeps the D78 behaviour when there is no advisory', () => {
     assert.equal(deriveTrustRagProvenance({ hasDetail: false, source: 'api', decisionLogCount: 3 }), 'UNAVAILABLE');
-    assert.equal(deriveTrustRagProvenance({ hasDetail: true, source: 'mock', decisionLogCount: 3 }), 'CACHED');
-    assert.equal(deriveTrustRagProvenance({ hasDetail: true, source: 'api', decisionLogCount: 3 }), 'DETERMINISTIC FALLBACK');
-    assert.equal(deriveTrustRagProvenance({ hasDetail: true, source: 'api', decisionLogCount: 0 }), 'UNAVAILABLE');
+    assert.equal(deriveTrustRagProvenance({ ...base, source: 'mock' }), 'CACHED');
+    assert.equal(deriveTrustRagProvenance(base), 'DETERMINISTIC FALLBACK');
+    assert.equal(deriveTrustRagProvenance({ ...base, decisionLogCount: 0 }), 'UNAVAILABLE');
+  });
+});
+
+describe('describeTrustRagAdvisory', () => {
+  it('names the model only when live, and always says no proposal or ticket exists', () => {
+    const live = describeTrustRagAdvisory(liveAdvisory);
+    assert.match(live, /model gemini-test/);
+    assert.match(live, /1 skipped/);
+    assert.match(live, /no proposal or ticket created/);
+    const fb = describeTrustRagAdvisory({ ...liveAdvisory, label: 'DETERMINISTIC FALLBACK', model: null });
+    assert.match(fb, /no model call/);
+    assert.doesNotMatch(fb, /gemini/);
   });
 });
 
