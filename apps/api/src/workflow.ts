@@ -26,6 +26,7 @@ import {
 import { simulateAction, type ActionTwinExplanationEnhancer } from "./action-twin.ts";
 import { createAgentExecutionSession, runAgentExecutionSession } from "./agent-runner.ts";
 import { getSupplierVerification } from "./supplier-verification-service.ts";
+import { selectReserveGrant } from "./reserve-grant.ts";
 import type { LlmProvider } from "@seyvixa/agents/llm-provider";
 import { runTrustRagAdvisory } from "./trust-rag-advisory.ts";
 import {
@@ -1334,9 +1335,12 @@ export async function executeWorkflowControl(
     });
 
     // Step 8: BUDGET_RESERVE (atomic idempotent reservation via BudgetGuard)
-    const reserveAgent =
-      permissions.find((p) => p.revoked_at === null && p.scopes.includes("budget:reserve")) ??
-      permissions.find((p) => p.revoked_at === null);
+    // D81: reserve only under an active grant that carries budget:reserve (Blueprint 6.3). The old fallback to any
+    // active grant let a grant without that scope reserve budget. Prefer the Finance Agent's own grant.
+    const { grant: reserveAgent, identity: reserveIdentity } = selectReserveGrant(permissions);
+    if (deps.budget && !reserveAgent) {
+      return await failStep("BUDGET_RESERVE", "BUDGET_RESERVE_DENIED: NO_ACTIVE_GRANT_WITH_BUDGET_RESERVE_SCOPE");
+    }
     const resIdemKey = `wf:${procId}:${selectedQuote.id}:${selectedQuote.amount}`;
     let reserveStatus: WorkflowEventStatus = "FALLBACK";
     let reserveSummary = "BudgetGuard not injected in this environment; continuing with read-only capacity check.";
@@ -1356,7 +1360,12 @@ export async function executeWorkflowControl(
       reserveStatus = "SUCCEEDED";
       reserveSummary = `Atomically reserved LKR ${selectedQuote.amount} (reservation ${reservationId.slice(0, 8)}…, idempotent).`;
     }
-    snapshot.budget_reservation = { reservation_id: reservationId, idempotency_key: resIdemKey };
+    snapshot.budget_reservation = {
+      reservation_id: reservationId,
+      idempotency_key: resIdemKey,
+      reserved_by_agent_id: reserveAgent?.agent_id ?? null,
+      reserve_identity: reserveIdentity,
+    };
 
     // Record corresponding Internal Budget Ledger reservation inside a real PostgreSQL transaction
     await runInTx(async (txDb) => {
@@ -1388,7 +1397,11 @@ export async function executeWorkflowControl(
       step: "BUDGET_RESERVE",
       status: reserveStatus,
       attempt,
-      detail: { summary: reserveSummary, reservation_id: reservationId },
+      detail: {
+        summary: `${reserveSummary}${reserveIdentity === "other_grant_holder" ? " Reserved under another agent's budget:reserve grant, not the Finance Agent's own (prototype)." : ""}`,
+        reservation_id: reservationId,
+        reserve_identity: reserveIdentity,
+      },
       now,
     });
 
