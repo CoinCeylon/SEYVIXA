@@ -12,3 +12,13 @@ export {
 } from "./guard.ts";
 export { closeBudgetPool, commit, release, reserve } from "./default.ts";
 export { getBudget, createGetBudget } from "./read.ts";
+export {
+  BudgetLedgerError,
+  createInternalBudgetLedger,
+  type BudgetLedgerEntryRecord,
+  type InternalBudgetLedgerRecord,
+  type LedgerBalanceSummary,
+  type LedgerLifecycleStage,
+  type LedgerReserveResult,
+  type LedgerTransitionResult,
+} from "./ledger.ts";

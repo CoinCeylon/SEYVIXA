@@ -10,6 +10,7 @@ import RequestForm from '../components/RequestForm';
 import IntentGuardPanel from '../components/IntentGuardPanel';
 import SourceXPanel from '../components/SourceXPanel';
 import WorkflowPanel from '../components/WorkflowPanel';
+import DemoModeGuide from '../components/DemoModeGuide';
 import { WorkspaceData } from '../components/QuoteTable';
 import {
   fetchProcurementWithFallback,
@@ -172,6 +173,8 @@ function WorkspacePageInner() {
             </button>
           </div>
         </div>
+
+        <DemoModeGuide />
 
         {/* Error / Resilient Fallback Notice Banner */}
         {error && !signedOut && <GatewayNotice message={error} onRetry={() => loadProcurement(activeProcurementId)} />}

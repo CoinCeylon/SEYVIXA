@@ -72,11 +72,17 @@ async function checkAgent(
   integrityKey: string,
   now: Date,
 ): Promise<PolicyResult> {
-  const agent = await db.query("SELECT status FROM agents WHERE id = $1", [agentId]);
+  const agent = await db.query("SELECT status, owner_id FROM agents WHERE id = $1", [agentId]);
   if (agent.rows.length !== 1 || agent.rows[0]!.status !== "ACTIVE") return deny("AGENT_INACTIVE");
+  const agentOwner = agent.rows[0]!.owner_id;
 
   const check = await loadValidGrant(db, agentId, integrityKey, now);
   if (!check.ok) return deny(check.reasonCode);
+  // PR #214: enforce agent ownership isolation when the agent is registered under an owner.
+  // Legacy seeded/test agents with owner_id IS NULL retain existing grant-owner semantics.
+  if (typeof agentOwner === "string" && agentOwner !== check.grant.owner_id) {
+    return deny("OWNER_MISMATCH");
+  }
   const { scopes, spend_limit: spendLimit } = check.grant;
 
   if (!Object.hasOwn(TOOL_ACTION_SCOPE, input.tool)) return deny("TOOL_OUT_OF_SCOPE");

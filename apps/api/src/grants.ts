@@ -9,12 +9,18 @@ import type { Queryable } from "./agent-auth.ts";
 // The issuer of a grant created through the API. Set by the server, never by the request.
 export const API_GRANT_ISSUER = "seyvixa-gateway";
 
-// Tool scopes (decision D30). The budget scopes are used by the budget routes, not by action types.
-// No approval or escrow scope exists, so a grant can never carry one (Blueprint 6.1).
+// Tool scopes (decision D30 + PR #214 centralized AI agent permission model).
+// The budget/finance scopes govern financial actions. No approval or escrow scope exists,
+// so an agent grant can never carry self-approval or escrow signing privileges (Blueprint 6.1).
 export const TOOL_SCOPES = [
   "supplier:search",
   "quote:read",
   "file:read",
+  "file:write",
+  "tool:execute",
+  "document:share",
+  "api:call",
+  "finance:spend",
   "proposal:prepare",
   "budget:read",
   "budget:check",

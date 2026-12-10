@@ -13,8 +13,9 @@ import {
   type WorkflowStep,
   type WorkflowStepSummary,
 } from "@seyvixa/shared";
-import type { BudgetGuard } from "@seyvixa/budget";
+import { createInternalBudgetLedger, type BudgetGuard, type TxClient } from "@seyvixa/budget";
 import type { Queryable } from "./agent-auth.ts";
+import type { ExecuteTransaction } from "./execute.ts";
 import {
   InvalidActionRequest,
   insertActionWithEvent,
@@ -22,6 +23,17 @@ import {
   type EscrowConfig,
 } from "./actions.ts";
 import { simulateAction, type ActionTwinExplanationEnhancer } from "./action-twin.ts";
+import { createAgentExecutionSession } from "./agent-runner.ts";
+import { getSupplierVerification } from "./supplier-verification-service.ts";
+import {
+  createEscrowLifecycle,
+  getEscrowLifecycleByProcurement,
+  transitionEscrowLifecycle,
+} from "./escrow-state-machine.ts";
+import {
+  enqueueBudgetReleaseOutbox,
+  processBudgetReleaseOutbox,
+} from "./budget-recovery.ts";
 import {
   getOwnedProcurement,
   getOwnerWallet,
@@ -39,11 +51,15 @@ export interface WorkflowDeps {
   readonly escrow?: EscrowConfig;
   readonly budget?: BudgetGuard;
   readonly getBudget?: (procurementId: string) => Promise<BudgetSummary>;
+  /** Real PostgreSQL transaction wrapper (`poolTransaction(pool)` in prod, `savepointTransaction(db)` in tests). */
+  readonly transaction?: ExecuteTransaction;
   readonly actionTwinExplainer?: ActionTwinExplanationEnhancer;
   readonly now: () => Date;
   readonly stepTimeoutMs?: number;
   /** Optional hook for deterministic timeout/failure testing. */
   readonly beforeStep?: (step: WorkflowStep) => Promise<void>;
+  /** Optional test hook: when true, leaves committed outbox events PENDING to simulate crash before worker drain. */
+  readonly skipImmediateOutboxDrain?: boolean;
 }
 
 export type WorkflowOperationResult =
@@ -284,351 +300,597 @@ export async function executeWorkflowControl(
     }
   }
 
-  // Handle CANCEL
+  const runInTx = <T>(fn: (txDb: Queryable) => Promise<T>): Promise<T> =>
+    deps.transaction ? deps.transaction(fn) : fn(db);
+
+  // Always invoked inside an active `runInTx` transaction so `SELECT ... FOR UPDATE` locks span statements
+  const ledgerSvcOn = (txDb: Queryable) =>
+    createInternalBudgetLedger(async (fn) => fn(txDb as unknown as TxClient));
+
+  const syncRunnerSession = async (
+    txDb: Queryable,
+    snap: Record<string, unknown> | null | undefined,
+    status: string,
+    stepName: string,
+    message: string,
+    extra: {
+      supplierId?: string | null;
+      quoteId?: string | null;
+      reservationId?: string | null;
+      actionId?: string | null;
+      report?: Record<string, unknown> | null;
+    } = {},
+  ): Promise<void> => {
+    const sessId = typeof snap?.agent_session_id === "string" ? snap.agent_session_id : null;
+    const traceId = typeof snap?.agent_trace_id === "string" ? snap.agent_trace_id : null;
+    if (!sessId || !traceId) return;
+    await txDb
+      .query(
+        `UPDATE agent_execution_sessions
+            SET status = $2,
+                current_step = $3,
+                selected_supplier_id = COALESCE($4, selected_supplier_id),
+                selected_quote_id = COALESCE($5, selected_quote_id),
+                reservation_id = COALESCE($6, reservation_id),
+                action_id = COALESCE($7, action_id),
+                execution_report = COALESCE($8::jsonb, execution_report),
+                completed_at = CASE WHEN $2 = 'COMPLETED' THEN $9 ELSE completed_at END,
+                cancelled_at = CASE WHEN $2 = 'CANCELLED' THEN $9 ELSE cancelled_at END,
+                updated_at = $9
+          WHERE id = $1 AND owner_id = $10`,
+        [
+          sessId,
+          status,
+          stepName,
+          extra.supplierId ?? null,
+          extra.quoteId ?? null,
+          extra.reservationId ?? null,
+          extra.actionId ?? null,
+          extra.report ? JSON.stringify(extra.report) : null,
+          now,
+          ownerId,
+        ],
+      );
+    await txDb
+      .query(
+        `INSERT INTO agent_execution_logs (session_id, trace_id, owner_id, step_name, level, message, detail)
+         VALUES ($1, $2, $3, $4, 'AUDIT', $5, $6::jsonb)`,
+        [sessId, traceId, ownerId, stepName, message, JSON.stringify(extra.report ?? {})],
+      );
+  };
+
+  const releaseInternalLedger = async (
+    txDb: Queryable,
+    snap: Record<string, unknown> | null | undefined,
+    keySuffix: string,
+    reason: string,
+  ) => {
+    const ledgerId = typeof snap?.internal_ledger_id === "string" ? snap.internal_ledger_id : null;
+    const groupId = typeof snap?.internal_ledger_group_id === "string" ? snap.internal_ledger_group_id : undefined;
+    if (!ledgerId) return;
+    await ledgerSvcOn(txDb).transition({
+      ownerId,
+      ledgerId,
+      procurementId: procId,
+      reservationGroupId: groupId,
+      targetStage: "RELEASED",
+      idempotencyKey: `wf:${procId}:ledger:${keySuffix}`,
+      actor: `owner:${ownerId}`,
+      reason,
+    });
+  };
+
+  // Handle CANCEL (atomic transaction with FOR UPDATE row lock on procurement_workflows)
   if (request.action === "cancel") {
-    if (!existing) {
-      return { ok: false, status: 404, error: "WORKFLOW_NOT_FOUND", message: "No workflow exists to cancel." };
-    }
-    if (existing.status === "COMPLETED" || existing.status === "SETTLEMENT_PREPARED" || existing.status === "EXECUTING") {
-      return {
-        ok: false,
-        status: 409,
-        error: "WORKFLOW_NOT_CANCELLABLE",
-        message: `Cannot cancel workflow in status ${existing.status}.`,
-      };
-    }
-    if (existing.status === "CANCELLED") {
-      return { ok: true, workflow: existing };
-    }
-    if (existing.reservation_id && deps.budget) {
-      await deps.budget.release(existing.reservation_id).catch(() => undefined);
-    }
-    await db.query(
-      `UPDATE procurement_workflows
-          SET status = 'CANCELLED', last_error = $3, updated_at = $2
-        WHERE id = $1 AND owner_id = $4`,
-      [existing.id, now, request.reason ?? "Cancelled by owner", ownerId],
-    );
-    await appendWorkflowEvent(db, {
-      workflowId: existing.id,
-      procurementId: procId,
-      ownerId,
-      step: existing.current_step,
-      status: "CANCELLED",
-      detail: { summary: request.reason ?? "Workflow cancelled by owner; any active reservation released." },
-      now,
+    let reservationToRelease: string | null = null;
+    const outcome: WorkflowOperationResult = await runInTx(async (txDb) => {
+      await txDb.query(
+        `SELECT id FROM procurement_workflows WHERE procurement_id = $1 AND owner_id = $2 FOR UPDATE`,
+        [procId, ownerId],
+      );
+      const locked = await getOwnedProcurementWorkflow(txDb, ownerId, procId);
+      if (!locked) {
+        return { ok: false, status: 404, error: "WORKFLOW_NOT_FOUND", message: "No workflow exists to cancel." };
+      }
+      if (locked.status === "COMPLETED" || locked.status === "SETTLEMENT_PREPARED" || locked.status === "EXECUTING") {
+        return {
+          ok: false,
+          status: 409,
+          error: "WORKFLOW_NOT_CANCELLABLE",
+          message: `Cannot cancel workflow in status ${locked.status}.`,
+        };
+      }
+      if (locked.status === "CANCELLED") {
+        return { ok: true, workflow: locked };
+      }
+      reservationToRelease = locked.reservation_id;
+      if (locked.reservation_id) {
+        await enqueueBudgetReleaseOutbox(txDb, {
+          eventType: "WORKFLOW_CANCELLED",
+          workflowId: locked.id,
+          procurementId: procId,
+          ownerId,
+          reservationId: locked.reservation_id,
+          idempotencyKey: `wf:${procId}:outbox:cancel:${locked.reservation_id}`,
+          now,
+        });
+      }
+      await releaseInternalLedger(txDb, locked.state_snapshot, "cancel", request.reason ?? "Workflow cancelled by owner");
+      await syncRunnerSession(txDb, locked.state_snapshot, "CANCELLED", "CANCELLED", request.reason ?? "Workflow cancelled by owner");
+      const existingEscrowCancel = await getEscrowLifecycleByProcurement(txDb, ownerId, procId);
+      if (existingEscrowCancel && existingEscrowCancel.status === "CREATED") {
+        await transitionEscrowLifecycle(txDb, {
+          escrowId: existingEscrowCancel.id,
+          ownerId,
+          targetStatus: "CANCELLED",
+          actorRole: "owner",
+          actorId: `owner:${ownerId}`,
+          reason: request.reason ?? "Workflow cancelled by owner",
+          idempotencyKey: `wf:${procId}:escrow:cancel`,
+          now,
+        });
+      }
+      await txDb.query(
+        `UPDATE procurement_workflows
+            SET status = 'CANCELLED', last_error = $3, updated_at = $2
+          WHERE id = $1 AND owner_id = $4`,
+        [locked.id, now, request.reason ?? "Cancelled by owner", ownerId],
+      );
+      await appendWorkflowEvent(txDb, {
+        workflowId: locked.id,
+        procurementId: procId,
+        ownerId,
+        step: locked.current_step,
+        status: "CANCELLED",
+        detail: { summary: request.reason ?? "Workflow cancelled by owner; any active reservation released." },
+        now,
+      });
+      const updated = (await getOwnedProcurementWorkflow(txDb, ownerId, procId))!;
+      return { ok: true, workflow: updated };
     });
-    const updated = (await getOwnedProcurementWorkflow(db, ownerId, procId))!;
-    return { ok: true, workflow: updated };
+    if (outcome.ok && reservationToRelease && deps.budget && !deps.skipImmediateOutboxDrain) {
+      await processBudgetReleaseOutbox(
+        db,
+        { transaction: deps.transaction, budget: deps.budget, now: deps.now },
+        { ownerId, limit: 10 },
+      );
+    }
+    return outcome;
   }
 
-  // Handle REJECT (Step 10)
+  // Handle REJECT (Step 10 — atomic transaction with FOR UPDATE row lock on procurement_workflows)
   if (request.action === "reject") {
-    if (!existing) {
-      return { ok: false, status: 404, error: "WORKFLOW_NOT_FOUND", message: "No workflow exists to reject." };
-    }
-    if (existing.status === "REJECTED") {
-      return { ok: true, workflow: existing };
-    }
-    if (existing.status !== "AWAITING_OWNER_APPROVAL") {
-      return {
-        ok: false,
-        status: 409,
-        error: "INVALID_WORKFLOW_STATE",
-        message: `Workflow must be AWAITING_OWNER_APPROVAL to reject (current: ${existing.status}).`,
-      };
-    }
-    if (existing.reservation_id && deps.budget) {
-      await deps.budget.release(existing.reservation_id).catch(() => undefined);
-    }
-    await db.query(
-      `UPDATE procurement_workflows
-          SET status = 'REJECTED', current_step = 'OWNER_REVIEW', last_error = $3, updated_at = $2
-        WHERE id = $1 AND owner_id = $4`,
-      [existing.id, now, request.reason ?? "Rejected by owner", ownerId],
-    );
-    await appendWorkflowEvent(db, {
-      workflowId: existing.id,
-      procurementId: procId,
-      ownerId,
-      step: "OWNER_REVIEW",
-      status: "REJECTED",
-      detail: { summary: request.reason ?? "Owner explicitly rejected the proposed purchase; reservation released." },
-      now,
+    let reservationToRelease: string | null = null;
+    const outcome: WorkflowOperationResult = await runInTx(async (txDb) => {
+      await txDb.query(
+        `SELECT id FROM procurement_workflows WHERE procurement_id = $1 AND owner_id = $2 FOR UPDATE`,
+        [procId, ownerId],
+      );
+      const locked = await getOwnedProcurementWorkflow(txDb, ownerId, procId);
+      if (!locked) {
+        return { ok: false, status: 404, error: "WORKFLOW_NOT_FOUND", message: "No workflow exists to reject." };
+      }
+      if (locked.status === "REJECTED") {
+        return { ok: true, workflow: locked };
+      }
+      if (locked.status !== "AWAITING_OWNER_APPROVAL") {
+        return {
+          ok: false,
+          status: 409,
+          error: "INVALID_WORKFLOW_STATE",
+          message: `Workflow must be AWAITING_OWNER_APPROVAL to reject (current: ${locked.status}).`,
+        };
+      }
+      reservationToRelease = locked.reservation_id;
+      if (locked.reservation_id) {
+        await enqueueBudgetReleaseOutbox(txDb, {
+          eventType: "WORKFLOW_REJECTED",
+          workflowId: locked.id,
+          procurementId: procId,
+          ownerId,
+          reservationId: locked.reservation_id,
+          idempotencyKey: `wf:${procId}:outbox:reject:${locked.reservation_id}`,
+          now,
+        });
+      }
+      await releaseInternalLedger(txDb, locked.state_snapshot, "reject", request.reason ?? "Owner rejected proposed purchase");
+      await syncRunnerSession(txDb, locked.state_snapshot, "CANCELLED", "OWNER_REJECTED", request.reason ?? "Owner rejected proposed purchase");
+      await txDb.query(
+        `UPDATE procurement_workflows
+            SET status = 'REJECTED', current_step = 'OWNER_REVIEW', last_error = $3, updated_at = $2
+          WHERE id = $1 AND owner_id = $4`,
+        [locked.id, now, request.reason ?? "Rejected by owner", ownerId],
+      );
+      await appendWorkflowEvent(txDb, {
+        workflowId: locked.id,
+        procurementId: procId,
+        ownerId,
+        step: "OWNER_REVIEW",
+        status: "REJECTED",
+        detail: { summary: request.reason ?? "Owner explicitly rejected the proposed purchase; reservation released." },
+        now,
+      });
+      const updated = (await getOwnedProcurementWorkflow(txDb, ownerId, procId))!;
+      return { ok: true, workflow: updated };
     });
-    const updated = (await getOwnedProcurementWorkflow(db, ownerId, procId))!;
-    return { ok: true, workflow: updated };
+    if (outcome.ok && reservationToRelease && deps.budget && !deps.skipImmediateOutboxDrain) {
+      await processBudgetReleaseOutbox(
+        db,
+        { transaction: deps.transaction, budget: deps.budget, now: deps.now },
+        { ownerId, limit: 10 },
+      );
+    }
+    return outcome;
   }
 
-  // Handle APPROVE (Step 10 -> Steps 11-14: Gateway Evaluate -> Execute Gate -> Escrow Prep -> Receipt)
+  // Handle APPROVE (Step 10 -> Steps 11-14: atomic transaction with FOR UPDATE row lock on procurement_workflows)
   if (request.action === "approve") {
-    if (!existing) {
-      return { ok: false, status: 404, error: "WORKFLOW_NOT_FOUND", message: "Start the workflow before approving." };
-    }
-    // Idempotent repeat approve once already prepared/completed
-    if (existing.status === "SETTLEMENT_PREPARED" || existing.status === "COMPLETED") {
-      return { ok: true, workflow: existing };
-    }
-    if (existing.status !== "AWAITING_OWNER_APPROVAL") {
-      return {
-        ok: false,
-        status: 409,
-        error: "INVALID_WORKFLOW_STATE",
-        message: `Owner approval requires status AWAITING_OWNER_APPROVAL (current: ${existing.status}).`,
-      };
-    }
-    if (!existing.selected_quote_id || !existing.selected_amount_lkr) {
-      return {
-        ok: false,
-        status: 409,
-        error: "MISSING_PROPOSAL_BINDING",
-        message: "Workflow has no selected quotation bound for approval.",
-      };
-    }
+    let blockedReservationToRelease: string | null = null;
+    const outcome: WorkflowOperationResult = await runInTx(async (txDb) => {
+      await txDb.query(
+        `SELECT id FROM procurement_workflows WHERE procurement_id = $1 AND owner_id = $2 FOR UPDATE`,
+        [procId, ownerId],
+      );
+      const locked = await getOwnedProcurementWorkflow(txDb, ownerId, procId);
+      if (!locked) {
+        return { ok: false, status: 404, error: "WORKFLOW_NOT_FOUND", message: "Start the workflow before approving." };
+      }
+      // Idempotent repeat approve once already prepared/completed
+      if (locked.status === "SETTLEMENT_PREPARED" || locked.status === "COMPLETED") {
+        return { ok: true, workflow: locked };
+      }
+      if (locked.status !== "AWAITING_OWNER_APPROVAL") {
+        return {
+          ok: false,
+          status: 409,
+          error: "INVALID_WORKFLOW_STATE",
+          message: `Owner approval requires status AWAITING_OWNER_APPROVAL (current: ${locked.status}).`,
+        };
+      }
+      if (!locked.selected_quote_id || !locked.selected_amount_lkr) {
+        return {
+          ok: false,
+          status: 409,
+          error: "MISSING_PROPOSAL_BINDING",
+          message: "Workflow has no selected quotation bound for approval.",
+        };
+      }
 
-    // Verify explicit owner binding assertions against persisted proposal (fail closed on ANY mismatch)
-    if (request.quote_id && request.quote_id.toLowerCase() !== existing.selected_quote_id.toLowerCase()) {
-      return { ok: false, status: 409, error: "QUOTE_BINDING_MISMATCH", message: "Approved quote_id does not match proposal." };
-    }
-    if (
-      request.expected_quote_revision !== undefined &&
-      request.expected_quote_revision !== existing.selected_quote_revision
-    ) {
-      return {
-        ok: false,
-        status: 409,
-        error: "QUOTE_REVISION_MISMATCH",
-        message: "Approved quote_revision does not match proposal.",
-      };
-    }
-    if (
-      request.expected_quote_hash !== undefined &&
-      existing.selected_quote_hash !== null &&
-      request.expected_quote_hash.toLowerCase() !== existing.selected_quote_hash.toLowerCase()
-    ) {
-      return {
-        ok: false,
-        status: 409,
-        error: "QUOTE_HASH_MISMATCH",
-        message: "Approved quote_hash does not match proposal.",
-      };
-    }
-    if (
-      request.expected_amount_lkr !== undefined &&
-      toCents(request.expected_amount_lkr) !== toCents(existing.selected_amount_lkr)
-    ) {
-      return {
-        ok: false,
-        status: 409,
-        error: "AMOUNT_BINDING_MISMATCH",
-        message: "Approved amount_lkr does not match proposal.",
-      };
-    }
-    if (
-      request.expected_recipient !== undefined &&
-      existing.selected_recipient !== null &&
-      request.expected_recipient.trim() !== existing.selected_recipient.trim()
-    ) {
-      return {
-        ok: false,
-        status: 409,
-        error: "RECIPIENT_BINDING_MISMATCH",
-        message: "Approved recipient address does not match registered supplier payee.",
-      };
-    }
+      // Verify explicit owner binding assertions against persisted proposal (fail closed on ANY mismatch)
+      if (request.quote_id && request.quote_id.toLowerCase() !== locked.selected_quote_id.toLowerCase()) {
+        return { ok: false, status: 409, error: "QUOTE_BINDING_MISMATCH", message: "Approved quote_id does not match proposal." };
+      }
+      if (
+        request.expected_quote_revision !== undefined &&
+        request.expected_quote_revision !== locked.selected_quote_revision
+      ) {
+        return {
+          ok: false,
+          status: 409,
+          error: "QUOTE_REVISION_MISMATCH",
+          message: "Approved quote_revision does not match proposal.",
+        };
+      }
+      if (
+        request.expected_quote_hash !== undefined &&
+        locked.selected_quote_hash !== null &&
+        request.expected_quote_hash.toLowerCase() !== locked.selected_quote_hash.toLowerCase()
+      ) {
+        return {
+          ok: false,
+          status: 409,
+          error: "QUOTE_HASH_MISMATCH",
+          message: "Approved quote_hash does not match proposal.",
+        };
+      }
+      if (
+        request.expected_amount_lkr !== undefined &&
+        toCents(request.expected_amount_lkr) !== toCents(locked.selected_amount_lkr)
+      ) {
+        return {
+          ok: false,
+          status: 409,
+          error: "AMOUNT_BINDING_MISMATCH",
+          message: "Approved amount_lkr does not match proposal.",
+        };
+      }
+      if (
+        request.expected_recipient !== undefined &&
+        locked.selected_recipient !== null &&
+        request.expected_recipient.trim() !== locked.selected_recipient.trim()
+      ) {
+        return {
+          ok: false,
+          status: 409,
+          error: "RECIPIENT_BINDING_MISMATCH",
+          message: "Approved recipient address does not match registered supplier payee.",
+        };
+      }
 
-    // Re-verify QuoteShield authenticity, revocation, expiry & binding RIGHT BEFORE evaluation
-    const qsCheck = await verifyStoredQuoteReadOnly(db, {
-      quoteId: existing.selected_quote_id,
-      procurementId: procId,
-      expectedRevision: existing.selected_quote_revision ?? undefined,
-      expectedQuoteHash: existing.selected_quote_hash ?? undefined,
-      now,
-    });
-    if (!qsCheck || !qsCheck.bindingOk) {
-      return {
-        ok: false,
-        status: 409,
-        error: "QUOTESHIELD_BINDING_FAILED",
-        message: "Quotation revision or hash changed since proposal; re-run workflow.",
-      };
-    }
-    if ((qsCheck.hasSignedRevision || qsCheck.supplierHasEnrolledKey) && qsCheck.result.status !== "VERIFIED") {
-      return {
-        ok: false,
-        status: 409,
-        error: "QUOTESHIELD_VERIFICATION_FAILED",
-        message: `QuoteShield re-check failed at approval (${qsCheck.result.status}: ${qsCheck.result.reason_codes.join(", ")}).`,
-      };
-    }
-
-    // Record explicit Owner Approval (Step 10)
-    await appendWorkflowEvent(db, {
-      workflowId: existing.id,
-      procurementId: procId,
-      ownerId,
-      step: "OWNER_REVIEW",
-      status: "APPROVED",
-      detail: {
-        summary: `Owner approved quote ${existing.selected_quote_id.slice(0, 8)}… (rev #${existing.selected_quote_revision ?? 1}, LKR ${existing.selected_amount_lkr}).`,
-        quote_id: existing.selected_quote_id,
-        quote_revision: existing.selected_quote_revision,
-        quote_hash: existing.selected_quote_hash,
-        amount_lkr: existing.selected_amount_lkr,
-        recipient: existing.selected_recipient,
-      },
-      now,
-    });
-
-    await db.query(
-      `UPDATE procurement_workflows SET status = 'APPROVED', current_step = 'GATEWAY_EVALUATE', last_error = NULL, updated_at = $2 WHERE id = $1`,
-      [existing.id, now],
-    );
-
-    // Step 11: Independent Policy Gateway Evaluation (ESCROW_LOCK -> immutable action record)
-    let escrowActionId = existing.escrow_action_id;
-    let escrowActionHash: string | null = null;
-    try {
-      await runWithTimeout(
-        async () => {
-          if (deps.beforeStep) await deps.beforeStep("GATEWAY_EVALUATE");
-          if (!escrowActionId) {
-            if (!deps.escrow) {
-              throw new Error("ESCROW_CONFIG_MISSING: server escrow configuration is not set.");
-            }
-            const evalParams: Record<string, unknown> = {
-              procurement_id: procId,
-              quote_id: existing!.selected_quote_id,
-            };
-            if (qsCheck.hasSignedRevision || qsCheck.supplierHasEnrolledKey) {
-              evalParams.quote_revision = qsCheck.result.revision_number;
-              evalParams.quote_hash = qsCheck.result.quote_hash;
-            }
-            const prepared = await prepareAction(
-              db,
-              {
-                caller: { kind: "owner", ownerId },
-                tool: "ESCROW_LOCK",
-                resource: `escrows/${procId}`,
-                integrityKey: deps.integrityKey,
-                decision: "APPROVAL_REQUIRED",
-                parameters: evalParams,
-              },
-              deps.escrow,
+      // Re-verify QuoteShield authenticity, revocation, expiry & binding RIGHT BEFORE evaluation
+      const qsCheck = await verifyStoredQuoteReadOnly(txDb, {
+        quoteId: locked.selected_quote_id,
+        procurementId: procId,
+        expectedRevision: locked.selected_quote_revision ?? undefined,
+        expectedQuoteHash: locked.selected_quote_hash ?? undefined,
+        now,
+      });
+      if (qsCheck && qsCheck.result.supplier_id) {
+        const svCheck = await getSupplierVerification(txDb, ownerId, qsCheck.result.supplier_id, now);
+        if (svCheck && (svCheck.status === "REJECTED" || svCheck.status === "EXPIRED")) {
+          blockedReservationToRelease = locked.reservation_id;
+          if (locked.reservation_id) {
+            await enqueueBudgetReleaseOutbox(txDb, {
+              eventType: "APPROVAL_BLOCKED_COMPENSATION",
+              workflowId: locked.id,
+              procurementId: procId,
+              ownerId,
+              reservationId: locked.reservation_id,
+              idempotencyKey: `wf:${procId}:outbox:sv-blocked:${locked.reservation_id}`,
               now,
-            );
-            escrowActionId = await insertActionWithEvent(
-              db,
-              prepared,
-              { agentId: null, tool: "ESCROW_LOCK", resource: `escrows/${procId}`, decision: "APPROVAL_REQUIRED" },
-              now,
-            );
-            escrowActionHash = prepared.actionHash;
+            });
           }
-        },
-        timeoutMs,
-        "GATEWAY_EVALUATE",
-      );
-      await appendWorkflowEvent(db, {
-        workflowId: existing.id,
+          await releaseInternalLedger(txDb, locked.state_snapshot, "sv-blocked", `Supplier verification ${svCheck.status} at approval time`);
+          await syncRunnerSession(txDb, locked.state_snapshot, "FAILED", "SUPPLIER_REVALIDATION_FAILED", `Supplier verification is ${svCheck.status}`);
+          return {
+            ok: false,
+            status: 409,
+            error: "SUPPLIER_VERIFICATION_BLOCKED",
+            message: `Supplier verification is ${svCheck.status} at execution time; approval blocked and budget released.`,
+          };
+        }
+      }
+      if (!qsCheck || !qsCheck.bindingOk) {
+        return {
+          ok: false,
+          status: 409,
+          error: "QUOTESHIELD_BINDING_FAILED",
+          message: "Quotation revision or hash changed since proposal; re-run workflow.",
+        };
+      }
+      if ((qsCheck.hasSignedRevision || qsCheck.supplierHasEnrolledKey) && qsCheck.result.status !== "VERIFIED") {
+        return {
+          ok: false,
+          status: 409,
+          error: "QUOTESHIELD_VERIFICATION_FAILED",
+          message: `QuoteShield re-check failed at approval (${qsCheck.result.status}: ${qsCheck.result.reason_codes.join(", ")}).`,
+        };
+      }
+
+      // Record explicit Owner Approval (Step 10)
+      await appendWorkflowEvent(txDb, {
+        workflowId: locked.id,
         procurementId: procId,
         ownerId,
-        step: "GATEWAY_EVALUATE",
-        status: "SUCCEEDED",
+        step: "OWNER_REVIEW",
+        status: "APPROVED",
         detail: {
-          summary: `Policy Gateway evaluated immutable ESCROW_LOCK action ${escrowActionId!.slice(0, 8)}… (APPROVAL_REQUIRED).`,
-          escrow_action_id: escrowActionId,
-          action_hash: escrowActionHash,
+          summary: `Owner approved quote ${locked.selected_quote_id.slice(0, 8)}… (rev #${locked.selected_quote_revision ?? 1}, LKR ${locked.selected_amount_lkr}).`,
+          quote_id: locked.selected_quote_id,
+          quote_revision: locked.selected_quote_revision,
+          quote_hash: locked.selected_quote_hash,
+          amount_lkr: locked.selected_amount_lkr,
+          recipient: locked.selected_recipient,
         },
         now,
       });
-    } catch (err: unknown) {
-      const msg = err instanceof InvalidActionRequest ? "INVALID_ACTION_REQUEST" : err instanceof Error ? err.message : String(err);
-      await appendWorkflowEvent(db, {
-        workflowId: existing.id,
+
+      await txDb.query(
+        `UPDATE procurement_workflows SET status = 'APPROVED', current_step = 'GATEWAY_EVALUATE', last_error = NULL, updated_at = $2 WHERE id = $1`,
+        [locked.id, now],
+      );
+
+      // Step 11: Independent Policy Gateway Evaluation (ESCROW_LOCK -> immutable action record)
+      let escrowActionId = locked.escrow_action_id;
+      let escrowActionHash: string | null = null;
+      try {
+        await runWithTimeout(
+          async () => {
+            if (deps.beforeStep) await deps.beforeStep("GATEWAY_EVALUATE");
+            if (!escrowActionId) {
+              if (!deps.escrow) {
+                throw new Error("ESCROW_CONFIG_MISSING: server escrow configuration is not set.");
+              }
+              const evalParams: Record<string, unknown> = {
+                procurement_id: procId,
+                quote_id: locked.selected_quote_id,
+              };
+              if (qsCheck.hasSignedRevision || qsCheck.supplierHasEnrolledKey) {
+                evalParams.quote_revision = qsCheck.result.revision_number;
+                evalParams.quote_hash = qsCheck.result.quote_hash;
+              }
+              const prepared = await prepareAction(
+                txDb,
+                {
+                  caller: { kind: "owner", ownerId },
+                  tool: "ESCROW_LOCK",
+                  resource: `escrows/${procId}`,
+                  integrityKey: deps.integrityKey,
+                  decision: "APPROVAL_REQUIRED",
+                  parameters: evalParams,
+                },
+                deps.escrow,
+                now,
+              );
+              escrowActionId = await insertActionWithEvent(
+                txDb,
+                prepared,
+                { agentId: null, tool: "ESCROW_LOCK", resource: `escrows/${procId}`, decision: "APPROVAL_REQUIRED" },
+                now,
+              );
+              escrowActionHash = prepared.actionHash;
+            }
+          },
+          timeoutMs,
+          "GATEWAY_EVALUATE",
+        );
+        await appendWorkflowEvent(txDb, {
+          workflowId: locked.id,
+          procurementId: procId,
+          ownerId,
+          step: "GATEWAY_EVALUATE",
+          status: "SUCCEEDED",
+          detail: {
+            summary: `Policy Gateway evaluated immutable ESCROW_LOCK action ${escrowActionId!.slice(0, 8)}… (APPROVAL_REQUIRED).`,
+            escrow_action_id: escrowActionId,
+            action_hash: escrowActionHash,
+          },
+          now,
+        });
+      } catch (err: unknown) {
+        const msg = err instanceof InvalidActionRequest ? "INVALID_ACTION_REQUEST" : err instanceof Error ? err.message : String(err);
+        await appendWorkflowEvent(txDb, {
+          workflowId: locked.id,
+          procurementId: procId,
+          ownerId,
+          step: "GATEWAY_EVALUATE",
+          status: "FAILED",
+          errorMessage: msg,
+          now,
+        });
+        await txDb.query(
+          `UPDATE procurement_workflows SET status = 'FAILED', current_step = 'GATEWAY_EVALUATE', last_error = $2, updated_at = $3 WHERE id = $1`,
+          [locked.id, msg, now],
+        );
+        return { ok: true, workflow: (await getOwnedProcurementWorkflow(txDb, ownerId, procId))! };
+      }
+
+      // Step 12: Authorized Execution Gate (CIP-30 owner signature required for on-chain lock; server never forges)
+      const summary = await settlementSummary(txDb, ownerId, procId);
+      const lockSucceeded = summary.actions.some((a) => a.action_type === "ESCROW_LOCK" && a.status === "SUCCEEDED");
+      await appendWorkflowEvent(txDb, {
+        workflowId: locked.id,
         procurementId: procId,
         ownerId,
-        step: "GATEWAY_EVALUATE",
-        status: "FAILED",
-        errorMessage: msg,
+        step: "ACTION_EXECUTE",
+        status: lockSucceeded ? "SUCCEEDED" : "AWAITING_APPROVAL",
+        detail: {
+          summary: lockSucceeded
+            ? "ESCROW_LOCK execution confirmed on Cardano Preprod."
+            : "Action queued for owner CIP-30 wallet approval & submission on Screen 2/3 (server never signs for owner).",
+          escrow_action_id: escrowActionId,
+        },
         now,
       });
-      await db.query(
-        `UPDATE procurement_workflows SET status = 'FAILED', current_step = 'GATEWAY_EVALUATE', last_error = $2, updated_at = $3 WHERE id = $1`,
-        [existing.id, msg, now],
-      );
-      return { ok: true, workflow: (await getOwnedProcurementWorkflow(db, ownerId, procId))! };
-    }
 
-    // Step 12: Authorized Execution Gate (CIP-30 owner signature required for on-chain lock; server never forges)
-    const summary = await settlementSummary(db, ownerId, procId);
-    const lockSucceeded = summary.actions.some((a) => a.action_type === "ESCROW_LOCK" && a.status === "SUCCEEDED");
-    await appendWorkflowEvent(db, {
-      workflowId: existing.id,
-      procurementId: procId,
-      ownerId,
-      step: "ACTION_EXECUTE",
-      status: lockSucceeded ? "SUCCEEDED" : "AWAITING_APPROVAL",
-      detail: {
-        summary: lockSucceeded
-          ? "ESCROW_LOCK execution confirmed on Cardano Preprod."
-          : "Action queued for owner CIP-30 wallet approval & submission on Screen 2/3 (server never signs for owner).",
+      // Step 13: Cardano Escrow Preparation status
+      const hasSettled = summary.settlements.some((s) => s.status === "CONFIRMED");
+      await appendWorkflowEvent(txDb, {
+        workflowId: locked.id,
+        procurementId: procId,
+        ownerId,
+        step: "ESCROW_PREPARE",
+        status: hasSettled ? "SUCCEEDED" : "FALLBACK",
+        detail: {
+          summary: hasSettled
+            ? `Cardano Preprod escrow confirmed (${summary.settlements.length} chain transaction record(s)).`
+            : `Escrow action ${String(escrowActionId ?? "").slice(0, 8)}… ready for CIP-30 approval and unsigned tx preparation via POST /api/escrows.`,
+          escrow_action_id: escrowActionId,
+          settlements_count: summary.settlements.length,
+        },
+        now,
+      });
+
+      // Step 14: Receipt & Audit Evidence status
+      if (deps.beforeStep) await deps.beforeStep("RECEIPT_GENERATE");
+      const finalStatus: WorkflowStatus = summary.receipt_id ? "COMPLETED" : "SETTLEMENT_PREPARED";
+      await appendWorkflowEvent(txDb, {
+        workflowId: locked.id,
+        procurementId: procId,
+        ownerId,
+        step: "RECEIPT_GENERATE",
+        status: summary.receipt_id ? "SUCCEEDED" : "FALLBACK",
+        detail: {
+          summary: summary.receipt_id
+            ? `Signed receipt.v0 generated (${String(summary.receipt_id).slice(0, 8)}…) alongside separate QuoteShield evidence.`
+            : "Signed receipt.v0 will be generated automatically once Cardano Preprod release/refund confirms.",
+          receipt_id: summary.receipt_id,
+        },
+        now,
+      });
+
+      // Create persistent policy-governed Escrow Lifecycle record inside this same atomic transaction
+      let escrowLifecycleId: string | null = null;
+      if (deps.escrow && qsCheck?.result.supplier_id) {
+        const createdEscrow = await createEscrowLifecycle(txDb, {
+          ownerId,
+          procurementId: procId,
+          supplierId: qsCheck.result.supplier_id,
+          actionId: escrowActionId,
+          amountTada: deps.escrow.amountTada,
+          scriptAddress: deps.escrow.scriptAddress,
+          refundDeadline: new Date(now.getTime() + 72 * 60 * 60 * 1000),
+          now,
+        });
+        if (createdEscrow.ok) {
+          escrowLifecycleId = createdEscrow.escrow.id;
+        }
+      }
+
+      const nextSnapshot = {
+        ...locked.state_snapshot,
         escrow_action_id: escrowActionId,
-      },
-      now,
-    });
-
-    // Step 13: Cardano Escrow Preparation status
-    const hasSettled = summary.settlements.some((s) => s.status === "CONFIRMED");
-    await appendWorkflowEvent(db, {
-      workflowId: existing.id,
-      procurementId: procId,
-      ownerId,
-      step: "ESCROW_PREPARE",
-      status: hasSettled ? "SUCCEEDED" : "FALLBACK",
-      detail: {
-        summary: hasSettled
-          ? `Cardano Preprod escrow confirmed (${summary.settlements.length} chain transaction record(s)).`
-          : `Escrow action ${String(escrowActionId ?? "").slice(0, 8)}… ready for CIP-30 approval and unsigned tx preparation via POST /api/escrows.`,
-        escrow_action_id: escrowActionId,
-        settlements_count: summary.settlements.length,
-      },
-      now,
-    });
-
-    // Step 14: Receipt & Audit Evidence status
-    const finalStatus: WorkflowStatus = summary.receipt_id ? "COMPLETED" : "SETTLEMENT_PREPARED";
-    await appendWorkflowEvent(db, {
-      workflowId: existing.id,
-      procurementId: procId,
-      ownerId,
-      step: "RECEIPT_GENERATE",
-      status: summary.receipt_id ? "SUCCEEDED" : "FALLBACK",
-      detail: {
-        summary: summary.receipt_id
-          ? `Signed receipt.v0 generated (${String(summary.receipt_id).slice(0, 8)}…) alongside separate QuoteShield evidence.`
-          : "Signed receipt.v0 will be generated automatically once Cardano Preprod release/refund confirms.",
+        escrow_action_hash: escrowActionHash,
+        escrow_lifecycle_id: escrowLifecycleId,
+        escrow_lifecycle_status: escrowLifecycleId ? "CREATED" : null,
         receipt_id: summary.receipt_id,
-      },
-      now,
+      };
+
+      // Transition Internal Budget Ledger: RESERVED -> APPROVED -> COMMITTED inside this same atomic transaction
+      const approvedLedgerId = typeof locked.state_snapshot?.internal_ledger_id === "string" ? locked.state_snapshot.internal_ledger_id : null;
+      const approvedGroupId = typeof locked.state_snapshot?.internal_ledger_group_id === "string" ? locked.state_snapshot.internal_ledger_group_id : undefined;
+      if (approvedLedgerId) {
+        await ledgerSvcOn(txDb).transition({
+          ownerId,
+          ledgerId: approvedLedgerId,
+          procurementId: procId,
+          reservationGroupId: approvedGroupId,
+          targetStage: "APPROVED",
+          idempotencyKey: `wf:${procId}:ledger:approve`,
+          actor: `owner:${ownerId}`,
+          reason: "Owner explicitly approved procurement workflow",
+        });
+        await ledgerSvcOn(txDb).transition({
+          ownerId,
+          ledgerId: approvedLedgerId,
+          procurementId: procId,
+          reservationGroupId: approvedGroupId,
+          targetStage: "COMMITTED",
+          idempotencyKey: `wf:${procId}:ledger:commit`,
+          actor: "gateway",
+          reason: "Escrow action prepared after Policy Gateway evaluation",
+          externalRef: escrowActionId,
+        });
+      }
+
+      await syncRunnerSession(txDb, locked.state_snapshot, "COMPLETED", "COMPLETED", "Owner approved and Policy Gateway prepared settlement", {
+        actionId: escrowActionId,
+        report: {
+          procurement_id: procId,
+          escrow_action_id: escrowActionId,
+          receipt_id: summary.receipt_id,
+          status: finalStatus,
+        },
+      });
+      await txDb.query(
+        `UPDATE procurement_workflows
+            SET status = $2, current_step = 'RECEIPT_GENERATE',
+                escrow_action_id = $3, receipt_id = $4, state_snapshot = $5::jsonb,
+                last_error = NULL, updated_at = $6
+          WHERE id = $1`,
+        [locked.id, finalStatus, escrowActionId, summary.receipt_id, JSON.stringify(nextSnapshot), now],
+      );
+
+      return { ok: true, workflow: (await getOwnedProcurementWorkflow(txDb, ownerId, procId))! };
     });
-
-    const nextSnapshot = {
-      ...existing.state_snapshot,
-      escrow_action_id: escrowActionId,
-      escrow_action_hash: escrowActionHash,
-      receipt_id: summary.receipt_id,
-    };
-    await db.query(
-      `UPDATE procurement_workflows
-          SET status = $2, current_step = 'RECEIPT_GENERATE',
-              escrow_action_id = $3, receipt_id = $4, state_snapshot = $5::jsonb,
-              last_error = NULL, updated_at = $6
-        WHERE id = $1`,
-      [existing.id, finalStatus, escrowActionId, summary.receipt_id, JSON.stringify(nextSnapshot), now],
-    );
-
-    return { ok: true, workflow: (await getOwnedProcurementWorkflow(db, ownerId, procId))! };
+    if (blockedReservationToRelease && deps.budget && !deps.skipImmediateOutboxDrain) {
+      await processBudgetReleaseOutbox(
+        db,
+        { transaction: deps.transaction, budget: deps.budget, now: deps.now },
+        { ownerId, limit: 10 },
+      );
+    }
+    return outcome;
   }
 
   // Handle START or RETRY (Steps 1-9 -> AWAITING_OWNER_APPROVAL)
@@ -650,9 +912,15 @@ export async function executeWorkflowControl(
     const ins = await db.query(
       `INSERT INTO procurement_workflows (procurement_id, owner_id, idempotency_key, status, current_step, created_at, updated_at)
        VALUES ($1, $2, $3, 'RUNNING', 'PROCUREMENT_CREATED', $4, $4)
+       ON CONFLICT DO NOTHING
        RETURNING id`,
       [procId, ownerId, request.idempotency_key ?? null, now],
     );
+    if (ins.rows.length === 0) {
+      const raced = await getOwnedProcurementWorkflow(db, ownerId, procId);
+      if (raced) return { ok: true, workflow: raced };
+      return { ok: false, status: 409, error: "WORKFLOW_ALREADY_EXISTS", message: "Workflow already started for this procurement." };
+    }
     workflowId = String(ins.rows[0]!.id);
   } else {
     workflowId = existing.id;
@@ -678,23 +946,62 @@ export async function executeWorkflowControl(
   const snapshot: Record<string, unknown> = existing?.state_snapshot ? { ...existing.state_snapshot } : {};
   let reservationId = existing?.reservation_id ?? null;
 
-  const failStep = async (step: WorkflowStep, message: string): Promise<WorkflowOperationResult> => {
-    await appendWorkflowEvent(db, {
-      workflowId,
-      procurementId: procId,
+  // Bind a persistent Agent Execution Session + trace_id (migration 0007) to this workflow run
+  if (!snapshot.agent_session_id) {
+    const runnerSession = await createAgentExecutionSession(db, {
       ownerId,
-      step,
-      status: "FAILED",
-      attempt,
-      errorMessage: message,
+      procurementId: procId,
+      idempotencyKey: request.idempotency_key ? `wf:${request.idempotency_key}` : undefined,
       now,
+    }).catch(() => null);
+    if (runnerSession && runnerSession.ok) {
+      snapshot.agent_session_id = runnerSession.session.id;
+      snapshot.agent_trace_id = runnerSession.session.traceId;
+    }
+  }
+
+  const failStep = async (step: WorkflowStep, message: string): Promise<WorkflowOperationResult> => {
+    await runInTx(async (txDb) => {
+      await appendWorkflowEvent(txDb, {
+        workflowId,
+        procurementId: procId,
+        ownerId,
+        step,
+        status: "FAILED",
+        attempt,
+        errorMessage: message,
+        now,
+      });
+      await txDb.query(
+        `UPDATE procurement_workflows
+            SET status = 'FAILED', current_step = $2, last_error = $3,
+                reservation_id = COALESCE($4, reservation_id),
+                state_snapshot = $5::jsonb, updated_at = $6
+          WHERE id = $1`,
+        [workflowId, step, message, reservationId, JSON.stringify(snapshot), now],
+      );
+      // Durable compensation (fixes VULN-1): if a BudgetGuard reservation was already created before this failure,
+      // atomically enqueue an outbox release and release any internal ledger entry.
+      if (reservationId) {
+        await enqueueBudgetReleaseOutbox(txDb, {
+          eventType: "WORKFLOW_FAILED_COMPENSATION",
+          workflowId,
+          procurementId: procId,
+          ownerId,
+          reservationId,
+          idempotencyKey: `wf:${procId}:outbox:fail:${reservationId}`,
+          now,
+        });
+      }
+      await releaseInternalLedger(txDb, snapshot, `fail:${step}`, `Workflow failed at ${step}: ${message}`);
     });
-    await db.query(
-      `UPDATE procurement_workflows
-          SET status = 'FAILED', current_step = $2, last_error = $3, state_snapshot = $4::jsonb, updated_at = $5
-        WHERE id = $1`,
-      [workflowId, step, message, JSON.stringify(snapshot), now],
-    );
+    if (reservationId && deps.budget && !deps.skipImmediateOutboxDrain) {
+      await processBudgetReleaseOutbox(
+        db,
+        { transaction: deps.transaction, budget: deps.budget, now: deps.now },
+        { ownerId, limit: 10 },
+      );
+    }
     return { ok: true, workflow: (await getOwnedProcurementWorkflow(db, ownerId, procId))! };
   };
 
@@ -878,6 +1185,14 @@ export async function executeWorkflowControl(
       return await failStep("QUOTESHIELD_VERIFY", "QUOTESHIELD_UNAVAILABLE: could not verify selected quote.");
     }
     snapshot.quote_shield = qsCheck.result;
+    const supplierVerif = await getSupplierVerification(db, ownerId, selectedQuote.supplier_id, now).catch(() => null);
+    snapshot.supplier_verification_status = supplierVerif?.status ?? "UNVERIFIED";
+    if (supplierVerif && supplierVerif.status === "REJECTED") {
+      return await failStep(
+        "QUOTESHIELD_VERIFY",
+        `SUPPLIER_VERIFICATION_REJECTED: supplier ${selectedQuote.supplier_id} was rejected during KYB review.`,
+      );
+    }
     if ((qsCheck.hasSignedRevision || qsCheck.supplierHasEnrolledKey) && qsCheck.result.status !== "VERIFIED") {
       return await failStep(
         "QUOTESHIELD_VERIFY",
@@ -975,6 +1290,30 @@ export async function executeWorkflowControl(
       reserveSummary = `Atomically reserved LKR ${selectedQuote.amount} (reservation ${reservationId.slice(0, 8)}…, idempotent).`;
     }
     snapshot.budget_reservation = { reservation_id: reservationId, idempotency_key: resIdemKey };
+
+    // Record corresponding Internal Budget Ledger reservation inside a real PostgreSQL transaction
+    await runInTx(async (txDb) => {
+      const ledger = await ledgerSvcOn(txDb).createLedger({
+        ownerId,
+        department: "Procurement",
+        projectCode: procId,
+        totalBudgetLkr: budgetSummary.total_budget_lkr,
+        approvalThresholdLkr: "0.00",
+      });
+      const ledRes = await ledgerSvcOn(txDb).reserve({
+        ownerId,
+        ledgerId: ledger.id,
+        procurementId: procId,
+        amountLkr: selectedQuote.amount,
+        idempotencyKey: `wf:${procId}:ledger:reserve`,
+        actor: reserveAgent ? `agent:${reserveAgent.agent_id}` : "workflow",
+        reason: `Workflow reservation for quote ${selectedQuote.id}`,
+      });
+      if (ledRes.ok) {
+        snapshot.internal_ledger_id = ledger.id;
+        snapshot.internal_ledger_group_id = ledRes.entry.reservationGroupId;
+      }
+    });
     await appendWorkflowEvent(db, {
       workflowId,
       procurementId: procId,
@@ -1017,9 +1356,6 @@ export async function executeWorkflowControl(
     }
     snapshot.action_twin = sim.result;
     if (sim.result.simulation_outcome === "WOULD_DENY") {
-      if (reservationId && deps.budget) {
-        await deps.budget.release(reservationId).catch(() => undefined);
-      }
       return await failStep(
         "ACTION_TWIN_SIMULATE",
         `ACTION_TWIN_WOULD_DENY: ${sim.result.reason_codes.join(", ")}`,
@@ -1059,32 +1395,47 @@ export async function executeWorkflowControl(
       now,
     });
 
-    await db.query(
-      `UPDATE procurement_workflows
-          SET status = 'AWAITING_OWNER_APPROVAL',
-              current_step = 'OWNER_REVIEW',
-              selected_quote_id = $2,
-              selected_quote_revision = $3,
-              selected_quote_hash = $4,
-              selected_amount_lkr = $5::numeric,
-              selected_recipient = $6,
-              reservation_id = $7,
-              state_snapshot = $8::jsonb,
-              last_error = NULL,
-              updated_at = $9
-        WHERE id = $1`,
-      [
-        workflowId,
-        selectedQuote.id,
-        qsCheck.result.revision_number,
-        qsCheck.result.quote_hash,
-        selectedQuote.amount,
-        supplierPayee,
-        reservationId,
-        JSON.stringify(snapshot),
-        now,
-      ],
-    );
+    await runInTx(async (txDb) => {
+      await txDb.query(
+        `UPDATE procurement_workflows
+            SET status = 'AWAITING_OWNER_APPROVAL',
+                current_step = 'OWNER_REVIEW',
+                selected_quote_id = $2,
+                selected_quote_revision = $3,
+                selected_quote_hash = $4,
+                selected_amount_lkr = $5::numeric,
+                selected_recipient = $6,
+                reservation_id = $7,
+                state_snapshot = $8::jsonb,
+                last_error = NULL,
+                updated_at = $9
+          WHERE id = $1`,
+        [
+          workflowId,
+          selectedQuote.id,
+          qsCheck.result.revision_number,
+          qsCheck.result.quote_hash,
+          selectedQuote.amount,
+          supplierPayee,
+          reservationId,
+          JSON.stringify(snapshot),
+          now,
+        ],
+      );
+
+      await syncRunnerSession(
+        txDb,
+        snapshot,
+        "WAITING_FOR_APPROVAL",
+        "WAITING_FOR_APPROVAL",
+        `Proposal ready for ${supplierName} (LKR ${selectedQuote.amount}); paused awaiting explicit owner approval.`,
+        {
+          supplierId: selectedQuote.supplier_id,
+          quoteId: selectedQuote.id,
+          reservationId,
+        },
+      );
+    });
 
     return { ok: true, workflow: (await getOwnedProcurementWorkflow(db, ownerId, procId))! };
   } catch (err: unknown) {
