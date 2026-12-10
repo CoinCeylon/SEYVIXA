@@ -500,6 +500,17 @@ export async function runAgentExecutionSession(
   return { ok: true, session: finalSession! };
 }
 
+/**
+ * PROTOTYPE session decision. NOT the Blueprint 6.5 owner approval.
+ *
+ * This function has no HTTP route and no production caller (tests only). It records a decision for
+ * an `agent_execution_sessions` row from a trusted `ownerId` argument. It does NOT verify an owner
+ * wallet signature over the stored action hash, creates no `actions` record or execution ticket,
+ * and calls no connector or chain unless `deps.onExecuteApproved` is supplied. Only the gateway
+ * flow (`POST /api/actions/evaluate` + `POST /api/actions/execute`, signed approval) authorizes
+ * a protected action. A session reaching COMPLETED here means "budget committed", not "purchase
+ * approved or executed". Do not expose this behind an endpoint (Blueprint Section 7).
+ */
 export async function decideAgentExecutionSession(
   db: Queryable,
   deps: AgentRunnerDeps,
@@ -670,7 +681,7 @@ export async function decideAgentExecutionSession(
     ownerId: cleanOwnerId,
     stepName: "OWNER_APPROVED",
     level: "AUDIT",
-    message: "Owner explicitly approved recommendation",
+    message: "Session decision APPROVE recorded (prototype runner decision; no wallet signature, not the gateway approval)",
     detail: { notes: input.notes ?? null },
   });
 
@@ -681,7 +692,7 @@ export async function decideAgentExecutionSession(
 
   try {
     let externalRef: string | null = null;
-    let execSummary = "Authorized procurement action executed";
+    let execSummary = "No external action executed (no executor configured); budget reservation committed only";
     if (deps.onExecuteApproved) {
       const execOut = await deps.onExecuteApproved(session);
       externalRef = execOut.externalRef ?? null;
