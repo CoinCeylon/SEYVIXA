@@ -58,4 +58,6 @@ docs/*
 !docs/business/**
 !docs/presentation/
 !docs/presentation/**
+!docs/assets/
+!docs/assets/**
 !docs/GO_LIVE_GUIDE.md
