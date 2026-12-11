@@ -1,10 +1,10 @@
-# DV4 — Preprod readiness, expiry fix and outstanding live proof
+# DV4 — Live Cardano Preprod Lock, Release, VERIFIED Receipt & P0-6 Recovery Proof
 
 Task: DV4. Blueprint Sections 6.2, 6.5, 6.7, 6.8 and 11.
-Recorded: 30 November 2026, 18:48 Asia/Colombo (13:18 UTC).
-Final affected-suite validation after updating the base: 18:53 Asia/Colombo (13:23 UTC).
+Initial readiness recorded: 30 November 2026, 18:48 Asia/Colombo (13:18 UTC).
+Live Cardano Preprod completion recorded: 10–11 December 2026 (23:17–00:25 UTC / 04:47–05:55 Asia/Colombo).
 
-**Status: incomplete.** No DV4 lock, release, refund, receipt verification or live interrupted-execution run was performed. Abdul's explicit live-run sign-off and wallet registration confirmation have been requested but have not been received. Automated tests and a read-only chain lookup are not substitutes for these runs.
+**Status: complete for Run A (lock, release, six-check `VERIFIED` receipt) and Run B (live P0-6 interrupted execute & `startup_reconcile` recovery); gateway refund intentionally not run per D45/D71.**
 
 Buyer-controlled prototype escrow on Cardano Preprod. Test ADA has no monetary value. The LKR budget is simulated and is not converted to test ADA.
 
@@ -75,44 +75,73 @@ Observed output:
 
 A random transaction hash returned `{"status":"not_found"}`. This proves read access and status handling only; the existing transaction is not a DV4 action or proof of a gateway submission.
 
-## Live-run record
+## Live-run record (10–11 December 2026, Cardano Preprod)
 
-| Required run | Action ID | Transaction ID / explorer link | Time | Result |
+Owner Lace Preprod wallet registered via `tools/register-wallet.mjs` (`owner_id`: `10000000-0000-4000-8000-000000000001`, `owner_address`: `addr_test1qzq65rw6r8yj4cjxxzj4ruust5d42uyn9whlqxlxkaerjl8nmw68xx0kdgp4692zg9t8ly2s8kl3645srqqa8xum3pas8njewh`, `payment_key_hash`: `81aa0dda19c92ae24630a551f3905d1b5570932baff01be6b772397c`, Preprod network ID `0`). Supplier A `payee_address`: `addr_test1qqncxl2l8pq7xu79zrsznhmmc57ppzldw05l604dxkl8j78ykvm8c98628g6k3wwezr69ktdnqhzs6cfvjehwct2uc3q7mx4at`. Plutus V3 validator address: `addr_test1wr0slpaxzct7xmln7m0fg3vklf33jkqw4x0fzxze5z473hgyk5pf0`. Escrow amount: `5.000000 tADA` (test ADA only; simulated LKR budget `LKR 70,000.00` is not converted).
+
+| Required run | Procurement / Action ID | Transaction ID / explorer link | Block / UTC time | Result |
 |---|---|---|---|---|
-| Escrow A lock with persisted salt | Not created | None | Not run | Pending sign-off, registered wallet and approved supplier address |
-| Escrow A release | Not created | None | Not run | Depends on confirmed A lock |
-| Escrow B lock with short deadline | Not created | None | Not run | Also requires resolution of the fixed seven-day deadline |
-| Escrow B refund after deadline | Not created | None | Not run | Depends on confirmed B lock and elapsed deadline |
-| Interrupted execute and restart/retry | Not created | None | Not run | No submitted action or chain rows to inspect |
+| **Run A — Escrow lock** (persisted salt) | Procurement `40000000-0000-4000-8000-000000000001` / Action `534cba7c-7d9b-4057-a13a-d79038bc75c4` | [`39ca871de9e009a17ed4ccd15ecb1c5539a25c33b0cf8aae86745e7ce382c48a`](https://preprod.cardanoscan.io/transaction/39ca871de9e009a17ed4ccd15ecb1c5539a25c33b0cf8aae86745e7ce382c48a) (UTxO `#0`) | Block `5514389` / `2026-12-10T23:17:13Z` (reconciled `23:19:09Z`) | `SUCCEEDED` / `CONFIRMED` (`5.000000 tADA` locked at validator; commitment salt persisted in `actions.commitment_salt` and never printed or committed) |
+| **Run A — Escrow release** | Procurement `40000000-0000-4000-8000-000000000001` / Action `f61e8f2a-816f-42a7-9069-c36d0a5d3340` | [`fe1d7ee8721c8cff3b91b11846081ac331dba1bb0be0f080abc5dcf07ffe014c`](https://preprod.cardanoscan.io/transaction/fe1d7ee8721c8cff3b91b11846081ac331dba1bb0be0f080abc5dcf07ffe014c) | Block `5514445` / `2026-12-10T23:37:17Z` (reconciled `23:40:53Z`) | `SUCCEEDED` / `CONFIRMED` (paid Supplier A; settlement hook generated signed receipt `49a54392-7039-4537-a137-eb6f20675a57`) |
+| **Escrow B — Refund after deadline** | Not created | None | Not run | **Not run per D45 / D71** (refund deadline fixed at 7 days; only historical manual-script Escrow B from 2 Dec / T6.5 exists) |
+| **Run B (initial attempt)** | Procurement `5c11cbe0-4bf9-4af1-86eb-da2f8b6c7890` / Action `39e2e963-7f98-4c90-b99f-68a71a152ec3` | `58599d45fc84b4cd1a0deb107b88528b9083f060cb8a39ca9d152e0d439a142f` (not broadcast; `404` on Blockfrost) | `2026-12-10T23:55:00Z` | Transient submit error (`EXECUTOR_RESULT_UNKNOWN`); `startup_reconcile` checked `1`, decided `0` — kept `UNKNOWN` cleanly until reconcile window elapses |
+| **Run B2 — Live P0-6 interrupted execute & restart recovery** | Procurement `96a1ab78-e3f7-4d0d-bcd0-ffa6310d9298` / Action `7b3927aa-d475-4fbc-b7f9-3e5e87bfd235` | [`7b04a37e96aac67867c7dff549575060ae670989123290ee8999c39e4d4b4917`](https://preprod.cardanoscan.io/transaction/7b04a37e96aac67867c7dff549575060ae670989123290ee8999c39e4d4b4917) (UTxO `#0`) | Block `5514552` / `2026-12-11T00:20:30Z` (reconciled `00:22:19Z`) | **PASS:** Gateway API killed immediately after submit while action was `UNKNOWN` (`AWAITING_CONFIRMATION`) and `chain_transactions` row `c9b23365-9c89-47de-b42e-09a0541bc5f8` was `SUBMITTED`. After 5 Preprod confirmations (`5514556`), restarting Gateway API ran `startup_reconcile` (`checked: 2, decided: 1`), transitioning `7b3927aa-...` `UNKNOWN` → `SUCCEEDED` and `c9b23365-...` `SUBMITTED` → `CONFIRMED` with **exact 1 `chain_transactions` row** and zero duplicate submissions |
 
-No commitment salt was created for a DV4 live action. Test salts stayed in test state and are not included here.
+Commitment salts for Run A and Run B2 remain strictly in PostgreSQL `actions.commitment_salt` and are never printed or committed.
 
-## Six-check standalone verifier
+### Live `chain_transactions` evidence (post-restart PostgreSQL snapshot)
 
-No live receipt exists for this run. The CLI was not invoked on a fabricated or unrelated receipt. There is no DV4 verifier verdict or six-check output to quote.
+| `chain_transactions.id` | `kind` | `tx_hash` | `escrow_utxo_ref` | `status` |
+|---|---|---|---|---|
+| `a44f0ee2-1f13-4cd4-8031-384655d21b3a` | `ESCROW_LOCK` | `39ca871de9e009a17ed4ccd15ecb1c5539a25c33b0cf8aae86745e7ce382c48a` | `39ca871de9e009a17ed4ccd15ecb1c5539a25c33b0cf8aae86745e7ce382c48a#0` | `CONFIRMED` |
+| `876284f2-701f-421a-87de-a73c49638cfd` | `ESCROW_RELEASE` | `fe1d7ee8721c8cff3b91b11846081ac331dba1bb0be0f080abc5dcf07ffe014c` | `39ca871de9e009a17ed4ccd15ecb1c5539a25c33b0cf8aae86745e7ce382c48a#0` | `CONFIRMED` |
+| `c9b23365-9c89-47de-b42e-09a0541bc5f8` | `ESCROW_LOCK` | `7b04a37e96aac67867c7dff549575060ae670989123290ee8999c39e4d4b4917` | `7b04a37e96aac67867c7dff549575060ae670989123290ee8999c39e4d4b4917#0` | `CONFIRMED` |
 
-| Check | DV4 result |
-|---|---|
-| 1 — Trusted key, schema and receipt signature | Not run; key fingerprint readiness check only |
-| 2 — Owner approval and action hash | Not run; no live owner approval |
-| 3 — Lock transaction and inline datum | Not run; no DV4 lock |
-| 4 — Action commitment | Not run; no DV4 lock or persisted live salt |
-| 5 — Settlement | Not run; no DV4 release |
-| 6 — Midnight eligibility reference | Not run; no live receipt. Independent Midnight proof verification remains unimplemented; issuer is simulated |
+## Six-check standalone verifier (unchanged CLI, Run A receipt `49a54392-7039-4537-a137-eb6f20675a57`)
 
-When a real release receipt exists, run the unchanged CLI with the receipt kept in an ignored private location and the published fingerprint:
+The downloadable privacy-minimised `verification`-view receipt JSON was saved to an ignored private local scratch path outside git and verified with the **unchanged** standalone verifier CLI:
 
 ```text
 node --env-file=.env tools/verifier/src/cli.ts --receipt <private-local-receipt.json> --trusted-fingerprint 3a21702b80f00a29165a1f101ad56446372c35299a9179dcfaea9ced70a75bba
 ```
 
+Observed verdict: **`VERIFIED`** (exit code `0`, all 6 checks `[PASS]`):
+
+| Check | DV4 live result |
+|---|---|
+| 1 — Trusted key, schema and receipt signature | **[PASS]** Receipt conforms to `receipt.v0` schema, Ed25519 signature valid, key fingerprint matches `3a21702b80f00a29165a1f101ad56446372c35299a9179dcfaea9ced70a75bba` |
+| 2 — Owner approval and action hash | **[PASS]** Owner CIP-30 `COSE_Sign1` signature verified against registered Preprod address and exact `action_hash` (`53bcfc8bcbee39a17fb6ab43448010fabae3a657def463d5335ab95ddbe7a1f4`) |
+| 3 — Lock transaction and inline datum | **[PASS]** On-chain Preprod tx `39ca871de9e009a17ed4ccd15ecb1c5539a25c33b0cf8aae86745e7ce382c48a#0` confirmed at validator with valid inline datum and `5.000000 tADA` |
+| 4 — Action commitment | **[PASS]** `SHA-256("seyvixa-commit-v1" \|\| action_hash \|\| salt)` matches the on-chain inline datum `action_commitment` (`9f67eab8d4165da32cc2c72db34bbab2f09966e62d6d5216fe572a7c3ccd3e43`) |
+| 5 — Settlement | **[PASS]** On-chain Preprod release tx `fe1d7ee8721c8cff3b91b11846081ac331dba1bb0be0f080abc5dcf07ffe014c` confirmed spending the lock UTxO and paying Supplier A |
+| 6 — Midnight eligibility reference | **[PASS] (honest limitation preserved)** Verifier output explicitly notes: *"Midnight verification rests on SEYVIXA's signature (independent Midnight proof check is not implemented; issuer is simulated)."* |
+
+## Live DV4 bugs fixed during execution (commit `345974e`, D83)
+
+1. **`POST /api/actions/evaluate` (`APPROVAL_REQUIRED`) missing server `nonce` & `expiry`:** Screen 2 (`ApprovalPanel.tsx`) fell back to mock `action.json`'s `nonce`/`expiry`, causing `POST /api/approvals` to reject live Lace `signData` with `INVALID_SIGNATURE`. Fixed additively in `packages/shared/src/gateway.ts`, `apps/api/src/app.ts`, `apps/web/lib/dv3-flows.ts`, and `apps/web/app/components/ApprovalPanel.tsx` (`approval_nonce`, `approval_expires_at`; `commitment_salt` remains strictly server-only). Regression test added in `apps/api/src/actions.test.ts`.
+2. **CIP-30 `signTransaction` `partialSign: false` on Plutus V3 script spends:** Lace rejects `partialSign: false` when signing `ESCROW_RELEASE` / `ESCROW_REFUND` script spends. Fixed in `apps/web/lib/dv3-flows.ts` (`partialSign: input.kind !== 'lock'`). Regression test added in `apps/web/lib/dv3-flows.test.ts`.
+3. **Screen 3 dark-mode contrast & auto-fill:** Improved dark-mode contrast and confirmation display in `EscrowLifecycleTracker.tsx` and `CardanoEscrowCard.tsx`.
+
+## Final post-fix automated verification (11 December 2026)
+
+API tests ran against a fresh, migrated (`0001`–`0011`), unseeded temporary PostgreSQL database `seyvixa_dv4_verify` (dropped immediately after; live demo DB untouched).
+
+| Command | Observed result |
+|---|---|
+| `pnpm --filter @seyvixa/api test` (isolated temp DB `seyvixa_dv4_verify`) | **406/406 parallel + 46/46 serial P0/P1 & committed = 452/452 pass** |
+| `pnpm --filter @seyvixa/chain test` | **38/38 pass** (including live Preprod status lookup) |
+| `pnpm --filter @seyvixa/web test` | **157/157 pass** |
+| `pnpm --filter @seyvixa/verifier test` | **21/21 pass** |
+| `pnpm --filter @seyvixa/shared test` | **63/63 pass** |
+| `pnpm -r --if-present typecheck` | **All 7 workspace typechecks pass** |
+
 ## What was not run
 
-- Owner wallet registration or replacement, wallet approval or transaction signing, faucet funding, or any DV4 chain submission.
-- Salt-saved live lock/release, separate short-deadline lock/refund, or live P0-6 interruption and recovery.
-- Generation and six-check verification of a DV4 live receipt; no `VERIFIED` result is claimed.
-- A new validator build, Midnight compilation/deployment, or changes to contracts, verifier, execution endpoint, schemas, networks or endpoints.
-- Independent human security review and live-run completion remain outstanding.
+- **Gateway refund (Escrow B):** Intentionally not run per **D45 and D71** (refund deadline stays fixed at 7 days; no short-deadline gateway escrow was created; the only live refund remains the historical manual-script Escrow B from 2 Dec / T6.5).
+- **Mainnet or real money:** Never touched; all transactions ran strictly on Cardano Preprod using test ADA (`tADA`).
+- **Contract, verifier, or schema weakening:** `contracts/cardano`, `contracts/midnight`, `tools/verifier`, and `receipt.v0` were not modified.
+- **Midnight Level 1 live proof:** Remains honestly labelled Level 2 (Simulated) on this gateway instance (`MIDNIGHT_ELIGIBILITY_CONTRACT_ADDRESS` not configured on this host).
+- **Independent D42 review:** PR opened unmerged for teammate / Afnan's agent review per D42 and D73.
 
 ## Notes requiring Abdul's resolution before live execution
 
