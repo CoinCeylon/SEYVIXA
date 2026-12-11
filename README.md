@@ -482,11 +482,11 @@ If two documents disagree, **the Blueprint wins**, and the conflict is reported 
 
 | Member | Actual Contributions & Ownership |
 |---|---|
-| **Abdul** | **Team lead & Policy Gateway:** Blueprint & architecture, gateway `evaluate`/`execute`, owner session, agent auth, HMAC grants, BudgetGuard core, internal connectors, shared schemas, P0/P1 suite, and advisory `TRUST_RAG`/grant hardening (`D75`–`D82`). |
-| **Afnan** | **Cardano & Midnight smart contracts:** Aiken Plutus V3 escrow validator (T6.1–T6.7), Midnight Compact eligibility contract & Preview Level 1 pass (`T5.1`–`T5.8`, `T5.4-R`), Screen 3 privacy alignment, and D42 reviews (`AR1`). |
-| **Divejikan** | **Core project idea, chain, receipts, AI & full-stack:** Originated the SEYVIXA TrustOS concept; Cardano chain service & CIP-30 wallet (`T7.1`–`T7.7`), `receipt.v0` & 6-check CLI verifier (`T8.1`–`T8.6`, P0-7), **live Preprod DV4 proof** (lock, release, `VERIFIED` receipt, live P0-6 & D83), 6 AI modules (`IntentGuard`, `TrustRAG`, `SourceX`, `QuoteShield`, `ActionTwin`, `TrustArena`), Agent Registry & Control Plane, E2E workflow/escrow hardening, real `getBudget` hookup, and DV5/DV7/DV8 integration. |
-| **Prabhath** | **Budget read & seed:** BudgetGuard concurrency tests (`T4.2`), read-only `getBudget` helper (`T4.3`), seed alignment (`T0.4b`), and Screen 2 data component foundations. |
-| **Shahnas** | **Web layouts & business docs:** Next.js 3-screen layouts (`T9.1`, `T9.4`, `T9.5a`–`c`), business model (`T10.3`), pitch deck & video script (`T10.4`), and SME discovery summary (`T10.2`). |
+| **Abdul** | **Team lead & Policy Gateway:** System architecture & blueprint, gateway evaluation & execution, owner session, agent authentication, HMAC grants, BudgetGuard core, internal connectors, shared schemas, security test pack, and advisory TrustRAG & grant hardening. |
+| **Afnan** | **Cardano & Midnight smart contracts:** Aiken Plutus V3 escrow validator, Midnight Compact supplier eligibility contract & Preview Level 1 verification, Screen 3 privacy disclosure alignment, and security reviews. |
+| **Divejikan** | **Core project idea, chain, receipts, AI & full-stack:** Originated the SEYVIXA TrustOS concept; Cardano chain service & CIP-30 wallet integration, verifiable receipt generator & standalone 6-check CLI verifier (with tamper demo), live Cardano Preprod end-to-end lock/release, verified receipt & crash-recovery proof, 6 AI modules (`IntentGuard`, `TrustRAG`, `SourceX`, `QuoteShield`, `ActionTwin`, `TrustArena`), AI Agent Registry & Control Plane, end-to-end procurement workflow & escrow hardening, live budget hookup, and live 3-screen integration. |
+| **Prabhath** | **Budget read & seed:** BudgetGuard concurrency tests, read-only budget summary helper, seed data alignment, and Screen 2 data component foundations. |
+| **Shahnas** | **Web layouts & business docs:** Next.js 3-screen layouts, business model, pitch deck & video script, and SME discovery summary. |
 
 How we work:
 
