@@ -72,7 +72,12 @@ export default function QuoteShieldModulePage() {
           procurement_id: detail.procurement.id,
           supplier_id: supplierId.trim(),
           amount_lkr: amountLkr.trim(),
-          quote_data: { notes: quoteNotes.trim() || 'Submitted via QuoteShield inspector' },
+          quote_data: {
+            item: detail.procurement.description,
+            quantity: 1,
+            delivery_days: 5,
+            notes: quoteNotes.trim() || 'Submitted via QuoteShield inspector',
+          },
         }),
       });
       if (!res.ok) {

@@ -39,12 +39,62 @@ const SETTLEMENT: JourneyInfo = {
   nextLabel: null,
 };
 
-/** Returns guidance for a pathname, or null when the path is not one of the three screens. */
+const QUOTES: JourneyInfo = {
+  stage: 'Quotes',
+  screen: 'Quotations & Discovery',
+  here: 'Compare supplier quotes, inspect QuoteShield authenticity checks, and review SourceX candidates.',
+  next: 'Next: check supplier eligibility and review the purchase for approval.',
+  nextHref: '/blockchain/midnight',
+  nextLabel: 'Go to Midnight Eligibility',
+};
+
+const ELIGIBILITY: JourneyInfo = {
+  stage: 'Eligibility',
+  screen: 'Midnight Verification',
+  here: 'Inspect zero-knowledge supplier eligibility disclosures (simulated issuer).',
+  next: 'Next: review and sign the purchase approval with your wallet.',
+  nextHref: '/approvals',
+  nextLabel: 'Go to Approvals',
+};
+
+const RECEIPT: JourneyInfo = {
+  stage: 'Receipt',
+  screen: 'Digital Receipts',
+  here: 'Inspect and independently check the signed receipt for this procurement.',
+  next: null,
+  nextHref: null,
+  nextLabel: null,
+};
+
+/** Returns guidance for a pathname, or null when the path is not a known console screen. */
 export function journeyForPath(pathname: string | null | undefined): JourneyInfo | null {
   const path = (pathname ?? '').split('?')[0].replace(/\/+$/, '') || '/';
-  if (path === '/workspace') return WORKSPACE;
-  if (path === '/trust') return TRUST;
-  if (path === '/settlement') return SETTLEMENT;
+  if (path === '/workspace' || path === '/overview' || path === '/ai' || path === '/ai/intentguard' || path === '/ai/trustrag') {
+    return WORKSPACE;
+  }
+  if (path === '/quotations' || path === '/suppliers' || path === '/ai/sourcex' || path === '/ai/quoteshield') {
+    return QUOTES;
+  }
+  if (path === '/blockchain/midnight') {
+    return ELIGIBILITY;
+  }
+  if (
+    path === '/trust' ||
+    path === '/approvals' ||
+    path === '/ai/actiontwin' ||
+    path === '/ai/trustarena' ||
+    path === '/security' ||
+    path === '/security/permissions' ||
+    path === '/security/audit'
+  ) {
+    return TRUST;
+  }
+  if (path === '/settlement' || path === '/blockchain/cardano' || path === '/transactions') {
+    return SETTLEMENT;
+  }
+  if (path === '/blockchain/receipts') {
+    return RECEIPT;
+  }
   return null;
 }
 
