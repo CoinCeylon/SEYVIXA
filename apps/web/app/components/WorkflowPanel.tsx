@@ -13,81 +13,89 @@ export interface WorkflowPanelProps {
   readonly onWorkflowUpdated?: (workflow: ProcurementWorkflow) => void;
 }
 
-function statusBadgeMeta(status: string): { label: string; dot: string; pill: string } {
-  switch (status) {
-    case 'SUCCEEDED':
-    case 'COMPLETED':
-      return {
-        label: 'Completed',
-        dot: 'bg-emerald-500',
-        pill: 'border-emerald-200/80 bg-emerald-50/70 text-emerald-800 dark:border-emerald-800/50 dark:bg-emerald-950/30 dark:text-emerald-300',
-      };
-    case 'APPROVED':
-      return {
-        label: 'Approved',
-        dot: 'bg-emerald-500',
-        pill: 'border-emerald-200/80 bg-emerald-50/70 text-emerald-800 dark:border-emerald-800/50 dark:bg-emerald-950/30 dark:text-emerald-300',
-      };
-    case 'AWAITING_OWNER_APPROVAL':
-    case 'AWAITING_APPROVAL':
-      return {
-        label: 'Awaiting approval',
-        dot: 'bg-amber-500',
-        pill: 'border-amber-200/80 bg-amber-50/70 text-amber-800 dark:border-amber-800/50 dark:bg-amber-950/30 dark:text-amber-300',
-      };
-    case 'SETTLEMENT_PREPARED':
-      return {
-        label: 'Ready for escrow',
-        dot: 'bg-brand',
-        pill: 'border-brand/25 bg-brand-tint text-brand-text',
-      };
-    case 'FALLBACK':
-      return {
-        label: 'Fallback',
-        dot: 'bg-amber-500',
-        pill: 'border-amber-200/80 bg-amber-50/70 text-amber-800 dark:border-amber-800/50 dark:bg-amber-950/30 dark:text-amber-300',
-      };
-    case 'FAILED':
-      return {
-        label: 'Needs attention',
-        dot: 'bg-rose-500',
-        pill: 'border-rose-200/80 bg-rose-50/70 text-rose-800 dark:border-rose-800/50 dark:bg-rose-950/30 dark:text-rose-300',
-      };
-    case 'REJECTED':
-      return {
-        label: 'Rejected',
-        dot: 'bg-rose-500',
-        pill: 'border-rose-200/80 bg-rose-50/70 text-rose-800 dark:border-rose-800/50 dark:bg-rose-950/30 dark:text-rose-300',
-      };
-    case 'RETRIED':
-      return {
-        label: 'Retried',
-        dot: 'bg-brand',
-        pill: 'border-brand/20 bg-brand-tint text-brand-text',
-      };
-    case 'CANCELLED':
-      return {
-        label: 'Cancelled',
-        dot: 'bg-slate-400',
-        pill: 'border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300',
-      };
-    case 'RUNNING':
-    case 'PENDING':
-      return {
-        label: 'In progress',
-        dot: 'bg-brand',
-        pill: 'border-brand/20 bg-brand-tint text-brand-text',
-      };
-    default:
-      return {
-        label: status
-          .toLowerCase()
-          .replace(/_/g, ' ')
-          .replace(/^\w/, (c) => c.toUpperCase()),
-        dot: 'bg-slate-400',
-        pill: 'border-slate-200 bg-slate-50 text-slate-700',
-      };
+function StatusBadge({ status, dataStatus }: { readonly status: string; readonly dataStatus?: string }) {
+  const s = status.toUpperCase();
+  let label = status
+    .toLowerCase()
+    .replace(/_/g, ' ')
+    .replace(/^\w/, (c) => c.toUpperCase());
+  let textClass = 'text-slate-600 dark:text-slate-300';
+  let icon: React.ReactNode = (
+    <svg className="h-3.5 w-3.5 shrink-0 text-slate-400" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <circle cx="8" cy="8" r="5.5" stroke="currentColor" strokeWidth="1.5" />
+    </svg>
+  );
+
+  if (s === 'SUCCEEDED' || s === 'COMPLETED' || s === 'APPROVED') {
+    label = s === 'APPROVED' ? 'Approved' : 'Completed';
+    textClass = 'text-slate-700 dark:text-slate-200';
+    icon = (
+      <svg className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path d="M3.5 8.5L6.5 11.5L12.5 4.5" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    );
+  } else if (s === 'FAILED' || s === 'REJECTED') {
+    label = s === 'REJECTED' ? 'Rejected' : 'Needs attention';
+    textClass = 'text-rose-700 dark:text-rose-400';
+    icon = (
+      <svg className="h-3.5 w-3.5 shrink-0 text-rose-600 dark:text-rose-400" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path d="M4.5 4.5L11.5 11.5M11.5 4.5L4.5 11.5" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
+      </svg>
+    );
+  } else if (s === 'AWAITING_OWNER_APPROVAL' || s === 'AWAITING_APPROVAL' || s === 'FALLBACK') {
+    label = s === 'FALLBACK' ? 'Fallback' : 'Awaiting approval';
+    textClass = 'text-amber-800 dark:text-amber-300';
+    icon = (
+      <svg className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth="1.5" />
+        <path d="M8 5V8.5M8 11H8.01" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+      </svg>
+    );
+  } else if (s === 'SETTLEMENT_PREPARED' || s === 'RETRIED' || s === 'RUNNING' || s === 'PENDING') {
+    label =
+      s === 'SETTLEMENT_PREPARED'
+        ? 'Ready for escrow'
+        : s === 'RETRIED'
+          ? 'Retried'
+          : 'In progress';
+    textClass = 'text-brand-text';
+    icon = (
+      <svg className="h-3.5 w-3.5 shrink-0 text-brand-text" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path d="M13 8A5 5 0 1 1 8 3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+        <path d="M8 1.5V4.5H11" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    );
+  } else if (s === 'CANCELLED') {
+    label = 'Cancelled';
+    textClass = 'text-slate-500 dark:text-slate-400';
+  } else if (s === 'READY') {
+    label = 'Ready';
+    textClass = 'text-slate-500 dark:text-slate-400';
   }
+
+  return (
+    <span
+      data-status={dataStatus ?? status}
+      className={`inline-flex shrink-0 items-center gap-1.5 text-xs font-medium ${textClass}`}
+    >
+      {icon}
+      <span>{label}</span>
+    </span>
+  );
+}
+
+function statusBadgeMeta(status: string): { label: string } {
+  const s = status.toUpperCase();
+  if (s === 'SUCCEEDED' || s === 'COMPLETED') return { label: 'Completed' };
+  if (s === 'APPROVED') return { label: 'Approved' };
+  if (s === 'AWAITING_OWNER_APPROVAL' || s === 'AWAITING_APPROVAL') return { label: 'Awaiting approval' };
+  if (s === 'SETTLEMENT_PREPARED') return { label: 'Ready for escrow' };
+  if (s === 'FALLBACK') return { label: 'Fallback' };
+  if (s === 'FAILED') return { label: 'Needs attention' };
+  if (s === 'REJECTED') return { label: 'Rejected' };
+  if (s === 'RETRIED') return { label: 'Retried' };
+  if (s === 'CANCELLED') return { label: 'Cancelled' };
+  return { label: status.toLowerCase().replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase()) };
 }
 
 function formatWorkflowNotice(raw: string): string {
@@ -213,20 +221,11 @@ export default function WorkflowPanel({
             <h2 className="text-base font-semibold tracking-tight text-slate-900">
               Procurement Workflow
             </h2>
-            {(() => {
-              const badge = activeWorkflow
-                ? statusBadgeMeta(activeWorkflow.status)
-                : { label: 'Ready', dot: 'bg-slate-400', pill: 'border-slate-200 bg-slate-50 text-slate-600' };
-              return (
-                <span
-                  data-status={activeWorkflow ? activeWorkflow.status : 'READY'}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${badge.pill}`}
-                >
-                  <span className={`h-1.5 w-1.5 rounded-full ${badge.dot}`} aria-hidden="true" />
-                  {badge.label}
-                </span>
-              );
-            })()}
+            <span className="text-slate-300" aria-hidden="true">·</span>
+            <StatusBadge
+              status={activeWorkflow ? activeWorkflow.status : 'READY'}
+              dataStatus={activeWorkflow ? activeWorkflow.status : 'READY'}
+            />
           </div>
           <p className="text-xs text-slate-600">
             Runs supplier discovery, quote checks, budget reservation, and pre-execution simulation — always pausing for your wallet approval.
@@ -341,17 +340,7 @@ export default function WorkflowPanel({
                           <div className="text-[11px] text-slate-500">Agent: {st.agent}</div>
                           <div className="text-[11px] text-slate-700">{st.summary}</div>
                         </div>
-                        {(() => {
-                          const badge = statusBadgeMeta(st.status);
-                          return (
-                            <span
-                              className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium ${badge.pill}`}
-                            >
-                              <span className={`h-1.5 w-1.5 rounded-full ${badge.dot}`} aria-hidden="true" />
-                              {badge.label}
-                            </span>
-                          );
-                        })()}
+                        <StatusBadge status={st.status} />
                       </li>
                     ))}
                   </ul>
@@ -507,16 +496,8 @@ export default function WorkflowPanel({
                   <tr key={ev.id}>
                     <td className="px-4 py-2 font-mono text-[11px] text-slate-900 whitespace-nowrap">{ev.step_name}</td>
                     <td className="px-4 py-2 text-slate-800 whitespace-nowrap">{ev.agent_name}</td>
-                    <td className="px-4 py-2 whitespace-nowrap">
-                      {(() => {
-                        const badge = statusBadgeMeta(ev.status);
-                        return (
-                          <span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium ${badge.pill}`}>
-                            <span className={`h-1.5 w-1.5 rounded-full ${badge.dot}`} aria-hidden="true" />
-                            {badge.label}
-                          </span>
-                        );
-                      })()}
+                    <td className="px-4 py-2.5 whitespace-nowrap">
+                      <StatusBadge status={ev.status} />
                     </td>
                     <td className="px-4 py-2 text-slate-700">
                       {ev.error_message ? formatWorkflowNotice(ev.error_message) : (typeof ev.detail.summary === 'string' ? ev.detail.summary : statusBadgeMeta(ev.status).label)}
