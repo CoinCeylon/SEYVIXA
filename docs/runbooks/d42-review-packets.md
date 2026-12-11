@@ -22,7 +22,10 @@
   - [ ] `partialSign: true` is restricted to Plutus V3 spends (`release` / `refund`); `lock` keeps `partialSign: false`.
   - [ ] Live Preprod tx hashes (`39ca871d...48a`, `fe1d7ee8...14c`, `7b04a37e...917`) and 6-check `VERIFIED` receipt (`49a54392-...`) match independent CardanoScan & CLI verifier rules; no secrets or private receipts committed.
   - [ ] No live gateway refund is falsely claimed (D45/D71).
-- **AI-Assisted Pre-Review (NOT a D42 sign-off):** Checked diff of commits `345974e` and `02dca41`; all 452 API tests, 38 chain tests, 21 verifier tests, and 157 web tests pass; zero `commitment_salt` leakage; zero changes to `contracts/cardano` or `tools/verifier`.
+- **AI pre-review (not a D42 human sign-off) — 2026-12-11, base commit `7b263b7`:**
+  - `apps/api/src/app.ts:424` returns optional `approval_nonce` and `approval_expires_at` only on `APPROVAL_REQUIRED`; verified `commitment_salt` is never returned (covered by `apps/api/src/actions.test.ts:119-122`).
+  - `apps/web/lib/dv3-flows.ts:1339-1340, 1371` restricts `partialSign: true` strictly to Plutus V3 spends (`input.kind !== 'lock'`); `lock` keeps `partialSign: false` (covered by `apps/web/lib/dv3-flows.test.ts:334-390`). Wallet never calls `submitTx`.
+  - No modifications to `contracts/cardano` or `tools/verifier`; 456/456 API tests, 38/38 chain tests, 21/21 verifier tests, and 157/157 web tests pass. Zero defects found.
 - **Human Sign-Off (leave blank until reviewed):**
   - Reviewer: `________________`
   - Date: `________________`
@@ -45,7 +48,10 @@
   - [ ] `receipt.v0` and `tools/verifier` remain untouched; QuoteShield evidence is returned separately.
   - [ ] UI renders supplier text as escaped plain text (zero `dangerouslySetInnerHTML`), never embeds `sva_` tokens, and never imports `services/agents`.
   - [ ] ActionTwin AI never imports or calls `/api/actions/execute` (`SEC-01` test passes).
-- **AI-Assisted Pre-Review (NOT a D42 sign-off):** Static and automated test checks (`SEC-01`, `SEC-02`, `QS-01..QS-20`, `procurements.test.ts` cross-owner 404 tests) all pass. No automated defects found.
+- **AI pre-review (not a D42 human sign-off) — 2026-12-11, base commit `7b263b7`:**
+  - `apps/api/src/app.ts:552, 608, 641` defaults `readBudget` to real PostgreSQL `createGetBudget(db)` after `getOwnedProcurement(db, ownerId, id)` succeeds, returning honest `503 BUDGET_UNAVAILABLE` on DB error (covered by `apps/api/src/procurements.test.ts`).
+  - `apps/api/migrations/0003_quoteshield_ai.sql:53-54, 85-86` enforces irreversible key revocation (`supplier_signing_keys_immutable_trg`) and append-only `quote_revisions` (`quote_revisions_append_only_trg`).
+  - `SEC-01` and `SEC-02` in `apps/web` confirm ActionTwin never imports/calls `/api/actions/execute` and zero `sva_` tokens or `services/agents` imports exist in browser code. Zero defects found.
 - **Human Sign-Off (leave blank until reviewed):**
   - Reviewer: `________________`
   - Date: `________________`

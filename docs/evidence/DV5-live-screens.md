@@ -75,6 +75,15 @@ Authenticated via real `POST /api/auth/login` (`HTTP 200`, HttpOnly `sva_session
 
 ---
 
+## Automated checks (not a manual human sign-off)
+
+- **Date / Commit:** 2026-12-11 (`7b263b7`, Next.js production server on `127.0.0.1:3000`)
+- **Live HTTP route checks:**
+  - `GET http://127.0.0.1:3000/workspace` → `HTTP 200` (`29,534` bytes, persistent `Simulated LKR budget` and `test ADA has no monetary value` disclaimers present)
+  - `GET http://127.0.0.1:3000/trust` → `HTTP 200` (`29,663` bytes, both persistent disclaimers present)
+  - `GET http://127.0.0.1:3000/settlement` → `HTTP 200` (`29,227` bytes, both persistent disclaimers present)
+- **Automated TSX & unit suite:** `pnpm --filter @seyvixa/web test` → **157/157 pass** (including `dv5-render.test.ts` Screen 1–3 SSR assertions, `BudgetGauge` unavailable-state check, `SEC-01`, `SEC-02`, and `UI-01`).
+
 ## Manual Browser Sign-Off Checklist (Chrome + Lace, Pending Human Tester)
 
 > **Important:** Automated render/Playwright checks do **not** replace this manual human sign-off. Complete on desktop (`>= 1280px`) and mobile (`375px` DevTools emulation) against live Gateway API (`:4000`) + Next.js production build (`:3000`) + Lace on Cardano Preprod (Network ID `0`).

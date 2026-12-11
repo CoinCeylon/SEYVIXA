@@ -5,7 +5,7 @@
 > **Honesty & Blueprint Compliance (Blueprint §15.2, §15.5, §16; `AI_CONTEXT.md` Rule 8; Decision D23):**
 > - This official summary records **real interview evidence only**. No participant responses, incident costs, willingness-to-pay amounts, or quotes have been invented or estimated.
 > - Because `0` real interviews have been logged in [`docs/evidence/interview-log.md`](interview-log.md), the Blueprint §16 evidence line (*"We spoke to N owners. X told us their last wrong purchase cost LKR Y."*) **must be omitted** from the pitch deck and submission until genuine interviews (I1, I2, I3, T10.2) are conducted.
-> - For an illustrative formatting template using fictional sample data, see the separately labelled [`docs/evidence/sme-discovery-summary-SAMPLE.md`](sme-discovery-summary-SAMPLE.md) (**not** real evidence).
+> - For an illustrative summary derived from simulated data (never real customer evidence), see [`docs/evidence/sme-discovery-summary.sample.md`](sme-discovery-summary.sample.md) and [`docs/evidence/interview-log.sample.md`](interview-log.sample.md).
 
 ---
 
