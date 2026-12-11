@@ -205,21 +205,21 @@ The web app has exactly three screens, one shared navigation bar, a six-stage pr
 
 ## Where the project is today
 
-*Last reviewed 4 Dec 2026. For the live, detailed picture read [`docs/STATUS.md`](docs/STATUS.md). If anything here disagrees with it, STATUS.md and the Blueprint win.*
+*Last reviewed 11 Dec 2026. For the live, detailed picture read [`docs/STATUS.md`](docs/STATUS.md). If anything here disagrees with it, STATUS.md and the Blueprint win.*
 
-**Overall: major milestone reached across backend, smart contracts, receipts, and web frontend.** The three web screens are fully wired to the typed Gateway API client with resilient fallback states, the Aiken escrow contract is deployed and tested with on-chain rejection evidence, the Midnight eligibility circuit is compiled and verified with mutation tests, and verifiable receipt generation and standalone verification are complete. Integration of the live agent runner loop is the next phase.
+**Overall: core backend, Cardano Preprod escrow, 6-check receipt verification, security controls, and web application are built and verified.** Live Cardano Preprod lock, release, independently `VERIFIED` receipt, and live P0-6 crash/restart recovery are recorded in [`docs/evidence/DV4-live-preprod-proof.md`](docs/evidence/DV4-live-preprod-proof.md). Midnight eligibility stays honestly labelled **Level 2 — Simulated** on the gateway until a fresh Level 1 pass is recorded through `POST /api/suppliers/:id/verify`.
 
-| Area | State |
-|---|---|
-| **Gateway and API** | Owner login and session (`POST /api/auth/login`), agent credentials, grants with HMAC integrity tags, policy evaluation (`POST /api/actions/evaluate`), immutable action record, single-use ticket, procurement and quote routes, budget reservation route. Real execute and owner approvals (`POST /api/actions/execute`, `POST /api/approvals`, T1.3a/b, T2.3), supplier eligibility verification route with replay protection (`POST /api/suppliers/:id/verify`, T5.5), unsigned escrow prepare routes (`POST /api/escrows`, `release`, `refund`, T7.6), and receipt verification (`GET /api/receipts/:id/verify`, T8.6). **Built and tested.** |
-| **Budget guard** | Reserve, commit and release with row locks and idempotency in PostgreSQL (`services/budget`). **Built and tested.** |
-| **Connectors** | Supplier search, quote read and file read, gateway credential only (`services/connectors`). Direct agent access blocked on internal network. **Built and tested.** |
-| **Cardano** | Aiken escrow validator (`contracts/cardano`) with salted action commitment datum. Verified manual lock/release on Preprod (T6.4), on-chain validator rejection evidence for release and refund (T6.7), and separate test escrow B refund evidence (T6.5). Chain service (`services/chain`) builds, inspects, submits and reconciles transactions. |
-| **Midnight** | Toolchain pinned, spike deployed on Preview (`counter.compact`, T5.2). Compact contract for supplier eligibility with in-circuit subject binding (`credential.subject_id == supplier_id`, issuer check, expiry check) implemented with passing mutation checks (`contracts/midnight/eligibility/`, T5.4). Demo credentials and seed tool (T5.6). Screen 3 privacy panel aligned with real contract (T5.8). |
-| **Receipts and verifier** | Receipt format v0, schema, published Ed25519 public key (`keys/`), hardened key generator (`tools/keygen`, T8.2b), receipt generator `generateReceipt` (T8.1), verification route `GET /api/receipts/:id/verify` (T8.6), and standalone command-line verifier (`tools/verifier`) with six checks and P0-7 tamper rejection. **Built and tested.** |
-| **Web App** | Next.js application (`apps/web`) with all three screens (`/workspace`, `/trust`, `/settlement`) wired to the typed Gateway API client (`@seyvixa/shared`), live Gateway connection indicator, animated skeleton loading states, and resilient fallback to local mock fixtures on network/API failure (T9.9, T9.10). CIP-30 wallet helper for Lace/Eternl signing. **Built and tested (117 web unit tests passing).** UI redesign (4 Dec 2026, #142 to #149, display only, no change to permission or money logic): a "You are here" banner and a next-screen button on every screen, plain-language labels, the approval panel first on `/trust`, escrow then receipt on `/settlement`, a Midnight panel that says the eligibility check is simulated, an 8-second gateway timeout with a plain-language notice and a Retry button, and no sideways scroll at 375 px (checked in a real browser at 375, 768 and 1440 px). Web unit tests: 117 passing. |
-| **Agents** | Prompt template (`docs/prompts/prabhath/procurement-agent-prompt-template.md`) and output schema (`@seyvixa/shared/src/proposal.ts`) written. Agent runner service (`services/agents`) in progress. |
-| **Business & Pitch** | Business model one-pager ([`docs/business-model.md`](docs/business-model.md), T10.3) and 10-slide pitch deck outline with 3-minute video script ([`docs/pitch-deck-script.md`](docs/pitch-deck-script.md), T10.4) prepared. |
+| Area | State | Provenance / Honesty Label |
+|---|---|---|
+| **Gateway & Policy API** | Owner session (`POST /api/auth/login`), agent registry & credentials, grants with HMAC integrity tags, `evaluate` / `execute`, single-use tickets, owner approvals (`POST /api/approvals`), `POST /api/actions/simulate` (AQT3), `GET /api/procurements/:id` (with live `getBudget`), unsigned escrow prepare routes, and receipt verification. | **Live PostgreSQL-backed** (`apps/api` tests pass on isolated DB) |
+| **BudgetGuard** | Atomic `reserve`, `commit`, `release` (`SELECT ... FOR UPDATE`), idempotency, outbox recovery, and real read-only `getBudget` (`services/budget/src/read.ts`) wired into `GET /api/procurements/:id`. | **Simulated LKR budget — not real money** |
+| **Connectors & SourceX** | Internal Fastify connectors (`services/connectors`, gateway credential only) + DNS-pinned HTTPS Serper connector with SSRF/redirect/256 KiB guards. | **LIVE** when `SERPER_API_KEY` is configured; **CACHED / UNAVAILABLE** otherwise |
+| **Cardano Preprod Escrow** | Aiken Plutus V3 validator (`addr_test1wr0slpaxzct7xmln7m0fg3vklf33jkqw4x0fzxze5z473hgyk5pf0`). **DV4 live Preprod proof complete:** salt-saved lock (`39ca871d...48a`), Plutus V3 release (`fe1d7ee8...14c`), and live P0-6 interrupted execute + `startup_reconcile` recovery (`7b04a37e...917`). No live gateway refund per D45/D71 (fixed 7-day deadline; historical 2 Dec manual-script refund exists in T6.5). | **Cardano Level 1** (*Cardano testnet escrow — buyer-controlled prototype; test ADA has no monetary value*) |
+| **Midnight ZK Eligibility** | `supplier_eligibility.compact` compiled and deployed on Midnight Preview (`0845581b...3317`) with one live verify tx (`T5.4-R`). Fail-closed adapter in `apps/api/src/supplier-verify.ts` reports **Level 2 — Simulated** until a fresh Level 1 pass through `POST /api/suppliers/:id/verify` bound to a new challenge is recorded. Issuer is simulated. | **Midnight Level 2 — Simulated** (pending fresh HTTP Level 1 pass) |
+| **Receipts & Standalone Verifier** | `receipt.v0` schema, published Ed25519 key (`keys/receipt-signing-public.json`), `generateReceipt`, `GET /api/receipts/:id/verify`, and unchanged standalone CLI (`tools/verifier`). **DV4 live Preprod receipt `49a54392-7039-4537-a137-eb6f20675a57` independently `VERIFIED` (6/6 checks)**; Check 6 honestly notes Midnight rests on SEYVIXA's signature / simulated issuer. | **VERIFIED** (offline Ed25519 + COSE_Sign1 + online Cardano Preprod; Check 6 simulated issuer) |
+| **AI Intelligence Modules (6)** | **IntentGuard AI** (`DETERMINISTIC FALLBACK` or `LIVE AI` with Gemini), **TrustRAG** (advisory mode in workflow; `LIVE AI` only on API-verified Gemini run per D80/D82, else `DETERMINISTIC FALLBACK`), **SourceX AI**, **QuoteShield AI** (Ed25519 quote revisions & tamper/revocation checks), **ActionTwin AI** (pure read-only `SIMULATED — NOT EXECUTED` dry-run), **TrustArena** (adversarial test harness — `CACHED` benchmark reports). Full tool-calling HTTP agents remain outside the MVP freeze. | Derived strictly from runtime API metadata (never hardcoded) |
+| **Web App** | Next.js 16 application (`apps/web`) with Workspace, Trust & Approval, Settlement & Proof, AI Intelligence, and Security Control Plane screens, CIP-30 Lace signing (`partialSign` fixed per D83), and real `BudgetGauge` with honest unavailable state. | **157/157 web tests pass**; manual Chrome/Lace DV5 sign-off checklist ready |
+| **SME Research, Pitch & Demo** | Interview guide, D23 anonymisation validator, and clearly labelled sample dataset exist. **0 genuine SME interviews** are logged yet (`docs/evidence/interview-log.md`). Business model, pitch outline, and demo storyboard are drafted; final video, external fingerprint post (D41), and release tag are pending human completion. | **Pending human completion** |
 
 ---
 
@@ -348,15 +348,23 @@ The web app connects to the Gateway API (the browser calls `/api/*` on the same 
 
 `docker-compose.yml` defines the connectors service on the internal network only, with no published port. It needs `CONNECTOR_GATEWAY_CREDENTIAL` in `.env`. Agents are not on that network. The compose service has not been run end to end yet.
 
-### Verify a receipt
+### Verification (independent judge check)
+
+1. Confirm the published receipt public key fingerprint matches `keys/receipt-signing-public.json` and docs (never touches any private key):
 
 ```bash
-node tools/verifier/src/cli.ts \
+node scripts/verify-receipt-fingerprint.mjs
+```
+
+2. Verify any downloaded `receipt.v0` verification-view JSON independently against Cardano Preprod without trusting SEYVIXA's server:
+
+```bash
+node --env-file=.env tools/verifier/src/cli.ts \
   --receipt <path-to-receipt.json> \
   --trusted-fingerprint 3a21702b80f00a29165a1f101ad56446372c35299a9179dcfaea9ced70a75bba
 ```
 
-The tamper demo in `tools/verifier/tamper/` changes one field of a sample receipt and shows verification failing.
+Expected verdict for an unaltered live settlement receipt: `VERIFIED` (6/6 checks pass; Check 6 explicitly notes Midnight rests on SEYVIXA's signature / simulated issuer). Altering any field via `tools/verifier/tamper/` (P0-7) produces `REJECTED`.
 
 ---
 
@@ -368,7 +376,7 @@ The Blueprint lists the complete allowed set of endpoints. No endpoint outside i
 |---|---|---|---|
 | `POST` | `/api/auth/login` | Owner login (creates the server session) | Yes |
 | `POST` | `/api/procurements` | Create a procurement request | Yes |
-| `GET` | `/api/procurements/:id` | Request, workflow status, permissions, decision log, budget summary | Yes (the budget summary is a marked stub until the read helper lands) |
+| `GET` | `/api/procurements/:id` | Request, workflow status, permissions, decision log, real `getBudget` summary | Yes |
 | `POST` | `/api/agents/:id/grants` | Create an agent grant | Yes |
 | `POST` | `/api/actions/evaluate` | Evaluate a proposed action (policy check, action record, ticket) | Yes |
 | `POST` | `/api/actions/execute` | Revalidate and execute an approved action | Yes (T1.3a, T1.3b) |

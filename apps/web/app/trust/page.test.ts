@@ -68,12 +68,12 @@ describe("T9.9 / T9.10 — Screen 2 Trust & Approval Centre Integration & States
     assert.equal(formatLkr(budget.remaining_lkr), "LKR 50,000.00");
   });
 
-  it("handles getBudget stub gracefully (D55, T4.3)", async () => {
+  it("rejects legacy getBudget stub payloads and falls back cleanly with error", async () => {
     const stubDetail = {
       ...getMockProcurementDetail("40000000-0000-4000-8000-000000000001"),
       budget: {
-        stub: true as const,
-        message: "getBudget (T4.3) is not connected yet",
+        legacy_placeholder: true,
+        message: "legacy budget placeholder",
       },
     };
 
@@ -86,11 +86,8 @@ describe("T9.9 / T9.10 — Screen 2 Trust & Approval Centre Integration & States
     });
 
     const res = await fetchProcurementWithFallback("40000000-0000-4000-8000-000000000001", mockClient);
-    assert.equal(res.source, "api");
-    assert.equal("stub" in res.data.budget && res.data.budget.stub, true);
-    if ("stub" in res.data.budget) {
-      assert.equal(res.data.budget.message, "getBudget (T4.3) is not connected yet");
-    }
+    assert.equal(res.source, "mock");
+    assert.ok(res.error && res.error.length > 0);
   });
 
   it("handles empty permissions, decisions, and reservations (T9.10 empty states)", async () => {

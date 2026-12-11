@@ -51,11 +51,6 @@ export function TrustData({ detail, source }: { detail: ProcurementDetailRespons
             <h2 className="text-sm font-semibold text-slate-900">Budget</h2>
             <span className="font-mono text-[11px] text-slate-500">Simulated LKR, not real money</span>
           </div>
-          {'stub' in detail.budget && (
-            <p className="mb-3 rounded-lg border border-border bg-white p-4 text-sm text-slate-700">
-              Budget not available (gateway stub)
-            </p>
-          )}
           <BudgetGauge budget={detail.budget} agents={agents} />
         </section>
       </section>

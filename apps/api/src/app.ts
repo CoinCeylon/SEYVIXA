@@ -5,7 +5,6 @@ import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
 import { z } from "zod";
 import type { LlmProvider } from "@seyvixa/agents/llm-provider";
 import {
-  type BudgetStub,
   type BudgetSummary,
   actionTwinSimulateRequestSchema,
   actionTwinSimulationResultSchema,
@@ -30,7 +29,7 @@ import {
   type EscrowConfig,
   type PreparedAction,
 } from "./actions.ts";
-import { BudgetGuardError, type BudgetGuard } from "@seyvixa/budget";
+import { BudgetGuardError, createGetBudget, type BudgetGuard } from "@seyvixa/budget";
 import { authenticateAgent, type Queryable } from "./agent-auth.ts";
 import {
   getOwnedProcurement,
@@ -550,7 +549,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
     const owner = await db.query("SELECT id FROM users WHERE id = $1", [ownerId]);
     return owner.rows.length === 1 ? ownerId : null;
   };
-  const budgetStub: BudgetStub = { stub: true, message: "getBudget (T4.3) is not connected yet" };
+  const readBudget = options.getBudget ?? createGetBudget(db);
 
   // Create a procurement request (T1.6, Blueprint 4.3, 7). The body is strict (no owner_id, no description); the
   // deadline is written into the description (D30). The procurement row and its audit event are one statement.
@@ -604,12 +603,18 @@ export function buildApp(options: AppOptions): FastifyInstance {
       onSettlementSucceeded: options.onSettlementSucceeded,
     }).catch(() => undefined);
     const midnightVerifications = await listMidnightVerifications(db, ownerId, id).catch(() => []);
+    let budgetSummary: BudgetSummary;
+    try {
+      budgetSummary = await readBudget(id);
+    } catch {
+      return reply.code(503).send({ error: "BUDGET_UNAVAILABLE", message: "Budget summary is temporarily unavailable." });
+    }
     const response = procurementDetailResponseSchema.parse({
       procurement,
       quotes,
       permissions: await listPermissions(db, ownerId),
       decision_log: await listDecisionLog(db, ownerId, id),
-      budget: options.getBudget === undefined ? budgetStub : await options.getBudget(id),
+      budget: budgetSummary,
       ...summary,
       ...(actionTwinBaseline ? { action_twin: actionTwinBaseline } : {}),
       ...(quoteAuthenticity !== undefined ? { quote_authenticity: quoteAuthenticity } : {}),
@@ -633,7 +638,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
       integrityKey,
       escrow: options.escrow,
       budget: options.budget,
-      getBudget: options.getBudget,
+      getBudget: readBudget,
       transaction: options.transaction,
       actionTwinExplainer: options.actionTwinExplainer,
       trustRagLlmProvider: options.trustRagLlmProvider,
