@@ -1,5 +1,10 @@
 # SEYVIXA Standalone Receipt Verifier — Trust Model & Auditor Quickstart (Workstream 3)
 
+> **What This Verifier Does NOT Verify (Read First):**
+> - **Midnight zero-knowledge proofs are NOT independently verified.** Check 6 rests on SEYVIXA's Ed25519 signature over the receipt; independent Midnight Preview proof/contract verification is not implemented in this CLI, and the demo issuer is simulated.
+> - **Fiat LKR settlement & off-chain physical delivery are NOT verified.** Cardano Preprod holds test ADA (`tADA`) with zero monetary value; the verifier does not check bank transfers or physical goods delivery.
+> - **Signer identity outside the pinned fingerprint is NOT verified.** The auditor must obtain `--trusted-fingerprint` from an independent channel outside the receipt file.
+
 ## Under-5-Command Auditor Quickstart
 
 Anyone (judge, auditor, or supplier) can independently verify a SEYVIXA `receipt.v0` JSON file **with zero access to SEYVIXA's API server or PostgreSQL database**:
