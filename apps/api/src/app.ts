@@ -56,6 +56,7 @@ import {
   verifyStoredReceipt,
   type ReceiptVerifyRouteDeps,
 } from "./receipts.ts";
+import { registerObservabilityRoutes } from "./observability.ts";
 import {
   issueChallenge,
   issueChallengeRequestSchema,
@@ -270,6 +271,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
   });
 
   // Generic errors only: no stack, no database text, nothing from the request.
+  registerObservabilityRoutes(app, db);
   app.setErrorHandler((error, request, reply) => {
     const status = (error as { statusCode?: number }).statusCode;
     if (typeof status === "number" && status >= 400 && status < 500) {
