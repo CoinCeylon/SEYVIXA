@@ -280,16 +280,15 @@ async function prepareFromQuote(
     boundQuoteHash = qs.result.quote_hash;
   }
 
+  // Fill a default only when the quote does not say. A value that is present but invalid (quantity 0, a negative or
+  // fractional number, a blank item) is passed through unchanged so actionPayloadSchema rejects it with a 400.
   const itemDescription =
-    typeof data.item === "string" && data.item.trim() !== ""
-      ? data.item
-      : typeof row.procurement_description === "string" && row.procurement_description.trim() !== ""
+    data.item === undefined || data.item === null
+      ? typeof row.procurement_description === "string" && row.procurement_description.trim() !== ""
         ? row.procurement_description.trim()
-        : undefined;
-  const itemQuantity =
-    typeof data.quantity === "number" && Number.isInteger(data.quantity) && data.quantity >= 1
-      ? data.quantity
-      : 1;
+        : undefined
+      : data.item;
+  const itemQuantity = data.quantity === undefined || data.quantity === null ? 1 : data.quantity;
 
   const payload = actionPayloadSchema.safeParse({
     procurement_id: procurementId,
