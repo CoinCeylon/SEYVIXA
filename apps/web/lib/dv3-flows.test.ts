@@ -331,7 +331,8 @@ describe('DV3 — T9.3 Screen 3 Escrow Prepare -> SignTransaction (Never Submit)
               );
             },
           }),
-        signTransaction: async (_h, unsignedCbor) => {
+        signTransaction: async (_h, unsignedCbor, opts) => {
+          assert.equal(opts?.partialSign, false, 'ESCROW_LOCK must use partialSign=false');
           calls.push(`SIGN_TX:${unsignedCbor}`);
           return validCip30WitnessSet;
         },
@@ -380,7 +381,10 @@ describe('DV3 — T9.3 Screen 3 Escrow Prepare -> SignTransaction (Never Submit)
           valid_until: '2026-12-03T12:05:00.000Z',
           script_address: actionMock.escrow_script_address,
         }),
-        signTransaction: async () => validCip30WitnessSet,
+        signTransaction: async (_h, _unsignedCbor, opts) => {
+          assert.equal(opts?.partialSign, true, 'Plutus V3 ESCROW_RELEASE spend must use partialSign=true for CIP-30 Lace');
+          return validCip30WitnessSet;
+        },
         executeEscrow: async (req) => {
           capturedReleaseSignedTx = req.signed_tx;
           assert.equal(req.ticket, undefined);

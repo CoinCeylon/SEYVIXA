@@ -116,6 +116,10 @@ describe("ESCROW_LOCK by the owner session", () => {
     assert.equal(payload.expiry, new Date(NOW.getTime() + APPROVAL_TTL_MS).toISOString());
     assert.equal(payload.refund_deadline, new Date(NOW.getTime() + REFUND_DEADLINE_OFFSET_MS).toISOString());
     assert.match(payload.nonce, /^[0-9a-f]{32}$/);
+    // D83: APPROVAL_REQUIRED exposes the server-generated nonce and expiry so Screen 2 signs the exact stored approval message, while keeping commitment_salt server-only.
+    assert.equal(body.approval_nonce, payload.nonce);
+    assert.equal(body.approval_expires_at, payload.expiry);
+    assert.equal("commitment_salt" in body, false);
 
     const events = (await db.query("SELECT decision, reason_code, agent_id, action_id, procurement_id FROM policy_events")).rows;
     assert.deepEqual(events, [{ decision: "APPROVAL_REQUIRED", reason_code: "APPROVAL_REQUIRED", agent_id: null, action_id: row!.id, procurement_id: procurementId }]);
