@@ -1,0 +1,149 @@
+/* Scoped stylesheet for Digital Receipts ("the receipt as a signed document").
+   Does NOT modify global design tokens in globals.css. */
+
+/* Warm paper surface stays warm paper with charcoal ink in BOTH light & dark themes. */
+.sx-receipt-paper {
+  position: relative;
+  background-color: #fcfbf8 !important;
+  color: #111111 !important;
+  border: 1px solid #dfd9ce;
+  box-shadow:
+    0 1px 2px rgba(17, 17, 17, 0.05),
+    0 12px 28px -12px rgba(17, 17, 17, 0.14);
+}
+
+[data-theme="dark"] .sx-receipt-paper {
+  border-color: #3a3733;
+  box-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.45),
+    0 20px 44px -16px rgba(0, 0, 0, 0.65);
+}
+
+/* Override global [data-theme="dark"] slate text utilities inside the warm paper document */
+[data-theme="dark"] .sx-receipt-paper .sx-paper-ink {
+  color: #111111 !important;
+}
+[data-theme="dark"] .sx-receipt-paper .sx-paper-muted {
+  color: #524d46 !important;
+}
+[data-theme="dark"] .sx-receipt-paper .sx-paper-subtle-bg {
+  background-color: #f3f0e8 !important;
+  border-color: #dfd9ce !important;
+}
+
+.sx-paper-ink {
+  color: #111111;
+}
+.sx-paper-muted {
+  color: #524d46;
+}
+.sx-paper-subtle-bg {
+  background-color: #f3f0e8;
+  border-color: #dfd9ce;
+}
+
+/* Pure CSS perforated ticket/document edges (no images) */
+.sx-receipt-perforation-top,
+.sx-receipt-perforation-bottom {
+  height: 10px;
+  width: 100%;
+  background-repeat: repeat-x;
+  background-size: 16px 10px;
+  pointer-events: none;
+}
+
+.sx-receipt-perforation-top {
+  background-image: radial-gradient(circle at 8px 0px, transparent 5px, #fcfbf8 5.5px);
+}
+
+.sx-receipt-perforation-bottom {
+  background-image: radial-gradient(circle at 8px 10px, transparent 5px, #fcfbf8 5.5px);
+}
+
+/* Dashed leader row inside the receipt paper */
+.sx-leader-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.45rem 0;
+  border-bottom: 1px dashed #d8d1c5;
+}
+
+.sx-leader-row:last-child {
+  border-bottom: none;
+}
+
+/* Official stamp-in animation (<= 280ms, plays once) */
+@keyframes sx-stamp-in {
+  0% {
+    opacity: 0;
+    transform: scale(1.08) rotate(-2deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+.sx-stamp-animate {
+  animation: sx-stamp-in 260ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Subtle 40ms ledger stagger */
+@keyframes sx-ledger-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.sx-ledger-item {
+  animation: sx-ledger-enter 220ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sx-stamp-animate,
+  .sx-ledger-item {
+    animation: none !important;
+  }
+}
+
+/* Dedicated print stylesheet: single-page clean receipt paper only */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #111111 !important;
+  }
+
+  /* Hide app shell navigation, topbar, lookup bar, and interactive controls */
+  aside,
+  nav,
+  header,
+  .sx-no-print {
+    display: none !important;
+  }
+
+  .sx-receipt-print-root {
+    display: block !important;
+    max-width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .sx-receipt-paper {
+    box-shadow: none !important;
+    border: 1px solid #bdb7ab !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}
