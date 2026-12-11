@@ -415,7 +415,7 @@ export default function SourceXPanel({ detail, source, onDiscoveryComplete }: So
                     </span>
                     {cand.duplicate_sources_merged > 0 && (
                       <span className="rounded-md border border-brand/20 bg-brand-tint px-2 py-0.5 text-brand-text">
-                        {cand.duplicate_sources_merged} duplicate merged
+                        {cand.duplicate_sources_merged} duplicate listing(s) merged
                       </span>
                     )}
                     {cand.injection_signal_detected && (

@@ -218,7 +218,10 @@ export default function WorkflowPanel({
                 ? statusBadgeMeta(activeWorkflow.status)
                 : { label: 'Ready', dot: 'bg-slate-400', pill: 'border-slate-200 bg-slate-50 text-slate-600' };
               return (
-                <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${badge.pill}`}>
+                <span
+                  data-status={activeWorkflow ? activeWorkflow.status : 'READY'}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${badge.pill}`}
+                >
                   <span className={`h-1.5 w-1.5 rounded-full ${badge.dot}`} aria-hidden="true" />
                   {badge.label}
                 </span>
