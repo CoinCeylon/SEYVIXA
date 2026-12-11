@@ -148,7 +148,7 @@ export default function WorkflowPanel({
             type="button"
             onClick={() => void runAction('start')}
             disabled={!isLive || busyAction !== null}
-            className="rounded-lg bg-indigo-700 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-indigo-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-50"
+            className="rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-50"
           >
             {busyAction === 'start' ? 'Starting Workflow...' : 'Start AI Procurement'}
           </button>

@@ -274,7 +274,7 @@ export default function ActionTwinPanel({
           type="button"
           onClick={() => void runSimulation()}
           disabled={isSimulating || !procurementId}
-          className="inline-flex items-center justify-center rounded-lg bg-indigo-700 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-indigo-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-50 shrink-0"
+          className="inline-flex items-center justify-center rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-50 shrink-0"
         >
           {isSimulating ? 'Simulating...' : 'Run ActionTwin Preview'}
         </button>
@@ -487,7 +487,7 @@ export default function ActionTwinPanel({
                 >
                   <div
                     className={`h-full transition-all ${
-                      simulation.financial_impact.budget_overflow ? 'bg-red-600' : 'bg-indigo-600'
+                      simulation.financial_impact.budget_overflow ? 'bg-red-600' : 'bg-brand'
                     }`}
                     style={{ width: `${clampedUtilBar}%` }}
                   />
