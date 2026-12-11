@@ -3,7 +3,7 @@
 <!-- ========================================================================= -->
 
 <p align="center">
-  <img src="docs/assets/hero-banner.jpg" alt="SEYVIXA TrustOS — Zero-Trust Security, Privacy & Escrow Layer for Autonomous AI Agents" width="100%" />
+  <img src="docs/assets/seyvixa-hero-banner.jpg" alt="SEYVIXA TrustOS — Zero-Trust Security, Privacy & Escrow Layer for Autonomous AI Agents" width="100%" />
 </p>
 
 <p align="center">
