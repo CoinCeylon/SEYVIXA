@@ -11,7 +11,7 @@ const REQUIRED_SAMPLE_BANNER =
   "⚠ SAMPLE / SIMULATED DATA — NOT A REAL INTERVIEW. Do not cite as customer evidence.";
 
 const EMAIL_RE = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i;
-const PHONE_RE = /(?:\+94|0\d{2})[\s-]?\d{3}[\s-]?\d{4}/;
+const PHONE_RE = /(?:\+94[\s-]?\d{2}|0\d{2})[\s-]?\d{3}[\s-]?\d{4}/;
 const OVERCLAIM_RE = /\b(we interviewed|interviews conducted|validated with (?:real )?smes|we spoke to [1-9]\d* owners)\b/i;
 
 export function validateInterviewEvidence(rootDir = ROOT) {
