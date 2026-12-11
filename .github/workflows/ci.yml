@@ -27,6 +27,8 @@ jobs:
         run: |
           node scripts/validate-interview-evidence.mjs
           node --test scripts/validate-interview-evidence.test.mjs
+          node scripts/validate-i2-sample.mjs
+          node --test scripts/validate-i2-sample.test.mjs
       - name: Typecheck all workspaces
         run: pnpm -r --if-present typecheck
       - name: Run non-DB unit test suites
