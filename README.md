@@ -189,9 +189,9 @@ All screenshots below were captured directly from the live local full-stack depl
 </table>
 
 <p align="center">
-  <img src="docs/assets/screen-receipt.png" alt="Independent 6-Check Cryptographic Receipt Verification" width="88%" />
+  <img src="docs/assets/screen-receipt.png" alt="Signed Receipt Document & 6-Check Cryptographic Verification" width="88%" />
   <br />
-  <sub><strong>7. Digital Receipts &amp; 6-Check Verification (<code>/blockchain/receipts</code>)</strong> — Live Preprod receipt <code>e0f9780f-5892-4cbe-8620-45f583534d96</code> returning <code>VERIFIED</code> across Checks 1–6 against published fingerprint <code>3a21702b...75bba</code>, including the honest Check 6 Midnight note.</sub>
+  <sub><strong>7. Digital Receipts &amp; 6-Check Verification (<code>/blockchain/receipts</code>)</strong> — Signed-document view of live Cardano Preprod DV4 receipt <code>49a54392-7039-4537-a137-eb6f20675a57</code> (<code>₳ 5.00 tADA</code> released) returning <code>VERIFIED</code> across Checks 1–5 against published fingerprint <code>3a21702b...75bba</code>, with Check 6 explicitly marked <code>SIMULATED · NOT INDEPENDENTLY VERIFIED</code>.</sub>
 </p>
 
 ---
@@ -398,7 +398,7 @@ Every critical threat model in SEYVIXA is backed by deterministic server-side en
 | **Mid-Submit Crash / Duplicate Broadcasts** | Gateway `startup_reconcile` (`P0-6`) | Persists `tx_hash` before broadcasting, marks action `UNKNOWN`, and reconciles against Blockfrost on restart or retry—proven live in `DV4 Run B2` with 0 duplicate rows. |
 | **Forged / Downgraded Supplier Quotes** | `QuoteShield AI` + PostgreSQL Triggers | Append-only `quote_revisions` trigger blocks `UPDATE`/`DELETE`; enrolled suppliers cannot downgrade to unsigned quotes; key revocation & expiry re-checked at `execute` (TOCTOU). |
 | **SSRF & Secret Leakage in Web Research** | `SourceX AI` (`sourcex-security.ts`) | DNS-pinned HTTPS validation blocks loopback/RFC 1918/metadata IPs and unsafe redirects; private LKR budgets are stripped prior to Serper queries; `256 KiB` response cap enforced. |
-| **Post-Hoc Audit Log Tampering** | `receipt.v0` + Standalone `tools/verifier` | Ed25519 signature over canonical JSON + on-chain salted `action_commitment` verified independently; tamper tests (`tools/verifier/tamper/`) confirm 1-byte edits fail verification. |
+| **Post-Hoc Audit Log Tampering** | `receipt.v0` + Standalone `tools/verifier` | Ed25519 signature over canonical JSON + on-chain salted `action_commitment` verified independently; tamper tests (`tools/verifier/tamper/`) confirm 1-byte edits fail verification. **Scope limit:** `tools/verifier` does **not** independently verify Midnight ZK proofs (Check 6 rests on SEYVIXA's signature; issuer is simulated), fiat LKR transfers, or off-chain delivery (see `tools/verifier/TRUST_MODEL.md`). |
 
 ---
 

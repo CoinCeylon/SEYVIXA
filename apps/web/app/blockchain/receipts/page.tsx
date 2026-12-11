@@ -63,17 +63,10 @@ export default function DigitalReceiptsPage() {
   ) : (
     <span
       title="Receipts are verified via deterministic Ed25519 cryptography and Cardano Preprod state (not an AI fallback)."
-      className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-semibold"
-      style={{
-        borderColor: 'var(--sx-brand)',
-        backgroundColor: 'var(--sx-brand-tint)',
-        color: 'var(--sx-brand-text)',
-      }}
+      className="inline-flex items-center gap-1.5 font-mono text-[11px] font-medium text-muted-foreground"
     >
-      <svg className="h-3 w-3 shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-        <path d="M8 2 13 4v4c0 3.2-2.1 5.4-5 6-2.9-.6-5-2.8-5-6V4l5-2Z" strokeLinejoin="round" />
-      </svg>
-      CRYPTOGRAPHIC RECEIPT
+      <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: 'var(--sx-brand)' }} aria-hidden="true" />
+      Ed25519 · Cardano Preprod
     </span>
   );
 
