@@ -2,6 +2,7 @@
 
 import React from 'react';
 import AgentFeed from '../../components/AgentFeed';
+import SecurityNotificationCenter from '../../components/SecurityNotificationCenter';
 import GatewayNotice from '../../components/GatewayNotice';
 import SignInRequired from '../../components/SignInRequired';
 import DataProvenanceBadge from '../../components/ui/DataProvenanceBadge';
@@ -60,11 +61,23 @@ export default function SecurityEventsPage() {
         ) : loading && !detail ? (
           <SkeletonLoader rows={3} />
         ) : detail ? (
-          <AgentFeed
-            events={detail.decision_log}
-            agents={agents}
-            isMockSource={source !== 'api'}
-          />
+          <div className="space-y-6">
+            <SecurityNotificationCenter
+              events={detail.decision_log.map((ev) => ({
+                id: ev.id,
+                decision: ev.decision,
+                reason_code: ev.reason_code,
+                action_type: ev.action,
+                created_at: ev.created_at,
+                ...(ev.resource ? { safe_target: ev.resource } : {}),
+              }))}
+            />
+            <AgentFeed
+              events={detail.decision_log}
+              agents={agents}
+              isMockSource={source !== 'api'}
+            />
+          </div>
         ) : null}
       </div>
     </main>
