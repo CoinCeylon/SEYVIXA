@@ -28,6 +28,26 @@
   <a href="#20-license"><img src="https://img.shields.io/badge/License-Apache%202.0-61308C?style=for-the-badge&labelColor=0F172A" alt="Apache 2.0 License" /></a>
 </p>
 
+<p align="center">
+  <sub><strong>BUILT BY TEAM AGNIX ON</strong></sub>
+  <br /><br />
+  <a href="https://cardano.org/">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-cardano-dark.svg" />
+      <source media="(prefers-color-scheme: light)" srcset="docs/assets/logo-cardano-light.svg" />
+      <img src="docs/assets/logo-cardano-light.svg" alt="Cardano Official Logo" height="28" align="absmiddle" />
+    </picture>
+  </a>
+  &nbsp;<strong>Cardano</strong>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;|&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+  <a href="https://midnight.network/">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-midnight-dark.svg" />
+      <source media="(prefers-color-scheme: light)" srcset="docs/assets/logo-midnight-light.svg" />
+      <img src="docs/assets/logo-midnight-light.svg" alt="Midnight Network Official Logo" height="24" align="absmiddle" />
+    </picture>
+  </a>
+</p>
+
 **SEYVIXA TrustOS** is an out-of-model authority, privacy, and settlement layer that lets businesses delegate operational procurement work to autonomous AI agents **without granting models keys, raw database credentials, or uncontrolled spending power**. Built for **CoinCeylon UniHack 2026** by **Team AgniX**, SEYVIXA enforces one core invariant: **AI agents may only propose; deterministic policy, cryptographic owner approval, zero-knowledge eligibility, and on-chain escrow execute.**
 
 > **Prototype Boundaries (Read First):** All blockchain operations run strictly on **Cardano Preprod** and **Midnight Preview** test networks. Test ADA (`5.000000 tADA` fixed demo lock) has **zero monetary value**. The **LKR budget is simulated** (not real money) and is never converted to or from ADA. Midnight supplier credentials come from a **simulated issuer** (`SEYVIXA Demo Supplier Registry (simulated)`), and the Cardano escrow is a **buyer-controlled prototype**.
@@ -212,6 +232,15 @@ SEYVIXA splits **confidential compliance verification** and **public conditional
 
 ### Cardano Preprod Aiken Plutus V3 Validator (`contracts/cardano/validators/escrow.ak`)
 
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-cardano-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/logo-cardano-light.svg" />
+    <img src="docs/assets/logo-cardano-light.svg" alt="Cardano Official Logo" height="22" align="absmiddle" />
+  </picture>
+  &nbsp;<strong>Cardano Preprod Settlement Layer</strong> — Conditional Plutus V3 Escrow
+</p>
+
 - **Validator:** `escrow.escrow.spend` · Compiled with **Aiken `1.1.24`** (`Plutus V3`)
 - **Script Hash:** `df0f87a61617e36ff3f6de944596fa6319580ea99e911859a0abe8dd`
 - **Preprod Script Address:** `addr_test1wr0slpaxzct7xmln7m0fg3vklf33jkqw4x0fzxze5z473hgyk5pf0`
@@ -222,6 +251,15 @@ SEYVIXA splits **confidential compliance verification** and **public conditional
 - **Gateway Pre-Submit Inspection (`services/chain`):** Before submitting any CIP-30-signed transaction, the gateway independently decodes the signed CBOR to verify script address, inline datum fields, `buyer == registered owner payment_key_hash`, output amount, and bounded TTL (`<= 1 hour`, non-expired per `D83`).
 
 ### Midnight Preview Compact ZK Contract (`contracts/midnight/eligibility/supplier_eligibility.compact`)
+
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-midnight-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/logo-midnight-light.svg" />
+    <img src="docs/assets/logo-midnight-light.svg" alt="Midnight Network Official Logo" height="20" align="absmiddle" />
+  </picture>
+  &nbsp;&nbsp;<strong>Preview Privacy Layer</strong> — Zero-Knowledge Supplier Eligibility
+</p>
 
 - **Toolchain:** Compact CLI `0.5.3` / Compiler `0.36.0` (Language `0.28.0`, ZKIR v3) · Proof Server `midnightntwrk/proof-server:9.0.2`
 - **Deployed Preview Contract:** `0845581b9ea04ebc86594245ce5e4003c87527bda9cb169ecd62ce8a98ea3317`
