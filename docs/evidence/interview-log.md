@@ -14,4 +14,12 @@
 
 ## Interview Notes & Permissions
 
+**Genuine interviews logged: 0**
+
 <!-- Add per-interview metadata (Task ID, Date, Permission to take notes, Permission to quote, Q1–Q9 notes) below once conducted. -->
+
+## Simulated sample data (for demo and development only)
+
+> ⚠ SAMPLE / SIMULATED DATA — NOT A REAL INTERVIEW. Do not cite as customer evidence.
+
+For development and demo formatting only (never counted as genuine customer evidence), see [`docs/evidence/interview-log.sample.md`](interview-log.sample.md) (8 simulated Sri Lankan hospitality SME entries) and [`docs/evidence/sme-discovery-summary.sample.md`](sme-discovery-summary.sample.md).
