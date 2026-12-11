@@ -1,0 +1,18 @@
+title = "SEYVIXA TrustOS Gitleaks Configuration"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Allowlist published public key fingerprint, public Cardano/COSE verification hashes, and synthetic unit-test fixtures only (never private keys or real credentials)."
+regexes = [
+  '''3a21702b80f00a29165a1f101ad56446372c35299a9179dcfaea9ced70a75bba''',
+  '''SUPPLIER_KEY_ENROLMENT_DOMAIN''',
+  '''owner_key_hash''',
+  '''FAKE_BUYER_KEY_HASH''',
+]
+paths = [
+  '''(^|/)[^/]+\.test\.(ts|tsx|js|mjs)$''',
+  '''^tools/verifier/fixtures/''',
+  '''^docs/receipt-spec-v0\.md$''',
+]
