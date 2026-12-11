@@ -11,6 +11,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Gitleaks full-history secret scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - uses: pnpm/action-setup@v4
         with:
           version: 12.23.0
@@ -23,10 +29,13 @@ jobs:
         run: node scripts/verify-receipt-fingerprint.mjs
       - name: Verify .dockerignore secret exclusions
         run: node scripts/check-dockerignore.mjs
+      - name: Run repository secret scan
+        run: node scripts/secret-scan.mjs
       - name: Verify SME interview evidence & honesty guards
         run: |
           node scripts/validate-interview-evidence.mjs
           node --test scripts/validate-interview-evidence.test.mjs
+          node --test scripts/analyze-interviews.test.mjs
           node scripts/validate-i2-sample.mjs
           node --test scripts/validate-i2-sample.test.mjs
           node --test scripts/submit-interview.test.mjs
