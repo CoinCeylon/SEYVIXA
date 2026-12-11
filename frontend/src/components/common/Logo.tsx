@@ -32,15 +32,7 @@ export const Logo: React.FC<LogoProps> = ({
 
   const content = (
     <div className={`inline-flex items-center gap-2.5 select-none ${className}`}>
-      {/* Geometric Hex Shield Symbol */}
-      <div className={`relative flex items-center justify-center rounded-lg transition-transform duration-200 group-hover:scale-105 ${iconSizes[size]} ${isDark ? 'bg-[#1E1E2A] border border-[#2D2D3E]' : 'bg-[#111118]'}`}>
-        <svg viewBox="0 0 40 40" className="w-5/6 h-5/6" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <path d="M20 7L31 13.5V26.5L20 33L9 26.5V13.5L20 7Z" stroke={isDark ? "#9B8CFF" : "#61308C"} strokeWidth="2.2" strokeLinejoin="round"/>
-          <path d="M20 12L27 16V24L20 28L13 24V16L20 12Z" fill="#61308C" fillOpacity={isDark ? "0.35" : "0.2"} stroke={isDark ? "#C0B7FF" : "#9B8CFF"} strokeWidth="1.4" strokeLinejoin="round"/>
-          <circle cx="20" cy="20" r="2.8" fill="#FFFFFF"/>
-          <circle cx="20" cy="20" r="1.2" fill="#61308C"/>
-        </svg>
-      </div>
+      <img src="/logo/seyvixa-logo.png" alt="" aria-hidden="true" className={`rounded-lg transition-transform duration-200 group-hover:scale-105 ${iconSizes[size]}`} />
 
       {showWordmark && (
         <div className="flex items-center gap-1.5">
