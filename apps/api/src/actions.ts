@@ -199,7 +199,7 @@ async function prepareFromQuote(
   if (escrow === undefined) throw new Error("escrow configuration is missing");
 
   const result = await db.query(
-    `SELECT p.owner_id, q.supplier_id, q.amount::text AS amount, q.quote_data, s.payee_address
+    `SELECT p.owner_id, p.description AS procurement_description, q.supplier_id, q.amount::text AS amount, q.quote_data, s.payee_address
        FROM procurements p
        JOIN supplier_quotes q ON q.procurement_id = p.id
        JOIN suppliers s ON s.id = q.supplier_id
@@ -280,12 +280,23 @@ async function prepareFromQuote(
     boundQuoteHash = qs.result.quote_hash;
   }
 
+  const itemDescription =
+    typeof data.item === "string" && data.item.trim() !== ""
+      ? data.item
+      : typeof row.procurement_description === "string" && row.procurement_description.trim() !== ""
+        ? row.procurement_description.trim()
+        : undefined;
+  const itemQuantity =
+    typeof data.quantity === "number" && Number.isInteger(data.quantity) && data.quantity >= 1
+      ? data.quantity
+      : 1;
+
   const payload = actionPayloadSchema.safeParse({
     procurement_id: procurementId,
     owner_id: ownerId,
     supplier_id: row.supplier_id,
     payee_address: payee,
-    items: [{ description: data.item, quantity: data.quantity }],
+    items: [{ description: itemDescription, quantity: itemQuantity }],
     total_lkr: amount,
     settlement_asset: "tADA",
     escrow_amount_tada: escrow.amountTada,
