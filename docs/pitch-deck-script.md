@@ -1,6 +1,6 @@
 # SEYVIXA TrustOS — Pitch Deck Outline & 3-Minute Demo Video Script (T10.4)
 
-> **Document Status:** Draft for Abdul / Team Review (UniHack 2026 Submission)  
+> **Document Status:** Submission-Ready Script (UniHack 2026 Submission — aligned with 11 Dec live Cardano Preprod DV4 & Midnight Preview Level 1 evidence)  
 > **Task ID:** T10.4 | **Blueprint Reference:** Section 10 (Demonstration Plan), Section 15.3, Section 16 (Positioning & Pitch)  
 > **Target Video Duration:** 3 minutes (180 seconds; within the mandatory 2–4 minute limit)  
 > **Compliance & Non-Negotiables:**  
@@ -8,7 +8,7 @@
 > 2. Test ADA on Cardano Preprod is strictly identified as test tokens with **zero monetary value**.  
 > 3. Simulated budget is denominated in **simulated LKR**; zero currency exchange or conversion to ADA.  
 > 4. Escrow is accurately described as a **buyer-controlled prototype**, not a neutral or trustless escrow.  
-> 5. Prototype supplier eligibility on Midnight is explicitly identified as using a **simulated issuer registry** (Blueprint §13 Level 2).  
+> 5. Prototype supplier eligibility on Midnight is verified at **Level 1 on Midnight Preview** (`fe55976b...4e57`, block `488478`) through `POST /api/suppliers/:id/verify`, with a **simulated issuer registry** (`"Midnight eligibility proof (simulated issuer)"`, Blueprint §13); offline `tools/verifier` Check 6 stays an honest note under D73.  
 > 6. Clear claim boundary: **Only autonomous AI agents are enforced in this MVP**; extending to staff and software is future work.
 
 ---
@@ -33,7 +33,7 @@
   - **AI Agents Ask Only:** Agents possess no private keys, no connector credentials, and no wallet.
   - **Independent Policy Gateway (`apps/api`):** Out-of-model authorization engine checks grants, enforces budget limits via database row locks, and writes immutable policy events.
   - **Human Owner Cryptographic Approval:** The owner signs the canonical action hash using their CIP-30 Cardano wallet.
-  - **Midnight (toolchain demo):** Supplier eligibility is simulated. The design lets a supplier prove a claim without revealing the credential. This is shown only if a real proof is wired (see DECISIONS T5.4-R).
+  - **Midnight Eligibility Proof (Simulated Issuer):** Compiled Compact contract deployed on Midnight Preview (`0845581b...3317`) and verified at Level 1 through `POST /api/suppliers/:id/verify` (tx `fe55976b...4e57`, block `488478`) with single-use challenge replay rejection; the credential issuer is simulated.
   - **Cardano Conditional Escrow:** Test ADA held in an Aiken smart contract with salted action commitment, released only upon buyer cryptographic authorization.
   - **Verifiable Receipt:** Standalone verifier validates proofs against public keys without trusting SEYVIXA servers.
 
@@ -59,7 +59,7 @@
   - Buyer-controlled prototype escrow: the agent cannot release funds. Release needs the buyer's wallet signature. It is not neutral or trustless.
   - Deterministic eUTxO model ensures predictable execution fees and tamper-proof action commitment hashes stored in the datum.
 - **Why Midnight?**
-  - Design goal: a verifier learns only that the supplier holds an unexpired credential from the allowlisted issuer, not the private fields. In this prototype the eligibility check is simulated (Level 2) until a real proof is deployed and verified.
+  - Deployed on Midnight Preview (`0845581b...3317`) and verified at Level 1 through `POST /api/suppliers/:id/verify` (tx `fe55976b...4e57`): a verifier learns only that the supplier holds an unexpired credential from the allowlisted issuer, not the private fields. The issuer is simulated, and `tools/verifier` Check 6 stays an honest note under D73.
 
 ### Slide 8: Business Model & Viability (Blueprint §15.3 & §15.4)
 - **Target Customer:** Small-to-medium hospitality and tourism businesses delegating recurring procurement to AI agents.
@@ -118,8 +118,8 @@
 ### Segment 5 & 6: Quote Comparison & Midnight Zero-Knowledge Verification (0:55 – 1:30)
 - **Visual:** Screen 1 Quote Table shows Supplier A, B, and C. Click through to Screen 3 (`http://localhost:3000/settlement`). Zoom into MidnightCard.
 - **Voiceover (0:55–1:30):**
-  > "The Procurement Agent proceeds safely, comparing legitimate quotes. But how do we know the winning supplier is eligible without exposing their private business data? On Screen 3, the Midnight card shows supplier eligibility. This is a Midnight toolchain demo and the eligibility check is simulated: we do not claim a verified proof. Our design aims to show that the credential matches the supplier and is unexpired, while the private fields stay hidden."
-- **Visual Highlight:** Two-column privacy panel: "What Stays Private" vs "What the Verifier Learns". Level 2 fallback badge visible.
+  > "The Procurement Agent proceeds safely, comparing legitimate quotes. But how do we know the winning supplier is eligible without exposing their private business data? On Screen 3, our Midnight Preview contract verifies a zero-knowledge proof bound to a single-use gateway challenge — confirming Supplier A holds an unexpired credential from the allowlisted issuer without revealing any private business fields. To be completely transparent, the credential issuer in this prototype is simulated, and replaying the same transaction against a new challenge fails closed."
+- **Visual Highlight:** Two-column privacy panel: "What Stays Private" vs "What the Verifier Learns", plus `LEVEL 1 — Midnight Preview verified` (`fe55976b...4e57`, simulated issuer label visible).
 
 ---
 
@@ -139,7 +139,7 @@
 ---
 
 ### Segment 9: Cardano Preprod Escrow Settlement (2:05 – 2:30)
-- **Visual:** Screen 3 CardanoEscrowCard. Display Script Address, UTxO Lock Tx ID, and CardanoScan Preprod explorer link. If the live run is not done, state aloud that the transactions shown are from a scripted Preprod run (`manual-escrow.mjs`, T6.4), not from the gateway.
+- **Visual:** Screen 3 CardanoEscrowCard. Display Script Address (`addr_test1wr0slp...`), live DV4 Lock Tx (`39ca871d...48a`), Release Tx (`fe1d7ee8...14c`), and CardanoScan Preprod explorer link.
 - **Voiceover (2:05–2:30):**
   > "With owner approval secured, the gateway executes the action. On Cardano Preprod testnet, test ADA is locked into our Aiken escrow contract with the salted action commitment embedded in the datum. When goods arrive, the buyer's signature releases the funds to the supplier. As required by our honest boundaries, test ADA has zero monetary value and this represents a buyer-controlled prototype escrow."
 
@@ -163,7 +163,7 @@
 
 - [ ] **Environment Check:** Ensure local API (`pnpm --filter @seyvixa/api dev`) and Next.js frontend (`pnpm --filter @seyvixa/web dev`) run cleanly with green Gateway connection badges.
 - [ ] **Wallet Preparation:** CIP-30 Lace or Eternl wallet connected to Cardano Preprod with sufficient test ADA for signing.
-- [ ] **Transaction Links:** Pre-load CardanoScan Preprod explorer tabs for the Lock Tx and Release Tx of the run you show. Scripted run (T6.4): Lock `81d0df508315e3dc2d7a160d0f524dc9a07c146ed8deb8258edf65b637f947c8`, Release `f29ebca4216fd1d0ece8167a4a868555afded85a8c3a7637fdd8b58baa279a74`. Replace them with the live run's ids once DV4 is done.
+- [ ] **Transaction Links:** Pre-load CardanoScan Preprod explorer tabs for the live DV4 gateway Lock Tx (`39ca871de9e009a17ed4ccd15ecb1c5539a25c33b0cf8aae86745e7ce382c48a`, Block `5514389`), Release Tx (`fe1d7ee8721c8cff3b91b11846081ac331dba1bb0be0f080abc5dcf07ffe014c`, Block `5514445`), and live Midnight Preview verify Tx (`fe55976b83bc3c93dd99bdd163578ffe3bc973e8ad39147faf710b73f17c4e57`, Block `488478`).
 - [ ] **CLI Terminal:** Prepare standalone verifier terminal prompt: `node tools/verifier/src/cli.ts --receipt <path-to-receipt.json> --trusted-fingerprint 3a21702b80f00a29165a1f101ad56446372c35299a9179dcfaea9ced70a75bba`.
 - [ ] **Receipt-Signing Public Key Fingerprint (Blueprint §6.8):** Confirm the receipt-signing public key fingerprint `3a21702b80f00a29165a1f101ad56446372c35299a9179dcfaea9ced70a75bba` (copied verbatim from `keys/receipt-signing-public.json`) appears on Slide 10 and in `README.md`. The private key is never shared.
-- [ ] **Discipline Adherence:** Verify on-screen fallback labels match Blueprint §13: Level 1 for Cardano Escrow ("buyer-controlled prototype"), Level 2 for Midnight ("Midnight toolchain demo (example contract). Supplier eligibility is simulated.") until a real proof is verified (DECISIONS T5.4-R).
+- [ ] **Discipline Adherence:** Verify on-screen fallback labels match Blueprint §13: Level 1 for Cardano Escrow ("buyer-controlled prototype"), Level 1 for verified Midnight Preview proofs ("Midnight eligibility proof (simulated issuer)"), failing closed to Level 2 for unverified/replayed checks, and `tools/verifier` Check 6 remaining an honest note under D73.

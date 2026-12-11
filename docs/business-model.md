@@ -1,6 +1,6 @@
 # SEYVIXA TrustOS — Business Model & Viability One-Pager (T10.3)
 
-> **Document Status:** Draft for Abdul / Team Review (UniHack 2026 Submission)  
+> **Document Status:** Submission-Ready One-Pager (UniHack 2026 Submission — aligned with 11 Dec evidence & Blueprint §15–16)  
 > **Task ID:** T10.3 | **Blueprint Reference:** Section 15.3, Section 15.4, Section 15.5, Section 16  
 > **Honesty & Discipline Rule:** All pricing points, revenue forecasts, and willingness-to-pay figures are explicitly labelled as **[Assumptions to validate through interviews]** per Blueprint §15.3. No fabricated market numbers or unverified interview claims are included.
 
@@ -91,7 +91,7 @@ SEYVIXA follows a structured 3-stage market adoption roadmap:
 To maintain absolute academic and commercial integrity:
 - **Small Sample Discovery:** Initial discovery interviews represent targeted exploratory discussions with local operators, not broad statistical market validation.
 - **Physical Delivery Attestation:** The Cardano escrow smart contract holds and releases funds based on buyer or designated attestor cryptographic authorization; it cannot physically inspect delivered goods at the loading dock.
-- **Simulated Credential Issuer:** In the prototype demonstration, supplier credentials originate from a simulated issuer registry (`contracts/midnight/demo-credentials/`). Production deployment requires integration with recognized commercial registries.
+- **Simulated Credential Issuer:** In the prototype demonstration, Midnight Preview Level 1 ZK proofs are verified through the gateway (`POST /api/suppliers/:id/verify`), while supplier credentials originate from a simulated issuer registry (`contracts/midnight/demo-credentials/`, labelled `"Midnight eligibility proof (simulated issuer)"`), and offline `tools/verifier` Check 6 stays an honest note under D73. Production deployment requires integration with recognized commercial registries.
 - **Enforcement Scope Boundary:** The MVP exclusively controls and audits **autonomous AI agents**. Enforcing the exact same policy gateway constraints on human staff and legacy software accounts is the designated Stage 2 expansion.
 - **Test Networks & Zero Monetary Value:** All blockchain operations run strictly on **Cardano Preprod** and **Midnight Preview**. Test ADA has zero monetary value and does not constitute payment for simulated LKR budgets. There is no automated conversion or fiat exchange rate.
 - **Buyer-Controlled Prototype:** The Cardano escrow is a buyer-controlled prototype with validator-enforced timeouts and refunds, not a neutral dispute-resolving arbitration institution.
