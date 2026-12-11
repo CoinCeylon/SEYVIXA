@@ -207,19 +207,19 @@ The web app has exactly three screens, one shared navigation bar, a six-stage pr
 
 *Last reviewed 11 Dec 2026. For the live, detailed picture read [`docs/STATUS.md`](docs/STATUS.md). If anything here disagrees with it, STATUS.md and the Blueprint win.*
 
-**Overall: core backend, Cardano Preprod escrow, 6-check receipt verification, security controls, and web application are built and verified.** Live Cardano Preprod lock, release, independently `VERIFIED` receipt, and live P0-6 crash/restart recovery are recorded in [`docs/evidence/DV4-live-preprod-proof.md`](docs/evidence/DV4-live-preprod-proof.md). Midnight eligibility stays honestly labelled **Level 2 — Simulated** on the gateway until a fresh Level 1 pass is recorded through `POST /api/suppliers/:id/verify`.
+**Overall: core backend, Cardano Preprod escrow, Midnight Preview Level 1 verification, 6-check receipt verification, security controls, AI modules, and web application are built and verified.** Live Cardano Preprod lock, release, independently `VERIFIED` receipt, and live P0-6 crash/restart recovery are recorded in [`docs/evidence/DV4-live-preprod-proof.md`](docs/evidence/DV4-live-preprod-proof.md). A fresh live HTTP Midnight Preview **Level 1** eligibility proof (`fe55976b...4e57`, block `488478`) and single-use replay rejection are recorded in [`docs/evidence/T5.4-midnight-eligibility.md`](docs/evidence/T5.4-midnight-eligibility.md) (issuer is simulated).
 
 | Area | State | Provenance / Honesty Label |
 |---|---|---|
-| **Gateway & Policy API** | Owner session (`POST /api/auth/login`), agent registry & credentials, grants with HMAC integrity tags, `evaluate` / `execute`, single-use tickets, owner approvals (`POST /api/approvals`), `POST /api/actions/simulate` (AQT3), `GET /api/procurements/:id` (with live `getBudget`), unsigned escrow prepare routes, and receipt verification. | **Live PostgreSQL-backed** (`apps/api` tests pass on isolated DB) |
+| **Gateway & Policy API** | Owner session (`POST /api/auth/login`), agent registry & credentials, grants with HMAC integrity tags, `evaluate` / `execute`, single-use tickets, owner approvals (`POST /api/approvals`), `POST /api/actions/simulate`, `GET /api/procurements/:id` (with live `getBudget`), unsigned escrow prepare routes, and receipt verification. | **Live PostgreSQL-backed** (`456/456` API tests pass on isolated DB) |
 | **BudgetGuard** | Atomic `reserve`, `commit`, `release` (`SELECT ... FOR UPDATE`), idempotency, outbox recovery, and real read-only `getBudget` (`services/budget/src/read.ts`) wired into `GET /api/procurements/:id`. | **Simulated LKR budget — not real money** |
-| **Connectors & SourceX** | Internal Fastify connectors (`services/connectors`, gateway credential only) + DNS-pinned HTTPS Serper connector with SSRF/redirect/256 KiB guards. | **LIVE** when `SERPER_API_KEY` is configured; **CACHED / UNAVAILABLE** otherwise |
-| **Cardano Preprod Escrow** | Aiken Plutus V3 validator (`addr_test1wr0slpaxzct7xmln7m0fg3vklf33jkqw4x0fzxze5z473hgyk5pf0`). **DV4 live Preprod proof complete:** salt-saved lock (`39ca871d...48a`), Plutus V3 release (`fe1d7ee8...14c`), and live P0-6 interrupted execute + `startup_reconcile` recovery (`7b04a37e...917`). No live gateway refund per D45/D71 (fixed 7-day deadline; historical 2 Dec manual-script refund exists in T6.5). | **Cardano Level 1** (*Cardano testnet escrow — buyer-controlled prototype; test ADA has no monetary value*) |
-| **Midnight ZK Eligibility** | `supplier_eligibility.compact` compiled and deployed on Midnight Preview (`0845581b...3317`) with one live verify tx (`T5.4-R`). Fail-closed adapter in `apps/api/src/supplier-verify.ts` reports **Level 2 — Simulated** until a fresh Level 1 pass through `POST /api/suppliers/:id/verify` bound to a new challenge is recorded. Issuer is simulated. | **Midnight Level 2 — Simulated** (pending fresh HTTP Level 1 pass) |
-| **Receipts & Standalone Verifier** | `receipt.v0` schema, published Ed25519 key (`keys/receipt-signing-public.json`), `generateReceipt`, `GET /api/receipts/:id/verify`, and unchanged standalone CLI (`tools/verifier`). **DV4 live Preprod receipt `49a54392-7039-4537-a137-eb6f20675a57` independently `VERIFIED` (6/6 checks)**; Check 6 honestly notes Midnight rests on SEYVIXA's signature / simulated issuer. | **VERIFIED** (offline Ed25519 + COSE_Sign1 + online Cardano Preprod; Check 6 simulated issuer) |
-| **AI Intelligence Modules (6)** | **IntentGuard AI** (`DETERMINISTIC FALLBACK` or `LIVE AI` with Gemini), **TrustRAG** (advisory mode in workflow; `LIVE AI` only on API-verified Gemini run per D80/D82, else `DETERMINISTIC FALLBACK`), **SourceX AI**, **QuoteShield AI** (Ed25519 quote revisions & tamper/revocation checks), **ActionTwin AI** (pure read-only `SIMULATED — NOT EXECUTED` dry-run), **TrustArena** (adversarial test harness — `CACHED` benchmark reports). Full tool-calling HTTP agents remain outside the MVP freeze. | Derived strictly from runtime API metadata (never hardcoded) |
-| **Web App** | Next.js 16 application (`apps/web`) with Workspace, Trust & Approval, Settlement & Proof, AI Intelligence, and Security Control Plane screens, CIP-30 Lace signing (`partialSign` fixed per D83), and real `BudgetGauge` with honest unavailable state. | **157/157 web tests pass**; manual Chrome/Lace DV5 sign-off checklist ready |
-| **SME Research, Pitch & Demo** | Interview guide, D23 anonymisation validator, and clearly labelled sample dataset exist. **0 genuine SME interviews** are logged yet (`docs/evidence/interview-log.md`). Business model, pitch outline, and demo storyboard are drafted; final video, external fingerprint post (D41), and release tag are pending human completion. | **Pending human completion** |
+| **Connectors & SourceX** | Internal Fastify connectors (`services/connectors`, gateway credential only) + DNS-pinned HTTPS Serper connector with SSRF/redirect/256 KiB guards. Live Serper discovery verified in [`docs/evidence/live-ai-integrations-audit.md`](docs/evidence/live-ai-integrations-audit.md). | **LIVE** when `SERPER_API_KEY` is configured; **CACHED / UNAVAILABLE** otherwise |
+| **Cardano Preprod Escrow** | Aiken Plutus V3 validator (`addr_test1wr0slpaxzct7xmln7m0fg3vklf33jkqw4x0fzxze5z473hgyk5pf0`). **Live Preprod proof complete:** salt-saved lock (`39ca871d...48a`), Plutus V3 release (`fe1d7ee8...14c`), and live P0-6 interrupted execute + `startup_reconcile` recovery (`7b04a37e...917`). No live gateway refund per D45/D71 (fixed 7-day deadline; historical 2 Dec manual-script refund exists). | **Cardano Level 1** (*Cardano testnet escrow — buyer-controlled prototype; test ADA has no monetary value*) |
+| **Midnight ZK Eligibility** | `supplier_eligibility.compact` compiled and deployed on Midnight Preview (`0845581b...3317`). **Fresh HTTP Level 1 pass verified** (`fe55976b...4e57`, block `488478`) through `POST /api/suppliers/:id/verify` with single-use replay rejection (`docs/evidence/T5.4-midnight-eligibility.md` §8). Fails closed to **Level 2 — Simulated** whenever contract config or proof verification is absent/invalid. | **Midnight Level 1** (*Midnight eligibility proof — simulated issuer*) when verified; **Level 2 — Simulated** otherwise |
+| **Receipts & Standalone Verifier** | `receipt.v0` schema, published Ed25519 key (`keys/receipt-signing-public.json`), `generateReceipt`, `GET /api/receipts/:id/verify`, and unchanged standalone CLI (`tools/verifier`). **Live Preprod receipt `49a54392-7039-4537-a137-eb6f20675a57` independently `VERIFIED` (6/6 checks)**; Check 6 honestly notes Midnight rests on SEYVIXA's signature / simulated issuer. | **VERIFIED** (offline Ed25519 + COSE_Sign1 + online Cardano Preprod; Check 6 simulated issuer) |
+| **AI Intelligence Modules (6)** | **IntentGuard AI** (`DETERMINISTIC FALLBACK` or `LIVE AI` with Gemini), **TrustRAG** (advisory mode in workflow; live Gemini `gemini-3-flash-preview` verified in `docs/evidence/live-ai-integrations-audit.md`), **SourceX AI**, **QuoteShield AI** (Ed25519 quote revisions & tamper/revocation checks), **ActionTwin AI** (pure read-only `SIMULATED — NOT EXECUTED` dry-run), **TrustArena** (adversarial test harness — `CACHED` benchmark reports). Full tool-calling HTTP agents remain outside the MVP freeze. | Derived strictly from runtime API metadata (never hardcoded) |
+| **Web App** | Next.js 16 application (`apps/web`) with Workspace, Trust & Approval, Settlement & Proof, AI Intelligence, and Security Control Plane screens, CIP-30 Lace signing, and real `BudgetGauge` with honest unavailable state. | **157/157 web tests pass**; manual Chrome/Lace browser sign-off checklist ready |
+| **SME Research, Pitch & Demo** | Interview guide prepared; sample dataset (`docs/evidence/interview-log.sample.md`) used for development; **real SME interviews pending (`0` genuine logged in `docs/evidence/interview-log.md`)**. Business model, pitch outline, and demo storyboard are prepared; final video, external fingerprint post (D41), and release tag are pending human completion. | **Pending human completion** |
 
 ---
 
@@ -236,16 +236,16 @@ SEYVIXA/
 │   ├── budget/         Budget guard (reserve, commit, release)
 │   ├── connectors/     Protected connectors, quote fixtures, payroll.csv (internal only)
 │   ├── chain/          Cardano transaction builders, inspect, submit, status
-│   └── agents/         Procurement and Finance agents (not built yet)
+│   └── agents/         Procurement & Finance agents, TrustRAG, IntentGuard, SourceX, TrustArena
 ├── contracts/
 │   ├── cardano/        Aiken escrow validator, datum spec, Preprod scripts
-│   └── midnight/       Compact design, privacy panel lists, deployed spike
+│   └── midnight/       Compact eligibility contract (Preview), privacy panel lists
 ├── tools/
 │   ├── verifier/       Standalone receipt verifier (six checks) and tamper demo
 │   └── keygen/         Receipt signing key generator
 ├── schemas/            Receipt v0 JSON schema and validator
 ├── keys/               Published receipt-signing PUBLIC key (never a private key)
-├── scripts/            Database migration runner
+├── scripts/            Database migrations, seed, receipt fingerprint, dockerignore & interview guards
 ├── docs/               Blueprint, guide, decisions, status, user flow, evidence, task cards
 ├── docker-compose.yml  PostgreSQL plus the agent and internal networks
 └── CLAUDE.md           Rules for AI coding sessions
@@ -304,7 +304,7 @@ pnpm migrate                      # the API checks that every migration is appli
 docker compose up -d --build      # db, connectors (internal only) and the API on http://127.0.0.1:4000
 ```
 
-The connectors have no published port and sit on `internal_net` only. The API joins `agent_net` and `internal_net` and is the only process (with the connectors) that holds the connector credential. The API loads that credential and the connectors address but does not call the connectors yet: read tools still answer 501 until bundle BC adds the connector client to execute, so the boundary check below is done by hand. To run the API outside Docker (needs the db and, for the connectors, `CONNECTOR_URL`): `pnpm --filter @seyvixa/api start`.
+The connectors have no published port and sit on `internal_net` only. The API joins `agent_net` and `internal_net`, holds the connector credential, and routes approved read tools (`SUPPLIER_SEARCH`, `QUOTE_READ`, `FILE_READ`) to the connectors through `apps/api/src/connector-client.ts`. To run the API outside Docker (needs the db and `CONNECTOR_URL`): `pnpm --filter @seyvixa/api start`.
 
 Check the connector boundary (replace the credential with yours):
 
@@ -315,7 +315,7 @@ docker compose exec api node -e "fetch('http://connectors:4100/connector/supplie
 curl -m 4 -X POST http://localhost:4100/connector/suppliers/search
 ```
 
-Not seeded yet: a clean database has no demo owner or agent rows (`pnpm seed` is not built), so login only works after the seed exists. Escrow actions use Preprod and need a registered wallet (see `tools/register-wallet.mjs`).
+Run `pnpm seed` once on a fresh database to create the demo owner, agents, grants, suppliers, procurement, and quotes. **Warning:** never rerun `pnpm seed` on a database that already has a registered owner wallet, as it resets seeded rows. Escrow actions use Cardano Preprod and require a registered owner wallet (`tools/register-wallet.mjs`).
 
 ### Run the tests
 
