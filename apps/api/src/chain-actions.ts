@@ -22,6 +22,11 @@ export const isChainAction = (actionType: string): boolean => CHAIN_ACTION_TYPES
 // that, so a transaction cannot still land after the window (Blueprint 6.2: FAILED only after the TTL has passed).
 export const MAX_TX_TTL_MS = 60 * 60 * 1000;
 export const RECONCILE_WINDOW_MS = 2 * 60 * 60 * 1000;
+/**
+ * Proposed D85 (superseding D72): explicit maximum transaction fee cap (5 tADA = 5,000,000 lovelace)
+ * enforced by `inspectForTransition` so a tampered wallet fee cannot silently drain the buyer wallet.
+ */
+export const MAX_ESCROW_TX_FEE_LOVELACE = 5_000_000n;
 
 // What execute needs from the chain. Production wraps the Mesh Blockfrost provider and `getTxStatus` (BB). Tests inject a fake.
 export type ChainPort = {
@@ -86,8 +91,19 @@ export async function inspectForTransition(
   action: { id: string; action_type: string; action_hash: string; canonical_payload: string; procurement_id: string },
   signedTx: string | undefined,
   now: Date,
+  options?: { readonly maxFeeLovelace?: bigint },
 ): Promise<{ ok: true; prepared: PreparedChainTx } | { ok: false; code: ReasonCode }> {
   if (signedTx === undefined) return { ok: false, code: "TX_MISMATCH" };
+  // Lock all chain actions for this procurement to prevent concurrent double-lock, double-refund,
+  // or release-vs-refund races across independent connections.
+  await tx.query(
+    `SELECT id FROM actions
+      WHERE procurement_id = $1
+        AND action_type IN ('ESCROW_LOCK', 'ESCROW_RELEASE', 'ESCROW_REFUND')
+      ORDER BY id ASC
+      FOR UPDATE`,
+    [action.procurement_id],
+  );
   // Duplicate escrow guard: never allow a second ESCROW_LOCK for a procurement that already has one in flight or confirmed.
   if (action.action_type === "ESCROW_LOCK") {
     const dupLock = await tx.query(
@@ -103,13 +119,37 @@ export async function inspectForTransition(
       return { ok: false, code: "ACTION_NOT_EXECUTABLE" };
     }
   }
+  // Mutual-exclusion guard for settlement actions: never allow double-refund, double-release,
+  // or concurrent release-vs-refund for the same procurement.
+  if (action.action_type === "ESCROW_RELEASE" || action.action_type === "ESCROW_REFUND") {
+    const dupSettle = await tx.query(
+      `SELECT 1 FROM actions
+        WHERE procurement_id = $1
+          AND action_type IN ('ESCROW_RELEASE', 'ESCROW_REFUND')
+          AND id <> $2
+          AND status IN ('EXECUTING', 'UNKNOWN', 'SUCCEEDED')
+        LIMIT 1`,
+      [action.procurement_id, action.id],
+    );
+    if (dupSettle.rows.length > 0) {
+      return { ok: false, code: "TX_MISMATCH" };
+    }
+  }
   const reader = inspectionReader(tx);
   const inspected = await inspectSignedTx(signedTx, action.id, { db: reader });
   if (!inspected.ok) return { ok: false, code: "TX_MISMATCH" };
 
+  // Proposed D85 (superseding D72): enforce explicit fee ceiling to prevent wallet fee-drain tampering.
+  const decodedTx = decodeSignedTx(signedTx);
+  const feeLovelace = decodedTx?.body().fee();
+  const maxFee = options?.maxFeeLovelace ?? MAX_ESCROW_TX_FEE_LOVELACE;
+  if (feeLovelace === undefined || feeLovelace <= 0n || feeLovelace > maxFee) {
+    return { ok: false, code: "TX_MISMATCH" };
+  }
+
   // DV4, Blueprint 6.2 and 6.7: refuse elapsed wallet transactions before consuming the approval.
   // The transaction must also expire soon, so "not found after the window" really means it is dead.
-  const ttl = decodeSignedTx(signedTx)?.body().ttl();
+  const ttl = decodedTx?.body().ttl();
   if (ttl === undefined) return { ok: false, code: "TX_MISMATCH" };
   const expiresAt = slotToBeginUnixTime(Number(ttl), SLOT_CONFIG_NETWORK.preprod);
   if (!Number.isFinite(expiresAt) || expiresAt <= now.getTime() || expiresAt > now.getTime() + MAX_TX_TTL_MS) {

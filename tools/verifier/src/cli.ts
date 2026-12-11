@@ -22,6 +22,7 @@ import {
 export interface CliArgs {
   readonly receiptPath: string;
   readonly trustedFingerprint: string;
+  readonly jsonOutput: boolean;
 }
 
 export function parseCliArgs(
@@ -29,6 +30,7 @@ export function parseCliArgs(
 ): { ok: true; args: CliArgs } | { ok: false; error: string } {
   let receiptPath = "";
   let trustedFingerprint = "";
+  let jsonOutput = false;
 
   for (let i = 0; i < argv.length; i += 1) {
     const flag = argv[i];
@@ -38,10 +40,12 @@ export function parseCliArgs(
     } else if (flag === "--trusted-fingerprint" && argv[i + 1]) {
       trustedFingerprint = argv[i + 1];
       i += 1;
+    } else if (flag === "--json") {
+      jsonOutput = true;
     } else {
       return {
         ok: false,
-        error: `Unknown or incomplete argument "${flag}". Only --receipt and --trusted-fingerprint are supported.`,
+        error: `Unknown or incomplete argument "${flag}". Only --receipt, --trusted-fingerprint, and --json are supported.`,
       };
     }
   }
@@ -66,16 +70,22 @@ export function parseCliArgs(
     args: {
       receiptPath,
       trustedFingerprint,
+      jsonOutput,
     },
   };
 }
 
 export async function runCli(argv: readonly string[]): Promise<number> {
+  const wantsJson = argv.includes("--json");
   try {
     const parsed = parseCliArgs(argv);
     if (!parsed.ok) {
-      console.log("REJECTED");
-      console.log(`- [FAIL] CLI arguments: ${parsed.error}`);
+      if (wantsJson) {
+        console.log(JSON.stringify({ verdict: "REJECTED", exit_code: 1, error: parsed.error }));
+      } else {
+        console.log("REJECTED");
+        console.log(`- [FAIL] CLI arguments: ${parsed.error}`);
+      }
       return 1;
     }
 
@@ -83,12 +93,37 @@ export async function runCli(argv: readonly string[]): Promise<number> {
     try {
       receiptJson = JSON.parse(readFileSync(path.resolve(parsed.args.receiptPath), "utf8"));
     } catch {
-      console.log("REJECTED");
-      console.log("- [FAIL] Receipt file: Could not read or parse receipt JSON.");
+      if (parsed.args.jsonOutput) {
+        console.log(
+          JSON.stringify({
+            verdict: "REJECTED",
+            exit_code: 1,
+            error: "Could not read or parse receipt JSON.",
+          }),
+        );
+      } else {
+        console.log("REJECTED");
+        console.log("- [FAIL] Receipt file: Could not read or parse receipt JSON.");
+      }
       return 1;
     }
 
     const report = await verifyReceipt(receiptJson, parsed.args.trustedFingerprint);
+    const exitCode = report.verdict === "VERIFIED" ? 0 : report.verdict === "UNVERIFIABLE" ? 2 : 1;
+
+    if (parsed.args.jsonOutput) {
+      console.log(
+        JSON.stringify({
+          verdict: report.verdict,
+          exit_code: exitCode,
+          view: report.view,
+          fallback_label: report.fallbackLabel,
+          midnight_note: report.midnightNote,
+          checks: report.checks,
+        }),
+      );
+      return exitCode;
+    }
 
     const verdictLine = report.fallbackLabel
       ? `${report.verdict} (${report.fallbackLabel})`
@@ -108,14 +143,23 @@ export async function runCli(argv: readonly string[]): Promise<number> {
       console.log(`- [${tag}] Check ${String(c.check)} (${c.name}): ${c.message}`);
     }
 
-    if (report.verdict === "VERIFIED") return 0;
-    if (report.verdict === "UNVERIFIABLE") return 2;
-    return 1;
+    return exitCode;
   } catch {
     // Top-level catch (T8.3b Step 5): never print stack trace or config/secret values.
-    console.log("UNVERIFIABLE");
-    console.log(`Midnight: ${MIDNIGHT_HONEST_NOTE}`);
-    console.log("- [UNVERIFIABLE] Unexpected verifier runtime error.");
+    if (wantsJson) {
+      console.log(
+        JSON.stringify({
+          verdict: "UNVERIFIABLE",
+          exit_code: 2,
+          midnight_note: MIDNIGHT_HONEST_NOTE,
+          error: "Unexpected verifier runtime error.",
+        }),
+      );
+    } else {
+      console.log("UNVERIFIABLE");
+      console.log(`Midnight: ${MIDNIGHT_HONEST_NOTE}`);
+      console.log("- [UNVERIFIABLE] Unexpected verifier runtime error.");
+    }
     return 2;
   }
 }

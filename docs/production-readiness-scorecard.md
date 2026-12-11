@@ -1,0 +1,23 @@
+# SEYVIXA TrustOS — Honest Production-Readiness Scorecard
+
+**Date:** 2026-12-11  
+**Branch:** `feat/post-mvp-hardening`  
+**Overall Conclusion:** **NOT PRODUCTION-READY.** SEYVIXA TrustOS is a hardened, test-verified **testnet prototype / pre-pilot architecture**. Real money, Cardano Mainnet, production SSO/MFA, live external FX credentials, live Midnight non-simulated issuer deployment, funded automated refund execution, non-author D42 sign-offs, and genuine SME field interviews remain pending.
+
+---
+
+## Per-Area Readiness Scorecard
+
+| Area | Status | Evidence | Remaining Gaps |
+|---|---|---|---|
+| **Policy Gateway, Grants, Tickets & TOCTOU** | `DONE-VERIFIED` | `apps/api` isolated-DB suite + `p0-p1.test.ts` + multi-agent HTTP E2E | Non-author human D42 review sign-off; production OIDC/MFA login. |
+| **Cardano Preprod Escrow Lock & Release** | `DONE-VERIFIED` | DV4 live Preprod lock (`39ca871d...48a`), release (`fe1d7ee8...14c`), P0-6 recovery (`7b04a37e...917`), 11 Dec Chrome run (`c1cfcd44...f217` / `5989912d...f6f6`), D85/D72 fee cap (`5,000,000` lovelace) | Prototype is buyer-controlled (not neutral arbitration); Mainnet out of scope. |
+| **Cardano Preprod Live Refund Lifecycle (WS1)** | `PARTIAL` | Full state machine, failure injection, fee cap, and multi-connection PostgreSQL concurrency tests (`refund-lifecycle.test.ts`, `refund-concurrency.test.ts`) pass (`EMULATED`); runbook in `docs/runbooks/cardano-live-refund-runbook.md` | Live automated Preprod refund is **BLOCKED — needs funded Preprod wallet** (or human Lace signature after D85 approval). |
+| **Midnight Eligibility Issuer & Adapter (WS2)** | `PARTIAL` | Cryptographic Ed25519 issuer with challenge binding, expiry, revocation, replay & tamper tests (`midnight-issuer.test.ts`), fail-closed Preview adapter (`supplier-verify.ts`), zero-PII commitments | Live Preview run with real issuer is **BLOCKED — needs `MIDNIGHT_ISSUER_PRIVATE_KEY`, `MIDNIGHT_INDEXER_URL`, `MIDNIGHT_ELIGIBILITY_CONTRACT_ADDRESS`, and proof server**. UI stays at Level 2 Simulated until verified live. |
+| **Standalone Independent Receipt Verifier (WS3)** | `DONE-VERIFIED` | `tools/verifier` (24/24 tests incl. valid/tampered/replayed/truncated & `--json` mode), `TRUST_MODEL.md`, live DV4 receipts `49a54392-...` & `e0f9780f-...` verified 6/6 | External second-channel fingerprint publication (D41) pending human slide/video post. |
+| **Real LKR Purchasing-Budget RateProvider (WS4)** | `PARTIAL` | Swappable `RateProvider` interface, fail-closed staleness/outage (`UNAVAILABLE`), exact `BigInt` minor-unit money math + 200-trial property tests (`services/budget/src/rate-provider.test.ts`, 33/33 budget tests pass) | Live FX API execution is **BLOCKED — needs `FX_API_KEY` credential**; offline tests use `CACHED`/`EMULATED` fixtures. |
+| **Real-World SME Validation (WS5)** | `NOT-DONE` (Toolkit `DONE-VERIFIED`) | Usability kit & hypotheses (`sme-usability-and-hypotheses.md`), JSON schema (`schemas/interview-entry.schema.json`), genuine-only analyzer (`analyze-interviews.mjs` + tests), CI honesty guards | **0 genuine SME interviews logged.** Real human interviews (`I1`, `I2`, `I3`) and `T10.2` summary update remain human-only tasks. |
+| **Business-User Experience (WS6)** | `DONE-VERIFIED` | `PlainLanguageApprovalSummary.tsx` (EN/SI/TA), `SecurityNotificationCenter.tsx` (EN/SI/TA, WCAG AA landmarks, zero internal leaks), `ws6-business-ux.test.ts`, 160/160 web tests pass | Live usability testing with real hospitality SME owners (Tasks U1–U5) pending human recruitment. |
+| **Expanded Security Testing & Threat Model (WS7)** | `DONE-VERIFIED` | `ws7-expanded-security.test.ts` (EN/SI/TA + base64 prompt injections, budget manipulation, 150-trial canonicalizer fuzzing), `scripts/secret-scan.mjs` (0 findings across 647 files), `threat-model-stride.md` | External third-party penetration test / formal audit not yet performed. |
+| **End-to-End Malicious-AI Security Demo (WS8)** | `DONE-VERIFIED` | Executable `scripts/demo-security-scenario.mjs` (preflight READY, real test runs, tamper CLI exit 1) + `security-demo-storyboard.md` | Final narrated video recording remains a human task. |
+| **Observability, Recovery & Performance (WS9)** | `PARTIAL` | `/healthz`, `/readyz`, `/metrics`, secret/PII redaction (`observability.test.ts`), real tested PostgreSQL backup/restore drill (`db-backup-restore-drill.mjs`: 32/32 tables in 1.69s), local load benchmark (`1,633.7 RPS` `/healthz`, `1,265.4 RPS` `/readyz`, 0 errors), CI gates, ASVS checklist | Production multi-node hosting, managed KMS/HSM (D40), GitHub branch protection, and production-scale load testing remain pending. |
