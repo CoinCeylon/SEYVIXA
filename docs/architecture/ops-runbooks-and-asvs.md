@@ -44,9 +44,12 @@
   - Container: `seyvixa-db-1`, source DB: `seyvixa_hardening_test` (11 migrations, **32 public tables**)
   - Dump size: `402,200 bytes` (`291 ms`), Restore into disposable DB: `815 ms`, Total: `1,692 ms`
   - Result: **PASS** (exact 32/32 table parity verified, disposable DB dropped cleanly).
-- **Local HTTP Load Benchmark (`node apps/api/scripts/load-benchmark.mjs`, 200 requests @ concurrency 20, single-node Windows + Docker PostgreSQL):**
-  - `/healthz`: **1,633.7 RPS**, `p50: 6.28 ms`, `p95: 37.45 ms`, `p99: 42.19 ms`, `0 errors`
-  - `/readyz` (real DB `SELECT 1`): **1,265.4 RPS**, `p50: 10.65 ms`, `p95: 66.59 ms`, `p99: 67.68 ms`, `0 errors`
+- **Local HTTP Load Benchmark (`node apps/api/scripts/load-benchmark.mjs`, 120 requests @ concurrency 15, single-node Windows + Docker PostgreSQL against real `buildApp`):**
+  - `GET /healthz`: **1,861.4 RPS**, `p50: 5.44 ms`, `p95: 20.07 ms`, `p99: 22.26 ms`, `0 unexpected`
+  - `GET /readyz` (real DB `SELECT 1`): **1,347.1 RPS**, `p50: 8.40 ms`, `p95: 32.44 ms`, `p99: 34.88 ms`, `0 unexpected`
+  - `POST /api/approvals` (owner auth + validation/DB path): **980.1 RPS**, `p50: 14.72 ms`, `p95: 19.88 ms`, `p99: 21.87 ms`, `0 unexpected`
+  - `POST /api/escrows` (owner auth + prepare/DB path): **1,425.1 RPS**, `p50: 10.28 ms`, `p95: 14.17 ms`, `p99: 15.27 ms`, `0 unexpected`
+  - `GET /api/receipts/:id/verify` (owner auth + DB lookup path): **1,434.5 RPS**, `p50: 9.74 ms`, `p95: 16.06 ms`, `p99: 16.72 ms`, `0 unexpected`
   - *Note: Local single-node measurements only — not production multi-region capacity claims.*
 
 ---
