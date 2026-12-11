@@ -55,18 +55,20 @@ test('DV5 Screen 1 renders stored rows without a mock label, marks fallback and 
   assert.doesNotMatch(empty, /Cotton bed linen|SUPPLIER_SEARCH/);
 });
 
-test('DV5 Screen 2 renders permission identities, stub and stored status without simulated controls', () => {
+test('DV5 Screen 2 renders permission identities, real budget summary and honest unavailable state without fake numbers', async () => {
+  const { default: BudgetGauge } = await import('./BudgetGauge.tsx');
   const detail = getMockProcurementDetail();
   detail.permissions[0]!.agent_name = 'Stored Finance identity';
-  detail.budget = { stub: true, message: 'getBudget is not connected' };
   const live = render(TrustData, { detail, source: 'api' });
   assert.match(live, /Stored Finance identity/);
-  assert.match(live, /Budget not available/);
   assert.match(live, /What the agents are allowed to do/);
   assert.match(live, /Gateway decision log/);
   assert.doesNotMatch(live, /Mock fixture|Re-activate|>Revoke</);
   assert.match(render(TrustData, { detail, source: 'mock' }), /Mock fixture/);
   assert.match(render(TrustData, { detail: { ...detail, permissions: [] }, source: 'api' }), /No delegated agent grants/);
+  const unavailable = render(BudgetGauge, { budget: null, error: 'Budget summary is temporarily unavailable.' });
+  assert.match(unavailable, /Budget summary unavailable/);
+  assert.doesNotMatch(unavailable, /120,000/);
 });
 
 test('DV5 Screen 3 renders actual summary rows and unverified receipt without mock business data', () => {

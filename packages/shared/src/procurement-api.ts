@@ -82,16 +82,12 @@ export const budgetSummarySchema = z.strictObject({
 });
 export type BudgetSummary = z.infer<typeof budgetSummarySchema>;
 
-// Until getBudget (T4.3) is connected the route returns this marked stub, never made-up numbers.
-export const budgetStubSchema = z.strictObject({ stub: z.literal(true), message: textSchema });
-export type BudgetStub = z.infer<typeof budgetStubSchema>;
-
 export const procurementDetailResponseSchema = z.strictObject({
   procurement: procurementSchema,
   quotes: z.array(supplierQuoteSchema), // quote_data is untrusted supplier data
   permissions: z.array(permissionSchema),
   decision_log: z.array(policyEventSchema), // newest first, at most 100
-  budget: z.union([budgetSummarySchema, budgetStubSchema]),
+  budget: budgetSummarySchema,
   // DV5 A, Blueprint 4.3/7/13: summaries only; no action payloads, salts or tickets.
   actions: z.array(actionSchema.pick({ id: true, action_type: true, status: true, external_ref: true })).default([]),
   settlements: z.array(chainTransactionSchema).default([]),

@@ -161,7 +161,7 @@ describe("GET /api/procurements/:id", () => {
     const theirs = appFor(otherOwnerId);
     assert.equal((await get(theirs, `/api/procurements/${id}`, await cookieFor(theirs))).statusCode, 404);
   });
-  test("returns the request, quotes, this owner's permissions, the decision log and the marked budget stub", async () => {
+  test("returns the request, quotes, this owner's permissions, the decision log and the real budget summary", async () => {
     const server = appFor(ownerId);
     const headers = await cookieFor(server);
     const id = await createProcurement(server, headers);
@@ -183,10 +183,60 @@ describe("GET /api/procurements/:id", () => {
     assert.equal(detail.permissions[0]!.revoked_at, null);
     assert.ok(!response.body.includes("integrity_tag"), "the grant integrity tag is never returned");
     assert.deepEqual(detail.decision_log.map((e) => e.action).sort(), ["FILE_READ", "PROCUREMENT_CREATE", "QUOTE_STORE"]);
-    assert.deepEqual(detail.budget, { stub: true, message: "getBudget (T4.3) is not connected yet" });
+    assert.deepEqual(detail.budget, {
+      procurement_id: id,
+      total_budget_lkr: "120000.00",
+      reserved_lkr: "0.00",
+      committed_lkr: "0.00",
+      remaining_lkr: "120000.00",
+      reservations: [],
+    });
     assert.deepEqual(detail.actions, []);
     assert.deepEqual(detail.settlements, []);
     assert.equal(detail.receipt_id, null);
+  });
+
+  test("returns real PostgreSQL budget reservations on GET /api/procurements/:id and isolates owners", async () => {
+    const mine = appFor(ownerId);
+    const theirs = appFor(otherOwnerId);
+    const mineHeaders = await cookieFor(mine);
+    const theirHeaders = await cookieFor(theirs);
+    const id = await createProcurement(mine, mineHeaders);
+    const agent = await createAgent(db, { name: "Finance Agent" });
+    await db.query(
+      `INSERT INTO budget_reservations (procurement_id, agent_id, amount, status, idempotency_key)
+       VALUES ($1, $2, 70000.00, 'RESERVED', 'a1-live-res-1')`,
+      [id, agent.id],
+    );
+    const response = await get(mine, `/api/procurements/${id}`, mineHeaders);
+    assert.equal(response.statusCode, 200);
+    const detail = procurementDetailResponseSchema.parse(response.json());
+    assert.equal(detail.budget.procurement_id, id);
+    assert.equal(detail.budget.total_budget_lkr, "120000.00");
+    assert.equal(detail.budget.reserved_lkr, "70000.00");
+    assert.equal(detail.budget.committed_lkr, "0.00");
+    assert.equal(detail.budget.remaining_lkr, "50000.00");
+    assert.equal(detail.budget.reservations.length, 1);
+    assert.equal(detail.budget.reservations[0]!.amount, "70000.00");
+
+    // Ownership scoping: Owner B cannot read Owner A's procurement or budget
+    const crossOwner = await get(theirs, `/api/procurements/${id}`, theirHeaders);
+    assert.equal(crossOwner.statusCode, 404);
+    assert.ok(!crossOwner.body.includes("70000.00"));
+    assert.ok(!crossOwner.body.includes("a1-live-res-1"));
+  });
+
+  test("returns 503 BUDGET_UNAVAILABLE (never fake zeros) when getBudget fails", async () => {
+    const server = appFor(ownerId, {
+      getBudget: async () => {
+        throw new Error("database read failed");
+      },
+    });
+    const headers = await cookieFor(server);
+    const id = await createProcurement(server, headers);
+    const response = await get(server, `/api/procurements/${id}`, headers);
+    assert.equal(response.statusCode, 503);
+    assert.equal(response.json().error, "BUDGET_UNAVAILABLE");
   });
 
   test("uses getBudget when it is connected", async () => {
