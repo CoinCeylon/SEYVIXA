@@ -27,9 +27,9 @@
 
 - **Monorepo Typecheck (`pnpm -r --if-present typecheck`):** PASS (7/7 workspaces)
 - **Production Web Build (`pnpm --filter @seyvixa/web exec next build --webpack`):** PASS (30/30 routes)
-- **Automated Test Totals:** **792 passed, 0 failed, 1 skipped**
+- **Automated Test Totals:** **793 passed, 0 failed, 1 skipped**
   - `@seyvixa/api` (`src`): **395 passed**, 0 failed, 0 skipped
-  - `@seyvixa/api` (`p0-tests` + `committed-tests`): **46 passed**, 0 failed, 0 skipped
+  - `@seyvixa/api` (`p0-tests` + `committed-tests`): **47 passed**, 0 failed, 0 skipped *(includes new 15-scenario real-HTTP + PostgreSQL `multi-agent-security-e2e.test.ts`)*
   - `@seyvixa/budget`: **28 passed**, 0 failed, 0 skipped
   - `@seyvixa/shared`: **64 passed**, 0 failed, 0 skipped
   - `@seyvixa/agents`: **34 passed**, 0 failed, 0 skipped
@@ -37,6 +37,12 @@
   - `@seyvixa/chain`: **38 passed**, 0 failed, 0 skipped *(live Blockfrost Preprod status lookup passed)*
   - `@seyvixa/web`: **150 passed**, 0 failed, 0 skipped *(includes 5 new Agent Control Plane client/invariant tests)*
   - `@seyvixa/verifier`: **21 passed**, 0 failed, 0 skipped
+- **Cardano Preprod & Midnight Pre-Flight Verifier (`node --env-file-if-exists=.env tools/verify-cardano-preprod-readiness.mjs`):**
+  - `cardano_preprod_blockfrost`: `EXTERNALLY_VERIFIED` (`preprod`, block height `5513685`, epoch `330`)
+  - `aiken_escrow_validator`: `READY` (`plutus_version: "v3"`, `escrow.escrow.spend`, hash `df0f87a6...`)
+  - `receipt_signing_key`: `READY` (`matches_published_public_key: true`, fingerprint `3a21702b...75bba`)
+  - `database_wallet_and_supplier_state`: `HUMAN_ACTION_REQUIRED` (`applied_migrations: 11`, `registered_owner_wallets: 0`, `suppliers_with_payee_address: 0`)
+  - `midnight_preview`: `LEVEL_2_SIMULATED_FALLBACK` (`indexer_http: 200`, `contract_address_configured: false`)
 - **Live HTTP E2E Smoke Test (Real TCP Fastify + Migrated PostgreSQL `0001`–`0011`):**
   1. `POST /api/auth/login` → `200` (`HttpOnly` `sva_session` cookie)
   2. `POST /api/procurements` → `201`
