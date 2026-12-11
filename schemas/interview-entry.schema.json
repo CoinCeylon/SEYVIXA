@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://seyvixa.local/schemas/interview-entry.schema.json",
+  "title": "SEYVIXA Genuine SME Interview Entry (D23 Anonymised)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "participant_code",
+    "date",
+    "role",
+    "business_type",
+    "consent_notes",
+    "consent_quotes",
+    "is_simulated",
+    "responses"
+  ],
+  "properties": {
+    "participant_code": {
+      "type": "string",
+      "pattern": "^I[1-9][0-9]*-[0-9]{2}$"
+    },
+    "date": {
+      "type": "string",
+      "format": "date"
+    },
+    "role": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 80
+    },
+    "business_type": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 100
+    },
+    "consent_notes": {
+      "type": "boolean"
+    },
+    "consent_quotes": {
+      "type": "boolean"
+    },
+    "is_simulated": {
+      "const": false
+    },
+    "incident_cost_lkr": {
+      "type": ["integer", "null"],
+      "minimum": 0
+    },
+    "resolution_days": {
+      "type": ["number", "null"],
+      "minimum": 0
+    },
+    "willingness_to_pay_lkr_monthly": {
+      "type": ["integer", "null"],
+      "minimum": 0
+    },
+    "responses": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["q1", "q2", "q3", "q4", "q5", "q6", "q7", "q8", "q9"],
+      "properties": {
+        "q1": { "type": "string", "minLength": 1 },
+        "q2": { "type": "string", "minLength": 1 },
+        "q3": { "type": "string", "minLength": 1 },
+        "q4": { "type": "string", "minLength": 1 },
+        "q5": { "type": "string", "minLength": 1 },
+        "q6": { "type": "string", "minLength": 1 },
+        "q7": { "type": "string", "minLength": 1 },
+        "q8": { "type": "string", "minLength": 1 },
+        "q9": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}
