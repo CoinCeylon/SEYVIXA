@@ -53,3 +53,35 @@
   ```
 - [ ] **T10.2 summary updated:** Populate `docs/evidence/sme-discovery-summary.md` with actual observed themes, exact arithmetic on genuine numeric responses only, and what surprised the team / changed in the product.
 - [ ] **Blueprint §16 pitch line check:** Only add *"We spoke to N owners. X told us their last wrong purchase cost LKR Y."* to slides/video **after** real numeric figures exist in `docs/evidence/interview-log.md`.
+
+---
+
+## 5. Fast Privacy-Safe Interview Submission Workflow (`scripts/submit-interview.mjs`)
+
+After completing a **real, consented** human interview (`I1` by Afnan; `I2` or `I3` by Divejikan):
+
+1. Save the anonymised answers in a **local git-ignored JSON file** (outside the repository or in a temp folder; never include personal names, phone numbers, emails, or business names):
+   ```json
+   {
+     "task_id": "I2",
+     "date": "2026-12-11",
+     "role": "Owner",
+     "business_type": "small hotel",
+     "notes_permission": true,
+     "quote_permission": false,
+     "q1": "...", "q2": "...", "q3": "...", "q4": "...", "q5": "...",
+     "q6": "...", "q7": "not given", "q8": "not given", "q9": "...",
+     "incident_cost_lkr": "not given",
+     "willingness_to_pay_lkr": "not given",
+     "quote": "not given"
+   }
+   ```
+2. Validate without writing (`--dry-run` is default; checks consent, Q1–Q9 completeness, D23 PII, and anti-synthetic guards):
+   ```bash
+   node scripts/submit-interview.mjs --input /path/to/local-interview.json
+   ```
+3. Write the verified anonymised row into `docs/evidence/interview-log.md` (automatically updates `Genuine interviews logged: N` and re-runs `validate-interview-evidence.mjs`):
+   ```bash
+   node scripts/submit-interview.mjs --input /path/to/local-interview.json --write
+   ```
+4. Delete the temporary local JSON file, open a PR with the updated `docs/evidence/interview-log.md`, and hand off to Afnan for `T10.2` (`docs/evidence/sme-discovery-summary.md`).
