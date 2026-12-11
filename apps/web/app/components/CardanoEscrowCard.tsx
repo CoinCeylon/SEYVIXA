@@ -302,7 +302,7 @@ export default function CardanoEscrowCard({
               type="button"
               onClick={() => handleRunSettlementFlow('refund')}
               disabled={busyStep !== null}
-              className="flex-1 px-3 py-2 rounded-lg bg-indigo-700 text-white font-semibold hover:bg-indigo-800 disabled:opacity-50"
+              className="flex-1 px-3 py-2 rounded-lg bg-brand text-white font-semibold hover:bg-brand-hover disabled:opacity-50"
             >
               Sign &amp; Refund
             </button>

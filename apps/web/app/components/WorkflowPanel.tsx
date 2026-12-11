@@ -13,25 +13,119 @@ export interface WorkflowPanelProps {
   readonly onWorkflowUpdated?: (workflow: ProcurementWorkflow) => void;
 }
 
-function statusPillClass(status: string): string {
-  switch (status) {
-    case 'SUCCEEDED':
-    case 'APPROVED':
-    case 'COMPLETED':
-      return 'border-emerald-300 bg-emerald-50 text-emerald-900';
-    case 'AWAITING_OWNER_APPROVAL':
-    case 'AWAITING_APPROVAL':
-    case 'SETTLEMENT_PREPARED':
-    case 'FALLBACK':
-      return 'border-amber-300 bg-amber-50 text-amber-900';
-    case 'FAILED':
-    case 'REJECTED':
-      return 'border-red-300 bg-red-50 text-red-900';
-    case 'CANCELLED':
-      return 'border-slate-300 bg-slate-100 text-slate-700';
-    default:
-      return 'border-indigo-200 bg-indigo-50 text-indigo-800';
+function StatusBadge({ status, dataStatus }: { readonly status: string; readonly dataStatus?: string }) {
+  const s = status.toUpperCase();
+  let label = status
+    .toLowerCase()
+    .replace(/_/g, ' ')
+    .replace(/^\w/, (c) => c.toUpperCase());
+  let textClass = 'text-slate-600 dark:text-slate-300';
+  let icon: React.ReactNode = (
+    <svg className="h-3.5 w-3.5 shrink-0 text-slate-400" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <circle cx="8" cy="8" r="5.5" stroke="currentColor" strokeWidth="1.5" />
+    </svg>
+  );
+
+  if (s === 'SUCCEEDED' || s === 'COMPLETED' || s === 'APPROVED') {
+    label = s === 'APPROVED' ? 'Approved' : 'Completed';
+    textClass = 'text-slate-700 dark:text-slate-200';
+    icon = (
+      <svg className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path d="M3.5 8.5L6.5 11.5L12.5 4.5" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    );
+  } else if (s === 'FAILED' || s === 'REJECTED') {
+    label = s === 'REJECTED' ? 'Rejected' : 'Needs attention';
+    textClass = 'text-rose-700 dark:text-rose-400';
+    icon = (
+      <svg className="h-3.5 w-3.5 shrink-0 text-rose-600 dark:text-rose-400" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path d="M4.5 4.5L11.5 11.5M11.5 4.5L4.5 11.5" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
+      </svg>
+    );
+  } else if (s === 'AWAITING_OWNER_APPROVAL' || s === 'AWAITING_APPROVAL' || s === 'FALLBACK') {
+    label = s === 'FALLBACK' ? 'Fallback' : 'Awaiting approval';
+    textClass = 'text-amber-800 dark:text-amber-300';
+    icon = (
+      <svg className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth="1.5" />
+        <path d="M8 5V8.5M8 11H8.01" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+      </svg>
+    );
+  } else if (s === 'SETTLEMENT_PREPARED' || s === 'RETRIED' || s === 'RUNNING' || s === 'PENDING') {
+    label =
+      s === 'SETTLEMENT_PREPARED'
+        ? 'Ready for escrow'
+        : s === 'RETRIED'
+          ? 'Retried'
+          : 'In progress';
+    textClass = 'text-brand-text';
+    icon = (
+      <svg className="h-3.5 w-3.5 shrink-0 text-brand-text" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path d="M13 8A5 5 0 1 1 8 3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+        <path d="M8 1.5V4.5H11" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    );
+  } else if (s === 'CANCELLED') {
+    label = 'Cancelled';
+    textClass = 'text-slate-500 dark:text-slate-400';
+  } else if (s === 'READY') {
+    label = 'Ready';
+    textClass = 'text-slate-500 dark:text-slate-400';
   }
+
+  return (
+    <span
+      data-status={dataStatus ?? status}
+      className={`inline-flex shrink-0 items-center gap-1.5 text-xs font-medium ${textClass}`}
+    >
+      {icon}
+      <span>{label}</span>
+    </span>
+  );
+}
+
+function statusBadgeMeta(status: string): { label: string } {
+  const s = status.toUpperCase();
+  if (s === 'SUCCEEDED' || s === 'COMPLETED') return { label: 'Completed' };
+  if (s === 'APPROVED') return { label: 'Approved' };
+  if (s === 'AWAITING_OWNER_APPROVAL' || s === 'AWAITING_APPROVAL') return { label: 'Awaiting approval' };
+  if (s === 'SETTLEMENT_PREPARED') return { label: 'Ready for escrow' };
+  if (s === 'FALLBACK') return { label: 'Fallback' };
+  if (s === 'FAILED') return { label: 'Needs attention' };
+  if (s === 'REJECTED') return { label: 'Rejected' };
+  if (s === 'RETRIED') return { label: 'Retried' };
+  if (s === 'CANCELLED') return { label: 'Cancelled' };
+  return { label: status.toLowerCase().replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase()) };
+}
+
+function formatWorkflowNotice(raw: string): string {
+  const code = raw.trim();
+  if (code === 'INVALID_ACTION_REQUEST' || code === 'INVALID_REQUEST') {
+    return 'This action could not be prepared yet. Verify that the selected quote includes item details and a registered supplier address, then retry.';
+  }
+  if (code.includes('NO_QUOTES_AVAILABLE')) {
+    return 'Submit at least one supplier quotation before running the procurement workflow.';
+  }
+  if (code.includes('WALLET_NOT_REGISTERED')) {
+    return 'Register your Cardano Preprod owner wallet before approving escrow actions.';
+  }
+  if (code.includes('BUDGET_EXCEEDED')) {
+    return 'The selected quote exceeds the remaining simulated LKR budget for this request.';
+  }
+  return code;
+}
+
+function formatShortUtc(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+    timeZone: 'UTC',
+  }) + ' UTC';
 }
 
 const PHASES: ReadonlyArray<{ readonly key: WorkflowStepSummary['phase']; readonly title: string }> = [
@@ -124,22 +218,17 @@ export default function WorkflowPanel({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between border-b border-slate-200 pb-4">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-lg font-bold text-slate-900">
-              Owner-Controlled AI Procurement Workflow
+            <h2 className="text-base font-semibold tracking-tight text-slate-900">
+              Procurement Workflow
             </h2>
-            <span
-              className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
-                activeWorkflow
-                  ? statusPillClass(activeWorkflow.status)
-                  : 'border-slate-300 bg-slate-100 text-slate-700'
-              }`}
-            >
-              {activeWorkflow ? activeWorkflow.status : 'READY TO START'}
-            </span>
+            <span className="text-slate-300" aria-hidden="true">·</span>
+            <StatusBadge
+              status={activeWorkflow ? activeWorkflow.status : 'READY'}
+              dataStatus={activeWorkflow ? activeWorkflow.status : 'READY'}
+            />
           </div>
           <p className="text-xs text-slate-600">
-            Connects IntentGuard AI, TrustRAG, SourceX AI, Procurement Agent, QuoteShield AI, Finance Agent, BudgetGuard,
-            and ActionTwin AI into one persisted workflow. Agents can never approve their own financial actions.
+            Runs supplier discovery, quote checks, budget reservation, and pre-execution simulation — always pausing for your wallet approval.
           </p>
         </div>
 
@@ -148,7 +237,7 @@ export default function WorkflowPanel({
             type="button"
             onClick={() => void runAction('start')}
             disabled={!isLive || busyAction !== null}
-            className="rounded-lg bg-indigo-700 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-indigo-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-50"
+            className="rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-50"
           >
             {busyAction === 'start' ? 'Starting Workflow...' : 'Start AI Procurement'}
           </button>
@@ -226,8 +315,8 @@ export default function WorkflowPanel({
       )}
 
       {activeWorkflow?.last_error && (
-        <div role="alert" className="rounded-lg border border-red-200 bg-red-50/80 p-3 text-xs text-red-900">
-          <strong>Latest Workflow Notice:</strong> {activeWorkflow.last_error}
+        <div role="alert" className="rounded-lg border border-rose-200/80 bg-rose-50/60 px-3.5 py-2.5 text-xs text-rose-900">
+          <span className="font-semibold">Action needed:</span> {formatWorkflowNotice(activeWorkflow.last_error)}
         </div>
       )}
 
@@ -251,11 +340,7 @@ export default function WorkflowPanel({
                           <div className="text-[11px] text-slate-500">Agent: {st.agent}</div>
                           <div className="text-[11px] text-slate-700">{st.summary}</div>
                         </div>
-                        <span
-                          className={`inline-flex shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold ${statusPillClass(st.status)}`}
-                        >
-                          {st.status}
-                        </span>
+                        <StatusBadge status={st.status} />
                       </li>
                     ))}
                   </ul>
@@ -411,15 +496,13 @@ export default function WorkflowPanel({
                   <tr key={ev.id}>
                     <td className="px-4 py-2 font-mono text-[11px] text-slate-900 whitespace-nowrap">{ev.step_name}</td>
                     <td className="px-4 py-2 text-slate-800 whitespace-nowrap">{ev.agent_name}</td>
-                    <td className="px-4 py-2 whitespace-nowrap">
-                      <span className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-bold ${statusPillClass(ev.status)}`}>
-                        {ev.status}
-                      </span>
+                    <td className="px-4 py-2.5 whitespace-nowrap">
+                      <StatusBadge status={ev.status} />
                     </td>
                     <td className="px-4 py-2 text-slate-700">
-                      {ev.error_message ?? (typeof ev.detail.summary === 'string' ? ev.detail.summary : ev.status)}
+                      {ev.error_message ? formatWorkflowNotice(ev.error_message) : (typeof ev.detail.summary === 'string' ? ev.detail.summary : statusBadgeMeta(ev.status).label)}
                     </td>
-                    <td className="px-4 py-2 font-mono text-[11px] text-slate-500 whitespace-nowrap">{ev.created_at}</td>
+                    <td className="px-4 py-2 text-[11px] text-slate-500 whitespace-nowrap">{formatShortUtc(ev.created_at)}</td>
                   </tr>
                 ))}
               </tbody>

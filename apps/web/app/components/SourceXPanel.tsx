@@ -250,7 +250,7 @@ export default function SourceXPanel({ detail, source, onDiscoveryComplete }: So
             <button
               type="submit"
               disabled={isSearching || source !== 'api'}
-              className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-sky-700 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-sky-800 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-brand-on shadow-sm hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
             >
               {isSearching ? 'Searching Public Suppliers…' : 'Run Live SourceX Discovery'}
             </button>
@@ -315,29 +315,68 @@ export default function SourceXPanel({ detail, source, onDiscoveryComplete }: So
               const stageMeta = LIFECYCLE_LABELS[cand.lifecycle_stage];
               const primaryUrl = cand.source_urls[0] ?? '';
               const safeUrl = primaryUrl.startsWith('https://') ? primaryUrl : null;
+              const cleanText = (v: string) =>
+                v
+                  .replace(/&amp;/gi, '&')
+                  .replace(/&#0?39;|&#8217;|&rsquo;|&apos;/gi, "'")
+                  .replace(/&#8216;|&lsquo;/gi, "'")
+                  .replace(/&#8211;|&ndash;/gi, '–')
+                  .replace(/&#8212;|&mdash;/gi, '—')
+                  .replace(/&quot;/gi, '"')
+                  .replace(/&nbsp;/gi, ' ')
+                  .replace(/\bSkip to content\b/gi, '')
+                  .replace(/\s{2,}/g, ' ')
+                  .trim();
+              const cleanDescription = cand.product_description ? cleanText(cand.product_description) : '';
+              const formattedRetrieved = (() => {
+                const d = new Date(cand.retrieved_at);
+                if (Number.isNaN(d.getTime())) return cand.retrieved_at;
+                return d.toLocaleString('en-US', {
+                  month: 'short',
+                  day: 'numeric',
+                  year: 'numeric',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                  hour12: false,
+                  timeZone: 'UTC',
+                }) + ' UTC';
+              })();
+              const verificationLabel =
+                cand.eligibility_status === 'unknown'
+                  ? 'Unverified'
+                  : cand.eligibility_status.charAt(0).toUpperCase() + cand.eligibility_status.slice(1);
               return (
                 <article
                   key={cand.candidate_id}
-                  className="rounded-lg border border-slate-200 bg-slate-50/70 p-4 space-y-3"
+                  className="rounded-xl border border-slate-200 bg-white p-4 shadow-[0_1px_2px_rgba(17,17,24,0.04)] space-y-3"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
-                      <h4 className="text-sm font-semibold text-slate-900">{cand.supplier_name}</h4>
-                      <p className="text-xs text-slate-600">{cand.product_name}</p>
+                      <h4 className="text-sm font-semibold text-slate-900">{cleanText(cand.supplier_name)}</h4>
+                      <p className="text-xs text-slate-500">{cleanText(cand.product_name)}</p>
                     </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      <span className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold ${stageMeta.tone}`}>
-                        {stageMeta.label}
-                      </span>
+                    <div className="flex items-center gap-2 text-[11px] shrink-0">
+                      <span className="font-medium text-slate-600">{stageMeta.label}</span>
+                      <span className="text-slate-300" aria-hidden="true">·</span>
                       <span
-                        className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-medium ${
+                        className={`inline-flex items-center gap-1 font-medium ${
                           cand.freshness === 'live'
-                            ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                            ? 'text-emerald-700'
                             : cand.freshness === 'cached'
-                              ? 'border-sky-200 bg-sky-50 text-sky-800'
-                              : 'border-amber-200 bg-amber-50 text-amber-800'
+                              ? 'text-slate-600'
+                              : 'text-amber-700'
                         }`}
                       >
+                        <span
+                          className={`h-1.5 w-1.5 rounded-full ${
+                            cand.freshness === 'live'
+                              ? 'bg-emerald-500'
+                              : cand.freshness === 'cached'
+                                ? 'bg-slate-400'
+                                : 'bg-amber-500'
+                          }`}
+                          aria-hidden="true"
+                        />
                         {cand.freshness === 'live'
                           ? 'Live Result'
                           : cand.freshness === 'cached'
@@ -347,8 +386,8 @@ export default function SourceXPanel({ detail, source, onDiscoveryComplete }: So
                     </div>
                   </div>
 
-                  {cand.product_description && (
-                    <p className="text-xs text-slate-700 leading-relaxed">{cand.product_description}</p>
+                  {cleanDescription && (
+                    <p className="text-xs text-slate-600 leading-relaxed line-clamp-3">{cleanDescription}</p>
                   )}
 
                   <dl className="grid grid-cols-2 gap-2 text-xs">
@@ -380,16 +419,16 @@ export default function SourceXPanel({ detail, source, onDiscoveryComplete }: So
 
                   {/* Flags: Duplicates, Prompt Injection, Conflicts */}
                   <div className="flex flex-wrap gap-1.5 text-[11px]">
-                    <span className="rounded border border-slate-300 bg-white px-2 py-0.5 text-slate-700">
-                      Verification: <strong>{cand.eligibility_status}</strong>
+                    <span className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-slate-600">
+                      Eligibility: <strong className="font-medium text-slate-800">{verificationLabel}</strong>
                     </span>
                     {cand.duplicate_sources_merged > 0 && (
-                      <span className="rounded border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-indigo-800">
+                      <span className="rounded-md border border-brand/20 bg-brand-tint px-2 py-0.5 text-brand-text">
                         {cand.duplicate_sources_merged} duplicate listing(s) merged
                       </span>
                     )}
                     {cand.injection_signal_detected && (
-                      <span className="rounded border border-rose-300 bg-rose-50 px-2 py-0.5 font-medium text-rose-800">
+                      <span className="rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 font-medium text-rose-800">
                         Prompt-Injection Quarantined
                       </span>
                     )}
@@ -404,21 +443,22 @@ export default function SourceXPanel({ detail, source, onDiscoveryComplete }: So
                   )}
 
                   {/* Source Evidence & Claim Provenance */}
-                  <div className="border-t border-slate-200 pt-2 text-[11px] text-slate-600 space-y-1">
+                  <div className="border-t border-slate-100 pt-2.5 text-[11px] text-slate-500 space-y-1">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       {safeUrl ? (
                         <a
                           href={safeUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="font-medium text-sky-700 underline break-all hover:text-sky-900"
+                          className="font-medium text-brand-text hover:underline truncate max-w-[260px]"
+                          title={safeUrl}
                         >
-                          {safeUrl}
+                          {safeUrl.replace(/^https?:\/\/(www\.)?/, '')}
                         </a>
                       ) : (
                         <span>No verified HTTPS source URL</span>
                       )}
-                      <span className="text-slate-500">Retrieved: {cand.retrieved_at}</span>
+                      <span className="text-slate-400">{formattedRetrieved}</span>
                     </div>
                     {cand.evidence_claims.length > 0 && (
                       <details className="mt-1">

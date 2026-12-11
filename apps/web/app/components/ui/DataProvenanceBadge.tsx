@@ -177,11 +177,11 @@ export default function DataProvenanceBadge({
   return (
     <span
       title={fullTooltip}
-      className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold tracking-wide ${cfg.tone} ${className}`}
+      className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-md border px-2 py-0.5 font-mono text-[10px] font-medium tracking-wide ${cfg.tone} ${className}`}
     >
       {cfg.icon}
       <span>{state}</span>
-      {age && <span className="font-normal opacity-85">· {age}</span>}
+      {age && <span className="font-normal opacity-80">· {age}</span>}
       {(state === 'FAILED' || state === 'UNAVAILABLE') && reason && (
         <span className="max-w-[180px] truncate font-sans font-normal">· {reason}</span>
       )}

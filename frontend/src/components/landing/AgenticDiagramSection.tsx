@@ -268,7 +268,7 @@ export const AgenticDiagramSection: React.FC = () => {
               </span>
               <div className="flex flex-col justify-center min-h-[96px] p-4 bg-[#F8F8FC] border border-[#E8E8EE] rounded-b-xl rounded-tr-xl hover:bg-white hover:border-[#D0CEF2] transition-colors">
                 <div className="text-[#111118] mb-1.5">
-                  <svg className="w-5 h-5 text-[#7066D8]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                  <svg className="w-5 h-5 text-[#61308C]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" />
                     <rect x="9" y="3" width="6" height="4" rx="2" />
                     <path d="m9 14 2 2 4-4" />

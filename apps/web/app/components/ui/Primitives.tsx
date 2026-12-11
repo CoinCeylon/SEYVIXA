@@ -6,13 +6,51 @@ import DataProvenanceBadge, { type ProvenanceState } from './DataProvenanceBadge
 
 export type StatusTone = 'success' | 'warning' | 'danger' | 'info' | 'neutral';
 
-const TONE_CLASSES: Record<StatusTone, string> = {
-  success: 'border-emerald-600/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300',
-  warning: 'border-amber-600/35 bg-amber-500/15 text-amber-900 dark:text-amber-300',
-  danger: 'border-rose-600/35 bg-rose-500/15 text-rose-900 dark:text-rose-300',
-  info: 'border-sky-600/30 bg-sky-500/10 text-sky-900 dark:text-sky-300',
-  neutral: 'border-border bg-muted text-muted-foreground',
+const TONE_TEXT_CLASSES: Record<StatusTone, string> = {
+  success: 'text-slate-700 dark:text-slate-200',
+  warning: 'text-amber-800 dark:text-amber-300',
+  danger: 'text-rose-700 dark:text-rose-400',
+  info: 'text-slate-700 dark:text-slate-200',
+  neutral: 'text-muted-foreground',
 };
+
+function StatusToneIcon({ tone }: { tone: StatusTone }) {
+  if (tone === 'success') {
+    return (
+      <svg className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path d="M3.5 8.5L6.5 11.5L12.5 4.5" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    );
+  }
+  if (tone === 'danger') {
+    return (
+      <svg className="h-3.5 w-3.5 shrink-0 text-rose-600 dark:text-rose-400" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path d="M4.5 4.5L11.5 11.5M11.5 4.5L4.5 11.5" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (tone === 'warning') {
+    return (
+      <svg className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth="1.5" />
+        <path d="M8 5V8.5M8 11H8.01" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (tone === 'info') {
+    return (
+      <svg className="h-3.5 w-3.5 shrink-0 text-brand-text" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth="1.5" />
+        <path d="M8 7.5V11M8 5.2H8.01" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  return (
+    <svg className="h-3 w-3 shrink-0 text-slate-400" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <circle cx="8" cy="8" r="4.5" stroke="currentColor" strokeWidth="1.5" />
+    </svg>
+  );
+}
 
 export function ModuleStatusPill({
   label,
@@ -25,9 +63,9 @@ export function ModuleStatusPill({
 }) {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-medium ${TONE_CLASSES[tone]} ${className}`}
+      className={`inline-flex items-center gap-1.5 text-xs font-medium ${TONE_TEXT_CLASSES[tone]} ${className}`}
     >
-      <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
+      <StatusToneIcon tone={tone} />
       <span>{label}</span>
     </span>
   );
