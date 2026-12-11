@@ -190,21 +190,13 @@ export const GoogleCloudIcon: React.FC<LogoProps> = ({ className = "w-5 h-5", si
  * Official SEYVIXA Sovereign Trust Logo Symbol
  */
 export const SeyvixaSymbol: React.FC<LogoProps> = ({ className = "w-6 h-6", size }) => (
-  <svg 
-    viewBox="0 0 40 40" 
-    fill="none" 
-    xmlns="http://www.w3.org/2000/svg"
-    className={className}
+  <img
+    src="/logo/seyvixa-logo.png"
+    alt=""
+    aria-hidden="true"
+    className={`rounded-lg ${className}`}
     style={size ? { width: size, height: size } : undefined}
-  >
-    <rect width="40" height="40" rx="10" fill="#111118"/>
-    <path d="M20 7L31 13.5V26.5L20 33L9 26.5V13.5L20 7Z" stroke="#61308C" strokeWidth="2" strokeLinejoin="round"/>
-    <path d="M20 12L27 16V24L20 28L13 24V16L20 12Z" fill="#61308C" fillOpacity="0.15" stroke="#9B8CFF" strokeWidth="1.5" strokeLinejoin="round"/>
-    <circle cx="20" cy="20" r="3.5" fill="#61308C"/>
-    <circle cx="20" cy="20" r="1.5" fill="#FFFFFF"/>
-    <path d="M13 16L20 20L27 16" stroke="#FFFFFF" strokeWidth="1.2" strokeLinecap="round"/>
-    <path d="M20 20V28" stroke="#FFFFFF" strokeWidth="1.2" strokeLinecap="round"/>
-  </svg>
+  />
 );
 
 // Re-export Cardano and Midnight from CryptoLogos for convenience
