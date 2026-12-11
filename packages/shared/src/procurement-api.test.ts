@@ -1,7 +1,7 @@
 // T1.6 schema tests: request and response shapes of the procurement routes (decisions D1, D30).
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { budgetStubSchema, createProcurementRequestSchema, createQuoteRequestSchema, procurementDetailResponseSchema } from "./procurement-api.ts";
+import { budgetSummarySchema, createProcurementRequestSchema, createQuoteRequestSchema, procurementDetailResponseSchema } from "./procurement-api.ts";
 
 const ID = "00000000-0000-4000-8000-000000000001";
 const procurement = { items: "guest kits", quantity: 100, deadline: "2026-12-05", budget_lkr: "120000.00" };
@@ -30,7 +30,15 @@ describe("createQuoteRequestSchema", () => {
 
 describe("procurementDetailResponseSchema", () => {
   test("DV5: additive summary fields default for old responses and reject private action fields", () => {
-    const old = { procurement: { id: ID, owner_id: ID, description: 'Stored request', budget: '10.00', status: 'open' }, quotes: [], permissions: [], decision_log: [], budget: { stub: true, message: 'not connected' } };
+    const realBudget = {
+      procurement_id: ID,
+      total_budget_lkr: "10.00",
+      reserved_lkr: "0.00",
+      committed_lkr: "0.00",
+      remaining_lkr: "10.00",
+      reservations: [],
+    };
+    const old = { procurement: { id: ID, owner_id: ID, description: 'Stored request', budget: '10.00', status: 'open' }, quotes: [], permissions: [], decision_log: [], budget: realBudget };
     const parsed = procurementDetailResponseSchema.parse(old);
     assert.deepEqual(parsed.actions, []);
     assert.deepEqual(parsed.settlements, []);
@@ -40,9 +48,26 @@ describe("procurementDetailResponseSchema", () => {
     assert.equal(procurementDetailResponseSchema.safeParse({ ...old, actions: [{ ...action, commitment_salt: 'private' }] }).success, false);
     assert.equal(procurementDetailResponseSchema.safeParse({ ...old, receipt_id: 'bad' }).success, false);
   });
-  test("the budget is either a summary or the marked stub", () => {
-    assert.equal(budgetStubSchema.safeParse({ stub: true, message: "not connected" }).success, true);
-    assert.equal(budgetStubSchema.safeParse({ stub: false, message: "x" }).success, false);
-    assert.equal(procurementDetailResponseSchema.safeParse({ procurement: {}, quotes: [], permissions: [], decision_log: [], budget: { stub: true, message: "m" } }).success, false);
+  test("the budget must be a real BudgetSummary (stub shapes are rejected)", () => {
+    const valid = {
+      procurement_id: ID,
+      total_budget_lkr: "120000.00",
+      reserved_lkr: "70000.00",
+      committed_lkr: "0.00",
+      remaining_lkr: "50000.00",
+      reservations: [],
+    };
+    assert.equal(budgetSummarySchema.safeParse(valid).success, true);
+    assert.equal(budgetSummarySchema.safeParse({ stub: true, message: "not connected" }).success, false);
+    assert.equal(
+      procurementDetailResponseSchema.safeParse({
+        procurement: { id: ID, owner_id: ID, description: "Stored request", budget: "10.00", status: "open" },
+        quotes: [],
+        permissions: [],
+        decision_log: [],
+        budget: { stub: true, message: "not connected" },
+      }).success,
+      false,
+    );
   });
 });

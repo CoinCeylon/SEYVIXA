@@ -72,3 +72,22 @@ Authenticated via real `POST /api/auth/login` (`HTTP 200`, HttpOnly `sva_session
 ### 5.3 Remaining Human Actions for DV5
 1. **Interactive Lace CIP-30 browser extension signing:** Headless Chrome cannot interact with the user's Lace wallet extension popup; requires manual click-through in a Lace-equipped Chrome profile once the owner wallet is registered.
 2. **Abdul's D42 review of Task A:** Independent D42 sign-off on the additive `GET /api/procurements/:id` fields and corresponding `docs/DECISIONS.md` entry.
+
+---
+
+## Manual Browser Sign-Off Checklist (Chrome + Lace, Pending Human Tester)
+
+> **Important:** Automated render/Playwright checks do **not** replace this manual human sign-off. Complete on desktop (`>= 1280px`) and mobile (`375px` DevTools emulation) against live Gateway API (`:4000`) + Next.js production build (`:3000`) + Lace on Cardano Preprod (Network ID `0`).
+
+| # | Screen & Viewport | Manual Step | Expected Result | Pass / Fail |
+|---|---|---|---|---|
+| 1 | `/login` & `/workspace` (Desktop + 375px) | Sign in as demo owner; load seeded or new procurement | Green **Live gateway** badge; persistent simulated-LKR & testnet-ADA banners; zero sideways overflow at 375px | `[ ]` |
+| 2 | `/workspace` (Desktop + 375px) | Inspect quotes table and Gateway decision log | Stored quotes shown as escaped plain text; `DENY: RESOURCE_OUT_OF_SCOPE` links to `/trust` | `[ ]` |
+| 3 | `/trust` (Desktop + 375px) | Inspect real `BudgetGauge`, agent grants, ActionTwin preview, and QuoteShield card | Real PostgreSQL `getBudget` totals (no stub); ActionTwin shows `SIMULATED — NOT EXECUTED`; QuoteShield badges come from API | `[ ]` |
+| 4 | `/trust` (Desktop + Lace) | Click **Evaluate ESCROW_LOCK from Quote** → **Connect CIP-30 Wallet** → **Sign & Submit Approval** | Live `action_hash` + `approval_nonce` signed in Lace; gateway returns `APPROVED` + single-use `svt_` ticket | `[ ]` |
+| 5 | `/settlement` / `/blockchain/cardano` (Desktop + 375px + Lace) | Inspect escrow lifecycle, CardanoScan links, signed receipt download, and Midnight privacy card | Real Preprod tx links readable in light & dark mode; receipt downloads cleanly; Midnight shows actual level (**Level 2 — Simulated** unless Level 1 is verified) | `[ ]` |
+
+- **Human Tester:** `________________`
+- **Date (UTC):** `________________`
+- **Tested Commit:** `________________`
+- **Overall Sign-Off (`PASS` / `FAIL`):** `________________`

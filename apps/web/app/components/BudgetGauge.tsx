@@ -29,16 +29,18 @@ export interface AgentItem {
   status: string;
 }
 
-export type BudgetProp = BudgetSummary | { stub: true; message: string };
+export type BudgetProp = BudgetSummary | null | undefined;
 
 interface BudgetGaugeProps {
   budget?: BudgetProp;
   agents?: AgentItem[];
+  error?: string | null;
 }
 
 export default function BudgetGauge({
   budget = defaultBudget as BudgetSummary,
   agents = defaultAgents as AgentItem[],
+  error = null,
 }: BudgetGaugeProps) {
   const agentMap = React.useMemo(() => {
     const map = new Map<string, string>();
@@ -48,16 +50,17 @@ export default function BudgetGauge({
     return map;
   }, [agents]);
 
-  const isStub = Boolean('stub' in budget && budget.stub);
-  const total = isStub ? 120000 : (parseFloat((budget as BudgetSummary).total_budget_lkr) || 120000);
-  const reserved = isStub ? 0 : (parseFloat((budget as BudgetSummary).reserved_lkr) || 0);
-  const committed = isStub ? 0 : (parseFloat((budget as BudgetSummary).committed_lkr) || 0);
-  const remaining = isStub ? 120000 : (parseFloat((budget as BudgetSummary).remaining_lkr) || 0);
-  const reservations = isStub ? [] : ((budget as BudgetSummary).reservations || []);
+  const unavailableMessage = error ?? (budget === null || budget === undefined ? 'Budget summary is currently unavailable from the gateway.' : null);
+  const total = budget ? Number.parseFloat(budget.total_budget_lkr) : 0;
+  const reserved = budget ? Number.parseFloat(budget.reserved_lkr) : 0;
+  const committed = budget ? Number.parseFloat(budget.committed_lkr) : 0;
+  const remaining = budget ? Number.parseFloat(budget.remaining_lkr) : 0;
+  const reservations = budget ? (budget.reservations ?? []) : [];
 
-  const reservedPct = Math.min(100, Math.round((reserved / total) * 100));
-  const committedPct = Math.min(100, Math.round((committed / total) * 100));
-  const remainingPct = Math.max(0, 100 - reservedPct - committedPct);
+  const safeTotal = Number.isFinite(total) && total > 0 ? total : 0;
+  const reservedPct = safeTotal > 0 ? Math.min(100, Math.round((reserved / safeTotal) * 100)) : 0;
+  const committedPct = safeTotal > 0 ? Math.min(100, Math.round((committed / safeTotal) * 100)) : 0;
+  const remainingPct = safeTotal > 0 ? Math.max(0, 100 - reservedPct - committedPct) : 0;
 
   return (
     <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
@@ -86,14 +89,13 @@ export default function BudgetGauge({
       </div>
 
       <div className="p-6">
-        {isStub && (
-          <div className="mb-6 rounded-lg border border-amber-200 bg-amber-50/80 p-3 text-xs text-amber-900 flex items-center gap-2">
-            <span className="h-2 w-2 rounded-full bg-amber-500 shrink-0" />
-            <span>
-              <strong>Budget Guard Stub (T4.3):</strong> {(budget as { stub: true; message: string }).message}
-            </span>
+        {unavailableMessage ? (
+          <div className="rounded-lg border border-red-200 bg-red-50/80 p-4 text-xs text-red-900" role="alert">
+            <strong className="block font-semibold">Budget summary unavailable</strong>
+            <p className="mt-1">{unavailableMessage}</p>
           </div>
-        )}
+        ) : (
+        <>
 
         {/* Metric Cards (2x2 grid so LKR amounts never overlap in the 5-column card) */}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -215,6 +217,8 @@ export default function BudgetGauge({
             </div>
           )}
         </div>
+        </>
+        )}
       </div>
 
       {/* Footer Info */}
