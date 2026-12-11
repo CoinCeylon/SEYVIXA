@@ -1,0 +1,38 @@
+name: SEYVIXA CI & Integrity Guards
+
+on:
+  pull_request:
+    branches: [development, main]
+  push:
+    branches: [development, main]
+
+jobs:
+  integrity-and-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.23.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26.13.1"
+          cache: "pnpm"
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Verify published receipt key fingerprint
+        run: node scripts/verify-receipt-fingerprint.mjs
+      - name: Verify .dockerignore secret exclusions
+        run: node scripts/check-dockerignore.mjs
+      - name: Verify SME interview evidence & honesty guards
+        run: |
+          node scripts/validate-interview-evidence.mjs
+          node --test scripts/validate-interview-evidence.test.mjs
+      - name: Typecheck all workspaces
+        run: pnpm -r --if-present typecheck
+      - name: Run non-DB unit test suites
+        run: |
+          pnpm --filter @seyvixa/shared test
+          pnpm --filter @seyvixa/web test
+          pnpm --filter @seyvixa/verifier test
+          pnpm --filter @seyvixa/agents test
+          pnpm --filter @seyvixa/connectors test
