@@ -17,7 +17,7 @@ export const LatestChangelogSection: React.FC = () => {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 text-left">
             {/* Card 1: Apps */}
             <a href={consoleUrl("/settlement")} className="group space-y-3 block">
-              <div className="w-full rounded-2xl overflow-hidden border border-[#2B2B3E] bg-[#161722] shadow-card aspect-[16/10] flex items-center justify-center transition-all group-hover:border-[#7066D8]">
+              <div className="w-full rounded-2xl overflow-hidden border border-[#2B2B3E] bg-[#161722] shadow-card aspect-[16/10] flex items-center justify-center transition-all group-hover:border-[#61308C]">
                 <img
                   src="https://static.cube.dev/blog/2026/11/apps-in-cube/cover.png"
                   alt="Introducing SEYVIXA Apps"
@@ -26,7 +26,7 @@ export const LatestChangelogSection: React.FC = () => {
                 />
               </div>
               <div>
-                <h3 className="text-sm font-bold text-[#111118] group-hover:text-[#7066D8] transition-colors">
+                <h3 className="text-sm font-bold text-[#111118] group-hover:text-[#61308C] transition-colors">
                   Introducing SEYVIXA Apps
                 </h3>
                 <p className="text-xs text-[#707074] mt-0.5 font-mono">
@@ -37,7 +37,7 @@ export const LatestChangelogSection: React.FC = () => {
 
             {/* Card 2: ChatGPT */}
             <a href={consoleUrl("/trust")} className="group space-y-3 block">
-              <div className="w-full rounded-2xl overflow-hidden border border-[#2B2B3E] bg-[#161722] shadow-card aspect-[16/10] flex items-center justify-center transition-all group-hover:border-[#7066D8]">
+              <div className="w-full rounded-2xl overflow-hidden border border-[#2B2B3E] bg-[#161722] shadow-card aspect-[16/10] flex items-center justify-center transition-all group-hover:border-[#61308C]">
                 <img
                   src="https://static.cube.dev/blog/2026/11/cube-in-chatgpt/cover-v2.png"
                   alt="SEYVIXA in ChatGPT"
@@ -46,7 +46,7 @@ export const LatestChangelogSection: React.FC = () => {
                 />
               </div>
               <div>
-                <h3 className="text-sm font-bold text-[#111118] group-hover:text-[#7066D8] transition-colors">
+                <h3 className="text-sm font-bold text-[#111118] group-hover:text-[#61308C] transition-colors">
                   SEYVIXA in ChatGPT & MCP
                 </h3>
                 <p className="text-xs text-[#707074] mt-0.5 font-mono">
@@ -57,7 +57,7 @@ export const LatestChangelogSection: React.FC = () => {
 
             {/* Card 3: Data Model Factory */}
             <a href={consoleUrl("/trust")} className="group space-y-3 block">
-              <div className="w-full rounded-2xl overflow-hidden border border-[#2B2B3E] bg-[#161722] shadow-card aspect-[16/10] flex items-center justify-center transition-all group-hover:border-[#7066D8]">
+              <div className="w-full rounded-2xl overflow-hidden border border-[#2B2B3E] bg-[#161722] shadow-card aspect-[16/10] flex items-center justify-center transition-all group-hover:border-[#61308C]">
                 <img
                   src="https://static.cube.dev/blog/2026/10/data-modeling-is-becoming-system-design/cover-v2.jpg"
                   alt="Building the Authority Model Factory"
@@ -66,7 +66,7 @@ export const LatestChangelogSection: React.FC = () => {
                 />
               </div>
               <div>
-                <h3 className="text-sm font-bold text-[#111118] group-hover:text-[#7066D8] transition-colors">
+                <h3 className="text-sm font-bold text-[#111118] group-hover:text-[#61308C] transition-colors">
                   Building the Authority Model Factory
                 </h3>
                 <p className="text-xs text-[#707074] mt-0.5 font-mono">
@@ -90,7 +90,7 @@ export const LatestChangelogSection: React.FC = () => {
                 <span>SEYVIXA Apps</span>
               </div>
               <p className="text-[11px] text-[#707074] font-mono">
-                November 20, 2026 <span className="text-[#7066D8] font-bold">New</span>
+                November 20, 2026 <span className="text-[#61308C] font-bold">New</span>
               </p>
             </div>
 
@@ -128,7 +128,7 @@ export const LatestChangelogSection: React.FC = () => {
           <div className="pt-2">
             <a 
               href={consoleUrl("/workspace")} 
-              className="inline-flex items-center gap-1.5 text-xs font-bold text-[#111118] hover:text-[#7066D8] transition-colors"
+              className="inline-flex items-center gap-1.5 text-xs font-bold text-[#111118] hover:text-[#61308C] transition-colors"
             >
               <span>See what's new in SEYVIXA</span>
               <ArrowRight className="w-3.5 h-3.5" />

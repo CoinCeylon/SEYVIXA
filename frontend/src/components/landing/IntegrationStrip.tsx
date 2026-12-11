@@ -17,9 +17,9 @@ export const IntegrationStrip: React.FC = () => {
     { name: 'Google Gemini', desc: 'Gemini 2.5 & Flash', icon: GeminiIcon, color: '#38BDF8' },
     { name: 'Mistral AI', desc: 'Mistral Large & Nemo', icon: MistralIcon, color: '#FF7000' },
     { name: 'Meta Llama', desc: 'Llama 3.3 Open-Weights', icon: MetaIcon, color: '#0081FB' },
-    { name: 'MCP Protocols', desc: 'Model Context Protocol', icon: Database, color: '#7066D8' },
+    { name: 'MCP Protocols', desc: 'Model Context Protocol', icon: Database, color: '#61308C' },
     { name: 'Cardano', desc: 'Smart Escrow Contracts', icon: CardanoIcon, color: '#0033ad' },
-    { name: 'Midnight', desc: 'Zero-Knowledge Privacy', icon: MidnightIcon, color: '#7066D8' },
+    { name: 'Midnight', desc: 'Zero-Knowledge Privacy', icon: MidnightIcon, color: '#61308C' },
   ];
 
   return (
@@ -39,9 +39,9 @@ export const IntegrationStrip: React.FC = () => {
             return (
               <div
                 key={item.name}
-                className="p-3.5 rounded-xl bg-white border border-[#E8E8EE] hover:border-[#7066D8] hover:shadow-subtle transition-all duration-150 flex flex-col items-center justify-center text-center group"
+                className="p-3.5 rounded-xl bg-white border border-[#E8E8EE] hover:border-[#61308C] hover:shadow-subtle transition-all duration-150 flex flex-col items-center justify-center text-center group"
               >
-                <div className="w-8 h-8 rounded-lg bg-[#F8F8FC] group-hover:bg-[#E9E8FF] flex items-center justify-center transition-colors mb-2">
+                <div className="w-8 h-8 rounded-lg bg-[#F8F8FC] group-hover:bg-[#F4EEFA] flex items-center justify-center transition-colors mb-2">
                   <Icon className="w-4 h-4 group-hover:scale-110 transition-transform" color={item.color} />
                 </div>
                 <span className="text-xs font-semibold text-[#111118] leading-tight">

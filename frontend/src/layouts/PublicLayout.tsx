@@ -70,7 +70,7 @@ export const PublicLayout: React.FC = () => {
   ];
 
   return (
-    <div className="min-h-screen bg-white text-[#111118] flex flex-col font-sans selection:bg-[#E9E8FF] selection:text-[#7066D8]">
+    <div className="min-h-screen bg-white text-[#111118] flex flex-col font-sans selection:bg-[#F4EEFA] selection:text-[#61308C]">
       {/* Top Announcement Bar (Cube.dev Style) */}
       <div className="bg-[#111118] text-white text-xs py-2 px-4 border-b border-[#23232F] text-center flex items-center justify-center gap-2">
         <span className="inline-block w-2 h-2 rounded-full bg-[#27976B] animate-pulse" />
@@ -124,11 +124,11 @@ export const PublicLayout: React.FC = () => {
                               onClick={() => setActiveDropdown(null)}
                               className="flex items-start gap-3 p-2.5 rounded-lg hover:bg-[#F8F8FC] transition-colors group"
                             >
-                              <div className="w-8 h-8 rounded-md bg-[#E9E8FF]/60 text-[#7066D8] flex items-center justify-center shrink-0 mt-0.5 group-hover:bg-[#7066D8] group-hover:text-white transition-colors">
+                              <div className="w-8 h-8 rounded-md bg-[#F4EEFA]/60 text-[#61308C] flex items-center justify-center shrink-0 mt-0.5 group-hover:bg-[#61308C] group-hover:text-white transition-colors">
                                 <Icon className="w-4 h-4" />
                               </div>
                               <div>
-                                <p className="text-xs font-semibold text-[#111118] group-hover:text-[#7066D8] transition-colors">
+                                <p className="text-xs font-semibold text-[#111118] group-hover:text-[#61308C] transition-colors">
                                   {subItem.name}
                                 </p>
                                 <p className="text-[11px] text-[#707074] leading-relaxed mt-0.5">
@@ -148,7 +148,7 @@ export const PublicLayout: React.FC = () => {
 
           {/* Right Action Buttons */}
           <div className="hidden sm:flex items-center gap-4">
-            <Link to="/login" className="text-sm font-semibold text-[#111118] hover:text-[#7066D8] transition-colors">
+            <Link to="/login" className="text-sm font-semibold text-[#111118] hover:text-[#61308C] transition-colors">
               Sign In
             </Link>
             <a href={consoleUrl("/workspace")} className="cube-btn-primary">
@@ -173,7 +173,7 @@ export const PublicLayout: React.FC = () => {
             <div className="space-y-1">
               {navItems.map((item) => (
                 <div key={item.title} className="py-2 border-b border-[#F0F0F5]">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-[#7066D8]">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-[#61308C]">
                     {item.title}
                   </p>
                   {item.dropdown ? (
@@ -183,7 +183,7 @@ export const PublicLayout: React.FC = () => {
                           key={sub.name}
                           href={sub.href}
                           onClick={() => setMobileMenuOpen(false)}
-                          className="block text-sm text-[#111118] hover:text-[#7066D8]"
+                          className="block text-sm text-[#111118] hover:text-[#61308C]"
                         >
                           {sub.name}
                         </a>
@@ -193,7 +193,7 @@ export const PublicLayout: React.FC = () => {
                     <a
                       href={item.href}
                       onClick={() => setMobileMenuOpen(false)}
-                      className="block text-sm text-[#111118] hover:text-[#7066D8] mt-1"
+                      className="block text-sm text-[#111118] hover:text-[#61308C] mt-1"
                     >
                       {item.title}
                     </a>
@@ -226,7 +226,7 @@ export const PublicLayout: React.FC = () => {
             {/* Brand column */}
             <div className="col-span-2 space-y-4">
               <Logo size="lg" />
-              <p className="t-eyebrow text-[#7066D8]">
+              <p className="t-eyebrow text-[#61308C]">
                 Universal AI Agent Trust Infrastructure
               </p>
               <p className="text-sm text-[#707074] leading-relaxed max-w-sm">
@@ -239,7 +239,7 @@ export const PublicLayout: React.FC = () => {
                   <span className="w-2 h-2 rounded-full bg-[#27976B]" /> Cardano Preprod Escrow
                 </span>
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-mono font-medium bg-[#F8F8FC] border border-[#E8E8EE] text-[#111118]">
-                  <span className="w-2 h-2 rounded-full bg-[#7066D8]" /> Midnight ZK Privacy
+                  <span className="w-2 h-2 rounded-full bg-[#61308C]" /> Midnight ZK Privacy
                 </span>
               </div>
             </div>

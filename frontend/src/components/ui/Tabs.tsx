@@ -44,7 +44,7 @@ export const Tabs: React.FC<TabsProps> = ({
               {tab.badge !== undefined && (
                 <span className={cn(
                   "px-1.5 py-0.2 rounded-full text-[10px] font-mono",
-                  isActive ? "bg-[#E9E8FF] text-[#7066D8]" : "bg-[#E8E8EE] text-[#707074]"
+                  isActive ? "bg-[#F4EEFA] text-[#61308C]" : "bg-[#E8E8EE] text-[#707074]"
                 )}>
                   {tab.badge}
                 </span>
@@ -67,7 +67,7 @@ export const Tabs: React.FC<TabsProps> = ({
             className={cn(
               "flex items-center gap-2 py-3 text-sm font-medium border-b-2 transition-all duration-150 select-none relative",
               isActive
-                ? "border-[#7066D8] text-[#111118] font-semibold"
+                ? "border-[#61308C] text-[#111118] font-semibold"
                 : "border-transparent text-[#707074] hover:text-[#111118] hover:border-[#E8E8EE]"
             )}
           >
@@ -76,7 +76,7 @@ export const Tabs: React.FC<TabsProps> = ({
             {tab.badge !== undefined && (
               <span className={cn(
                 "px-1.5 py-0.5 rounded-full text-[10px] font-mono",
-                isActive ? "bg-[#E9E8FF] text-[#7066D8]" : "bg-[#F0F0F5] text-[#707074]"
+                isActive ? "bg-[#F4EEFA] text-[#61308C]" : "bg-[#F0F0F5] text-[#707074]"
               )}>
                 {tab.badge}
               </span>

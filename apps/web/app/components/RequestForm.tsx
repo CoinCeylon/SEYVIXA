@@ -40,7 +40,7 @@ export function OwnerSession() {
     }}>
       <label className="block w-full text-sm font-medium text-slate-700 sm:w-56">Owner login <input name="login" className={field} autoComplete="username" autoCorrect="off" autoCapitalize="none" spellCheck={false} required /></label>
       <label className="block w-full text-sm font-medium text-slate-700 sm:w-56">Password <input name="password" type="password" className={field} autoComplete="current-password" required /></label>
-      <button type="submit" disabled={busy} className="inline-flex min-h-11 items-center rounded-md bg-indigo-600 px-5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60">{busy ? 'Signing in…' : 'Sign in'}</button>
+      <button type="submit" disabled={busy} className="inline-flex min-h-11 items-center rounded-md bg-brand px-5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60">{busy ? 'Signing in…' : 'Sign in'}</button>
       <p role="status" className="w-full text-sm text-red-700">{message}</p>
     </form>
   </details>;
@@ -251,7 +251,7 @@ export default function RequestForm({ onProcurementCreated, apiClient }: Request
             <button
               type="submit"
               disabled={isSubmitting}
-              className="inline-flex items-center gap-2 rounded-md bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:bg-indigo-400"
+              className="inline-flex items-center gap-2 rounded-md bg-brand px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-brand-hover focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {isSubmitting ? (
                 <>

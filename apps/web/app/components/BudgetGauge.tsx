@@ -134,7 +134,7 @@ export default function BudgetGauge({
             {committedPct > 0 && (
               <div
                 style={{ width: `${committedPct}%` }}
-                className="bg-indigo-600 h-full transition-all"
+                className="bg-brand h-full transition-all"
                 title={`Committed: ${committedPct}%`}
               />
             )}
@@ -159,7 +159,7 @@ export default function BudgetGauge({
               <span className="h-2 w-2 rounded-full bg-emerald-500" /> Remaining Available
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-indigo-600" /> Committed
+              <span className="h-2 w-2 rounded-full bg-brand" /> Committed
             </span>
           </div>
         </div>

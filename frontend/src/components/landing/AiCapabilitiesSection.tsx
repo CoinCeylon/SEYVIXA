@@ -131,7 +131,7 @@ export const AiCapabilitiesSection: React.FC = () => {
             className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[#111118]"
           >
             Six specialized AI capabilities.{' '}
-            <span className="text-[#7066D8]">Zero AI financial authority.</span>
+            <span className="text-[#61308C]">Zero AI financial authority.</span>
           </h2>
           <p className="text-base text-[#707074] leading-relaxed">
             AI models analyse, discover, simulate, and explain across SEYVIXA TrustOS—while deterministic gateway policies,
@@ -149,11 +149,11 @@ export const AiCapabilitiesSection: React.FC = () => {
               >
                 <div className="space-y-4">
                   <div className="flex items-start justify-between gap-3">
-                    <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#E0DDF7] bg-[#F4F3FF] text-[#7066D8]">
+                    <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#E0DDF7] bg-[#F4F3FF] text-[#61308C]">
                       <Icon className="h-5 w-5" aria-hidden={true} />
                     </div>
                     <div className="flex flex-col items-end gap-1">
-                      <span className="font-mono text-[11px] font-bold tracking-wider text-[#7066D8]">
+                      <span className="font-mono text-[11px] font-bold tracking-wider text-[#61308C]">
                         AI-{cap.index}
                       </span>
                       <span className="rounded-full border border-[#E8E8EE] bg-[#F8F8FC] px-2.5 py-0.5 text-[11px] font-medium text-[#52525B]">
@@ -164,7 +164,7 @@ export const AiCapabilitiesSection: React.FC = () => {
 
                   <div>
                     <h3 className="text-xl font-bold text-[#111118]">{cap.name}</h3>
-                    <p className="mt-0.5 text-xs font-semibold uppercase tracking-wide text-[#7066D8]">
+                    <p className="mt-0.5 text-xs font-semibold uppercase tracking-wide text-[#61308C]">
                       {cap.subtitle}
                     </p>
                   </div>

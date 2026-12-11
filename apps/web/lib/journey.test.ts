@@ -8,6 +8,17 @@ describe('journeyForPath', () => {
     assert.equal(journeyForPath('/trust')?.stage, 'Approval');
     assert.equal(journeyForPath('/settlement')?.stage, 'Escrow');
   });
+  it('maps all sidebar sub-routes to their corresponding 6-step workflow stage', () => {
+    assert.equal(journeyForPath('/overview')?.stage, 'Request');
+    assert.equal(journeyForPath('/quotations')?.stage, 'Quotes');
+    assert.equal(journeyForPath('/ai/sourcex')?.stage, 'Quotes');
+    assert.equal(journeyForPath('/ai/quoteshield')?.stage, 'Quotes');
+    assert.equal(journeyForPath('/blockchain/midnight')?.stage, 'Eligibility');
+    assert.equal(journeyForPath('/approvals')?.stage, 'Approval');
+    assert.equal(journeyForPath('/ai/actiontwin')?.stage, 'Approval');
+    assert.equal(journeyForPath('/blockchain/cardano')?.stage, 'Escrow');
+    assert.equal(journeyForPath('/blockchain/receipts')?.stage, 'Receipt');
+  });
   it('tolerates a trailing slash and a query string', () => {
     assert.equal(journeyForPath('/trust/')?.stage, 'Approval');
     assert.equal(journeyForPath('/workspace?procurement_id=x')?.stage, 'Request');

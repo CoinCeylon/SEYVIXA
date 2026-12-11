@@ -99,7 +99,7 @@ export const BlockchainSection: React.FC = () => {
               </span>
               <a 
                 href={consoleUrl("/settlement")}
-                className="inline-flex items-center gap-1.5 text-xs font-bold text-[#111118] hover:text-[#7066D8] transition-colors"
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-[#111118] hover:text-[#61308C] transition-colors"
               >
                 <span>Explore Escrow</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -181,7 +181,7 @@ export const BlockchainSection: React.FC = () => {
               </span>
               <a 
                 href={consoleUrl("/settlement")}
-                className="inline-flex items-center gap-1.5 text-xs font-bold text-[#111118] hover:text-[#7066D8] transition-colors"
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-[#111118] hover:text-[#61308C] transition-colors"
               >
                 <span>Explore Privacy Center</span>
                 <ArrowRight className="w-3.5 h-3.5" />
