@@ -408,11 +408,22 @@ export function buildApp(options: AppOptions): FastifyInstance {
     const actionId = await insertActionWithEvent(db, prepared, { agentId, tool, resource, decision: result.decision }, now(), ticket);
     logDecision();
     if (result.decision === "APPROVAL_REQUIRED") {
+      let approvalNonce: string | undefined;
+      let approvalExpiresAt: string | undefined;
+      try {
+        const parsedPayload = JSON.parse(prepared.canonicalPayload) as { nonce?: unknown; expiry?: unknown };
+        if (typeof parsedPayload.nonce === "string") approvalNonce = parsedPayload.nonce;
+        if (typeof parsedPayload.expiry === "string") approvalExpiresAt = parsedPayload.expiry;
+      } catch {
+        // Leave optional fields undefined if payload has no approval challenge fields.
+      }
       const response = gatewayResponseSchema.parse({
         decision: "APPROVAL_REQUIRED",
         action_id: actionId,
         action_hash: prepared.actionHash,
         message: "Owner approval is required for this exact action.",
+        ...(approvalNonce !== undefined ? { approval_nonce: approvalNonce } : {}),
+        ...(approvalExpiresAt !== undefined ? { approval_expires_at: approvalExpiresAt } : {}),
       });
       return reply.code(200).send(response);
     }

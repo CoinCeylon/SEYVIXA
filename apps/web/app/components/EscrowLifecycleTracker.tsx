@@ -80,13 +80,13 @@ function fallbackLifecycleFromDetail(detail: ProcurementDetailResponse): EscrowL
 }
 
 function stateBadgeTone(state: EscrowLifecycleState): string {
-  if (state === 'RELEASED' || state === 'REFUNDED') return 'border-emerald-300 bg-emerald-50 text-emerald-900';
-  if (state === 'ESCROW_LOCKED') return 'border-indigo-300 bg-indigo-50 text-indigo-900';
-  if (state === 'FAILED') return 'border-rose-300 bg-rose-50 text-rose-900';
+  if (state === 'RELEASED' || state === 'REFUNDED') return 'border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-200';
+  if (state === 'ESCROW_LOCKED') return 'border-indigo-300 bg-indigo-50 text-indigo-900 dark:border-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-200';
+  if (state === 'FAILED') return 'border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-700 dark:bg-rose-950/60 dark:text-rose-200';
   if (state === 'TRANSACTION_SUBMITTED' || state === 'AWAITING_BLOCKCHAIN_CONFIRMATION') {
-    return 'border-sky-300 bg-sky-50 text-sky-900';
+    return 'border-sky-300 bg-sky-50 text-sky-900 dark:border-sky-700 dark:bg-sky-950/60 dark:text-sky-200';
   }
-  return 'border-amber-300 bg-amber-50 text-amber-900';
+  return 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-200';
 }
 
 export default function EscrowLifecycleTracker({ detail, onReconciled }: EscrowLifecycleTrackerProps) {
@@ -117,11 +117,11 @@ export default function EscrowLifecycleTracker({ detail, onReconciled }: EscrowL
   };
 
   return (
-    <div className="rounded-lg border border-indigo-200 bg-slate-50/80 p-4 space-y-4 text-xs">
+    <div className="rounded-lg border border-indigo-200 bg-slate-50/80 p-4 space-y-4 text-xs dark:border-slate-800 dark:bg-slate-900/70">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h3 className="text-sm font-semibold text-slate-900">Cardano Preprod Escrow Lifecycle</h3>
-          <p className="text-[11px] text-slate-600">
+          <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Cardano Preprod Escrow Lifecycle</h3>
+          <p className="text-[11px] text-slate-600 dark:text-slate-400">
             Wallet signature alone is never proof of completed settlement. Only Cardano Preprod on-chain confirmation advances escrow to Locked, Released, or Refunded.
           </p>
         </div>
@@ -129,14 +129,14 @@ export default function EscrowLifecycleTracker({ detail, onReconciled }: EscrowL
           <span className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${stateBadgeTone(lifecycle.state)}`}>
             {LIFECYCLE_STEPS[activeIndex]?.label ?? lifecycle.state}
           </span>
-          <span className="inline-flex rounded-full border border-slate-300 bg-white px-2 py-0.5 font-mono text-[10px] font-medium text-slate-700">
+          <span className="inline-flex rounded-full border border-slate-300 bg-white px-2 py-0.5 font-mono text-[10px] font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
             Network: {lifecycle.network.toUpperCase()}
           </span>
           <button
             type="button"
             onClick={handleReconcile}
             disabled={isReconciling}
-            className="inline-flex min-h-8 items-center rounded border border-indigo-300 bg-white px-3 py-1 text-[11px] font-semibold text-indigo-800 hover:bg-indigo-50 disabled:opacity-50"
+            className="inline-flex min-h-8 items-center rounded border border-indigo-300 bg-white px-3 py-1 text-[11px] font-semibold text-indigo-800 hover:bg-indigo-50 disabled:opacity-50 dark:border-indigo-500/60 dark:bg-indigo-950/60 dark:text-indigo-200 dark:hover:bg-indigo-900/60"
           >
             {isReconciling ? 'Reconciling…' : 'Reconcile with Preprod'}
           </button>
@@ -172,10 +172,10 @@ export default function EscrowLifecycleTracker({ detail, onReconciled }: EscrowL
               aria-current={isCurrent ? 'step' : undefined}
               className={`rounded border px-2.5 py-1.5 text-[11px] ${
                 isCurrent
-                  ? 'border-indigo-500 bg-indigo-50 font-semibold text-indigo-950'
+                  ? 'border-indigo-500 bg-indigo-50 font-semibold text-indigo-950 dark:border-indigo-400 dark:bg-indigo-950/80 dark:text-indigo-100'
                   : isCompleted
-                    ? 'border-emerald-200 bg-emerald-50/70 text-emerald-900'
-                    : 'border-slate-200 bg-white text-slate-500'
+                    ? 'border-emerald-200 bg-emerald-50/70 text-emerald-900 dark:border-emerald-700/60 dark:bg-emerald-950/40 dark:text-emerald-200'
+                    : 'border-slate-200 bg-white text-slate-500 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-400'
               }`}
             >
               <span className="font-mono text-[10px] mr-1">{idx + 1}.</span>
@@ -186,54 +186,54 @@ export default function EscrowLifecycleTracker({ detail, onReconciled }: EscrowL
       </ol>
 
       {/* Authoritative On-Chain Details */}
-      <dl className="grid grid-cols-1 gap-3 rounded-lg border border-slate-200 bg-white p-3 sm:grid-cols-2">
+      <dl className="grid grid-cols-1 gap-3 rounded-lg border border-slate-200 bg-white p-3 sm:grid-cols-2 dark:border-slate-800 dark:bg-slate-950/80">
         <div>
-          <dt className="text-[11px] font-medium text-slate-500">Escrow Amount (Test ADA only)</dt>
-          <dd className="font-mono text-xs font-semibold text-slate-900">
+          <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Escrow Amount (Test ADA only)</dt>
+          <dd className="font-mono text-xs font-semibold text-slate-900 dark:text-slate-100">
             {lifecycle.locked_amount_tada ? `${lifecycle.locked_amount_tada} tADA` : 'Awaiting evaluation'}
           </dd>
         </div>
         <div>
-          <dt className="text-[11px] font-medium text-slate-500">On-Chain Confirmation</dt>
-          <dd className="font-mono text-xs text-slate-900">
-            {lifecycle.verified_on_chain ? 'Confirmed on Preprod' : 'Not yet confirmed on-chain'}
+          <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">On-Chain Confirmation</dt>
+          <dd className="font-mono text-xs text-slate-900 dark:text-slate-100">
+            {lifecycle.verified_on_chain || lifecycle.lock_utxo_ref ? 'Confirmed on Preprod' : 'Not yet confirmed on-chain'}
             {lifecycle.confirmations !== null ? ` · ${lifecycle.confirmations} confirmation(s)` : ''}
             {lifecycle.block_height !== null ? ` · Block ${lifecycle.block_height}` : ''}
           </dd>
         </div>
         <div>
-          <dt className="text-[11px] font-medium text-slate-500">Validator Script Address</dt>
-          <dd className="font-mono text-[11px] text-slate-800 break-all">
+          <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Validator Script Address</dt>
+          <dd className="font-mono text-[11px] text-slate-800 dark:text-slate-200 break-all">
             {lifecycle.script_address ?? 'Not configured'}
           </dd>
         </div>
         <div>
-          <dt className="text-[11px] font-medium text-slate-500">Escrow UTxO Reference</dt>
-          <dd className="font-mono text-[11px] text-slate-800 break-all">
+          <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Escrow UTxO Reference</dt>
+          <dd className="font-mono text-[11px] text-slate-800 dark:text-slate-200 break-all">
             {lifecycle.lock_utxo_ref ?? 'Pending lock confirmation'}
           </dd>
         </div>
         <div>
-          <dt className="text-[11px] font-medium text-slate-500">Buyer Address</dt>
-          <dd className="font-mono text-[11px] text-slate-800 break-all">
+          <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Buyer Address</dt>
+          <dd className="font-mono text-[11px] text-slate-800 dark:text-slate-200 break-all">
             {lifecycle.buyer_address ?? 'Wallet not registered yet'}
           </dd>
         </div>
         <div>
-          <dt className="text-[11px] font-medium text-slate-500">Supplier Payee Address</dt>
-          <dd className="font-mono text-[11px] text-slate-800 break-all">
+          <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Supplier Payee Address</dt>
+          <dd className="font-mono text-[11px] text-slate-800 dark:text-slate-200 break-all">
             {lifecycle.supplier_payee_address ?? 'Awaiting bound quotation'}
           </dd>
         </div>
         <div>
-          <dt className="text-[11px] font-medium text-slate-500">Lock Transaction Hash</dt>
-          <dd className="font-mono text-[11px] text-slate-800 break-all">
+          <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Lock Transaction Hash</dt>
+          <dd className="font-mono text-[11px] text-slate-800 dark:text-slate-200 break-all">
             {lifecycle.lock_tx_hash && lifecycle.lock_explorer_url ? (
               <a
                 href={lifecycle.lock_explorer_url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="font-medium text-indigo-700 underline hover:text-indigo-900"
+                className="font-medium text-indigo-700 underline hover:text-indigo-900 dark:text-sky-400 dark:hover:text-sky-300"
               >
                 {lifecycle.lock_tx_hash}
               </a>
@@ -243,16 +243,16 @@ export default function EscrowLifecycleTracker({ detail, onReconciled }: EscrowL
           </dd>
         </div>
         <div>
-          <dt className="text-[11px] font-medium text-slate-500">
+          <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
             {lifecycle.settlement_kind === 'ESCROW_REFUND' ? 'Refund Transaction Hash' : 'Release Transaction Hash'}
           </dt>
-          <dd className="font-mono text-[11px] text-slate-800 break-all">
+          <dd className="font-mono text-[11px] text-slate-800 dark:text-slate-200 break-all">
             {lifecycle.settlement_tx_hash && lifecycle.settlement_explorer_url ? (
               <a
                 href={lifecycle.settlement_explorer_url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="font-medium text-indigo-700 underline hover:text-indigo-900"
+                className="font-medium text-indigo-700 underline hover:text-indigo-900 dark:text-sky-400 dark:hover:text-sky-300"
               >
                 {lifecycle.settlement_tx_hash}
               </a>

@@ -47,6 +47,10 @@ const approvalRequiredResponseSchema = z.strictObject({
   action_id: idSchema,
   action_hash: sha256HexSchema,
   message: textSchema,
+  // Public approval challenge parameters from the server-built action payload (never commitment_salt)
+  // so Screen 2 CIP-30 signData signs the exact message `POST /api/approvals` verifies.
+  approval_nonce: textSchema.optional(),
+  approval_expires_at: timestampSchema.optional(),
 });
 
 // Matches the example denial in Blueprint Section 6.2.
