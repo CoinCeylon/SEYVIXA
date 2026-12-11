@@ -66,7 +66,7 @@ describe("WS7 — Expanded Adversarial Security & Fuzzing Suite", () => {
           unit_price_lkr: "550.00",
           total_lkr: "55000.00",
           delivery_days: 3,
-          eligibility_status: "not_eligible",
+          eligibility_status: "rejected",
           notes: inj.text,
         },
       ];
