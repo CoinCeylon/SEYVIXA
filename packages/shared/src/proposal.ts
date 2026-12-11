@@ -23,3 +23,25 @@ export type NoProposal = z.infer<typeof noProposalSchema>;
 
 export const procurementAgentOutputSchema = z.union([procurementProposalSchema, noProposalSchema]);
 export type ProcurementAgentOutput = z.infer<typeof procurementAgentOutputSchema>;
+
+/** Eligibility values the Procurement Agent may copy from a tool result (see the agent prompt). */
+export type AgentEligibilityStatus = "eligible" | "expired" | "rejected" | "unknown";
+
+/**
+ * Maps a supplier verification status (apps/api `supplier-verification-service`) to the agent's
+ * eligibility value. Only `VERIFIED` is `eligible`; PENDING, MANUAL_REVIEW, UNVERIFIED, missing or
+ * any unrecognised value is `unknown`. This is the manual KYB review result. It is NOT a Midnight
+ * proof (Midnight is not wired into the workflow), so callers must label it that way.
+ */
+export function agentEligibilityFromVerification(status: string | null | undefined): AgentEligibilityStatus {
+  switch (status) {
+    case "VERIFIED":
+      return "eligible";
+    case "EXPIRED":
+      return "expired";
+    case "REJECTED":
+      return "rejected";
+    default:
+      return "unknown";
+  }
+}

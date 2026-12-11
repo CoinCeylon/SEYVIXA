@@ -121,6 +121,8 @@ export interface EvaluateEscrowResponse {
   readonly decision: 'ALLOW' | 'APPROVAL_REQUIRED' | 'DENY';
   readonly action_id?: string;
   readonly action_hash?: string;
+  readonly approval_nonce?: string;
+  readonly approval_expires_at?: string;
   readonly ticket?: string;
   readonly ticket_expires_at?: string;
   readonly reason_code?: string;
@@ -1038,7 +1040,11 @@ export async function runApprovalSigningFlow(
 export interface EscrowFlowDeps {
   readonly connectWallet?: (preferred?: SupportedWalletId) => Promise<WalletHandle>;
   readonly getAddress?: (handle: WalletHandle) => Promise<string>;
-  readonly signTransaction?: (handle: WalletHandle, unsignedTxCborHex: string) => Promise<string>;
+  readonly signTransaction?: (
+    handle: WalletHandle,
+    unsignedTxCborHex: string,
+    options?: { readonly partialSign?: boolean },
+  ) => Promise<string>;
   readonly prepareEscrow?: (
     kind: 'lock' | 'release' | 'refund',
     escrowId: string,
@@ -1330,7 +1336,8 @@ export async function runEscrowSignAndExecuteFlow(
   const doGetAddress = deps.getAddress ?? ((h: WalletHandle) => getAddress(h));
   const doSignTx =
     deps.signTransaction ??
-    ((h: WalletHandle, cbor: string) => signTransaction(cbor, { handle: h, partialSign: false }));
+    ((h: WalletHandle, cbor: string, opts?: { readonly partialSign?: boolean }) =>
+      signTransaction(cbor, { handle: h, partialSign: opts?.partialSign ?? false }));
   const doPrepare =
     deps.prepareEscrow ??
     ((k: 'lock' | 'release' | 'refund', eid: string, aid: string) => postPrepareEscrow(k, eid, aid));
@@ -1360,7 +1367,9 @@ export async function runEscrowSignAndExecuteFlow(
     // Wallet signs ONLY — never calls wallet.submitTx!
     // CIP-30 signTx returns a CBOR transaction_witness_set; merge it into unsigned_tx
     // so POST /api/actions/execute receives a complete 4-element Cardano Transaction CBOR.
-    const witnessSetHex = await doSignTx(handle, prepared.unsigned_tx);
+    const witnessSetHex = await doSignTx(handle, prepared.unsigned_tx, {
+      partialSign: input.kind !== 'lock',
+    });
     const signedTxCborHex = assembleSignedTransactionCbor(prepared.unsigned_tx, witnessSetHex);
 
     const executed = await doExecute({

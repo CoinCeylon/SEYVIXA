@@ -12,6 +12,7 @@ import {
   type WorkflowStatus,
   type WorkflowStep,
   type WorkflowStepSummary,
+  agentEligibilityFromVerification,
 } from "@seyvixa/shared";
 import { createInternalBudgetLedger, type BudgetGuard, type TxClient } from "@seyvixa/budget";
 import type { Queryable } from "./agent-auth.ts";
@@ -23,8 +24,11 @@ import {
   type EscrowConfig,
 } from "./actions.ts";
 import { simulateAction, type ActionTwinExplanationEnhancer } from "./action-twin.ts";
-import { createAgentExecutionSession } from "./agent-runner.ts";
+import { createAgentExecutionSession, runAgentExecutionSession } from "./agent-runner.ts";
 import { getSupplierVerification } from "./supplier-verification-service.ts";
+import { selectReserveGrant } from "./reserve-grant.ts";
+import type { LlmProvider } from "@seyvixa/agents/llm-provider";
+import { runTrustRagAdvisory } from "./trust-rag-advisory.ts";
 import {
   createEscrowLifecycle,
   getEscrowLifecycleByProcurement,
@@ -54,6 +58,8 @@ export interface WorkflowDeps {
   /** Real PostgreSQL transaction wrapper (`poolTransaction(pool)` in prod, `savepointTransaction(db)` in tests). */
   readonly transaction?: ExecuteTransaction;
   readonly actionTwinExplainer?: ActionTwinExplanationEnhancer;
+  /** D80: optional LLM for the advisory TRUST_RAG ranking; null/absent = deterministic fallback. */
+  readonly trustRagLlmProvider?: LlmProvider | null;
   readonly now: () => Date;
   readonly stepTimeoutMs?: number;
   /** Optional hook for deterministic timeout/failure testing. */
@@ -953,7 +959,13 @@ export async function executeWorkflowControl(
       procurementId: procId,
       idempotencyKey: request.idempotency_key ? `wf:${request.idempotency_key}` : undefined,
       now,
-    }).catch(() => null);
+    }).catch((err: unknown) => {
+      snapshot.agent_runner = {
+        status: "SESSION_CREATE_FAILED",
+        error: err instanceof Error ? err.message : String(err),
+      };
+      return null;
+    });
     if (runnerSession && runnerSession.ok) {
       snapshot.agent_session_id = runnerSession.session.id;
       snapshot.agent_trace_id = runnerSession.session.traceId;
@@ -1061,10 +1073,20 @@ export async function executeWorkflowControl(
       timeoutMs,
       "TRUST_RAG",
     );
+    const trustRagAdvisory = await runTrustRagAdvisory(db, {
+      ownerId,
+      procurementId: procId,
+      description: procurement.description,
+      budgetLkr: procurement.budget,
+      quotes,
+      llmProvider: deps.trustRagLlmProvider ?? null,
+      now,
+    });
     snapshot.trust_rag = {
       active_grants: permissions.filter((p) => p.revoked_at === null).length,
       stored_quotes: quotes.length,
       prior_policy_events: decisions.length,
+      advisory: trustRagAdvisory,
     };
     await appendWorkflowEvent(db, {
       workflowId,
@@ -1074,7 +1096,7 @@ export async function executeWorkflowControl(
       status: "SUCCEEDED",
       attempt,
       detail: {
-        summary: `Retrieved ${quotes.length} owner-scoped quote(s) and ${permissions.length} grant(s) via authorized read path.`,
+        summary: `Retrieved ${quotes.length} owner-scoped quote(s) and ${permissions.length} grant(s) via authorized read path. TrustRAG advisory ranking (${trustRagAdvisory.label}${trustRagAdvisory.label === "LIVE AI" ? "" : ", no model call"}; no proposal or ticket created): ${trustRagAdvisory.status}.`,
       },
       now,
     });
@@ -1187,6 +1209,14 @@ export async function executeWorkflowControl(
     snapshot.quote_shield = qsCheck.result;
     const supplierVerif = await getSupplierVerification(db, ownerId, selectedQuote.supplier_id, now).catch(() => null);
     snapshot.supplier_verification_status = supplierVerif?.status ?? "UNVERIFIED";
+    // Eligibility value an agent may copy (Blueprint 6.3). Source is the manual KYB review result
+    // (D77), NOT a Midnight proof: Midnight is not wired into this workflow.
+    snapshot.supplier_eligibility = {
+      [selectedQuote.supplier_id]: {
+        status: agentEligibilityFromVerification(supplierVerif?.status),
+        source: "supplier_verification_service (manual KYB review, not a Midnight proof)",
+      },
+    };
     if (supplierVerif && supplierVerif.status === "REJECTED") {
       return await failStep(
         "QUOTESHIELD_VERIFY",
@@ -1219,6 +1249,44 @@ export async function executeWorkflowControl(
       },
       now,
     });
+
+    // Run the bound agent execution session (policy + quote checks + trace). Advisory only:
+    // no budget dependency is passed (this workflow reserves budget itself in BUDGET_RESERVE),
+    // and a runner failure never changes the workflow outcome. It is recorded, not swallowed.
+    if (typeof snapshot.agent_session_id === "string") {
+      try {
+        const runnerRun = await runAgentExecutionSession(
+          db,
+          { integrityKey: deps.integrityKey, now: deps.now },
+          snapshot.agent_session_id,
+          ownerId,
+        );
+        const runnerSummary = runnerRun.ok
+          ? {
+              status: runnerRun.session.status,
+              error: runnerRun.session.lastError,
+              supplier_id: runnerRun.session.selectedSupplierId,
+              quote_id: runnerRun.session.selectedQuoteId,
+            }
+          : { status: "NOT_RUN", error: `${runnerRun.error}: ${runnerRun.message}` };
+        snapshot.agent_runner = runnerSummary;
+        await appendWorkflowEvent(db, {
+          workflowId,
+          procurementId: procId,
+          ownerId,
+          step: "QUOTESHIELD_VERIFY",
+          status: runnerSummary.status === "WAITING_FOR_APPROVAL" ? "SUCCEEDED" : "FALLBACK",
+          attempt,
+          detail: {
+            summary: `Agent runner session ${snapshot.agent_session_id}: ${runnerSummary.status}${runnerSummary.error ? ` (${runnerSummary.error})` : ""}. Advisory; trace_id ${String(snapshot.agent_trace_id ?? "n/a")}.`,
+            ...runnerSummary,
+          },
+          now,
+        });
+      } catch (err) {
+        snapshot.agent_runner = { status: "ERROR", error: err instanceof Error ? err.message : String(err) };
+      }
+    }
 
     // Step 7: FINANCE_EVALUATE (exact BigInt integer-cent check)
     const budgetSummary = await runWithTimeout(
@@ -1267,9 +1335,12 @@ export async function executeWorkflowControl(
     });
 
     // Step 8: BUDGET_RESERVE (atomic idempotent reservation via BudgetGuard)
-    const reserveAgent =
-      permissions.find((p) => p.revoked_at === null && p.scopes.includes("budget:reserve")) ??
-      permissions.find((p) => p.revoked_at === null);
+    // D81: reserve only under an active grant that carries budget:reserve (Blueprint 6.3). The old fallback to any
+    // active grant let a grant without that scope reserve budget. Prefer the Finance Agent's own grant.
+    const { grant: reserveAgent, identity: reserveIdentity } = selectReserveGrant(permissions);
+    if (deps.budget && !reserveAgent) {
+      return await failStep("BUDGET_RESERVE", "BUDGET_RESERVE_DENIED: NO_ACTIVE_GRANT_WITH_BUDGET_RESERVE_SCOPE");
+    }
     const resIdemKey = `wf:${procId}:${selectedQuote.id}:${selectedQuote.amount}`;
     let reserveStatus: WorkflowEventStatus = "FALLBACK";
     let reserveSummary = "BudgetGuard not injected in this environment; continuing with read-only capacity check.";
@@ -1289,7 +1360,12 @@ export async function executeWorkflowControl(
       reserveStatus = "SUCCEEDED";
       reserveSummary = `Atomically reserved LKR ${selectedQuote.amount} (reservation ${reservationId.slice(0, 8)}…, idempotent).`;
     }
-    snapshot.budget_reservation = { reservation_id: reservationId, idempotency_key: resIdemKey };
+    snapshot.budget_reservation = {
+      reservation_id: reservationId,
+      idempotency_key: resIdemKey,
+      reserved_by_agent_id: reserveAgent?.agent_id ?? null,
+      reserve_identity: reserveIdentity,
+    };
 
     // Record corresponding Internal Budget Ledger reservation inside a real PostgreSQL transaction
     await runInTx(async (txDb) => {
@@ -1321,7 +1397,11 @@ export async function executeWorkflowControl(
       step: "BUDGET_RESERVE",
       status: reserveStatus,
       attempt,
-      detail: { summary: reserveSummary, reservation_id: reservationId },
+      detail: {
+        summary: `${reserveSummary}${reserveIdentity === "other_grant_holder" ? " Reserved under another agent's budget:reserve grant, not the Finance Agent's own (prototype)." : ""}`,
+        reservation_id: reservationId,
+        reserve_identity: reserveIdentity,
+      },
       now,
     });
 

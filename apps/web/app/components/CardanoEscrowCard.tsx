@@ -31,22 +31,30 @@ export interface CardanoEscrowCardProps {
   procurementId?: string;
   isMockData?: boolean;
   controlsOnly?: boolean;
+  initialLockActionId?: string | null;
+  initialSettlementActionId?: string | null;
 }
 
 // DV5 B, Blueprint 4.3/13: stored state is evidence from the gateway, not independent verification.
 export function StoredSettlementSummary({ detail }: { detail: ProcurementDetailResponse }) {
-  return <section aria-label="Stored Cardano Settlement" className="rounded-lg border border-slate-200 bg-white p-6 space-y-3 text-sm text-slate-800">
-    <h2 className="text-base font-bold text-slate-900">Stored escrow actions and settlements</h2>
+  const hasLifecycleAmounts = Boolean(detail.escrow_lifecycle?.locked_amount_tada && detail.escrow_lifecycle?.script_address);
+  return <section aria-label="Stored Cardano Settlement" className="rounded-lg border border-slate-200 bg-white p-6 space-y-3 text-sm text-slate-800 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200">
+    <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Stored escrow actions and settlements</h2>
     <p>Cardano testnet — test ADA has no monetary value. Buyer-controlled prototype escrow.</p>
-    <p>Stored gateway data. Chain records have not been independently verified by this screen.</p>
+    <p className="text-slate-600 dark:text-slate-400">Stored gateway data. Chain records have not been independently verified by this screen.</p>
     {detail.actions.length ? <ul className="list-disc space-y-1 pl-5 break-all">{detail.actions.map(action => <li key={action.id}>{action.action_type}: {action.status} — {action.id}</li>)}</ul> : <p>No stored actions available.</p>}
     {detail.settlements.length ? <ul className="list-disc space-y-1 pl-5 break-all">{detail.settlements.map(tx => <li key={tx.id}>
-      {tx.kind}: {tx.status} — {tx.network === 'preprod' && tx.chain === 'cardano' && /^[0-9a-f]{64}$/.test(tx.tx_hash) ? <a className="font-medium text-indigo-700 underline" href={`https://preprod.cardanoscan.io/transaction/${tx.tx_hash}`} target="_blank" rel="noreferrer">View recorded transaction {tx.tx_hash}</a> : <span>Explorer link not available</span>}
+      {tx.kind}: {tx.status} — {tx.network === 'preprod' && tx.chain === 'cardano' && /^[0-9a-f]{64}$/.test(tx.tx_hash) ? <a className="font-medium text-indigo-700 dark:text-sky-400 underline" href={`https://preprod.cardanoscan.io/transaction/${tx.tx_hash}`} target="_blank" rel="noreferrer">View recorded transaction {tx.tx_hash}</a> : <span>Explorer link not available</span>}
       {tx.escrow_utxo_ref && <span> — Escrow output: {tx.escrow_utxo_ref}</span>}
     </li>)}</ul> : <p>No stored chain settlements available.</p>}
     <EscrowLifecycleTracker detail={detail} />
-    <p>Locked amount and script address are not available in this summary.</p>
-    <CardanoEscrowCard procurementId={detail.procurement.id} controlsOnly />
+    {!hasLifecycleAmounts && <p className="text-slate-500 dark:text-slate-400">Locked amount and script address are not available in this summary.</p>}
+    <CardanoEscrowCard
+      procurementId={detail.procurement.id}
+      controlsOnly
+      initialLockActionId={detail.escrow_lifecycle?.lock_action_id ?? null}
+      initialSettlementActionId={detail.escrow_lifecycle?.settlement_action_id ?? null}
+    />
   </section>;
 }
 
@@ -67,15 +75,17 @@ export default function CardanoEscrowCard({
   procurementId = defaultSettlement.procurement_id,
   isMockData = true,
   controlsOnly = false,
+  initialLockActionId = null,
+  initialSettlementActionId = null,
 }: CardanoEscrowCardProps) {
   const lockActionInputId = useId();
   const ticketInputId = useId();
   const settleActionInputId = useId();
 
   const [activeTab, setActiveTab] = useState<'escrowA' | 'escrowB'>('escrowA');
-  const [lockActionId, setLockActionId] = useState<string>('');
+  const [lockActionId, setLockActionId] = useState<string>(initialLockActionId ?? '');
   const [lockTicket, setLockTicket] = useState<string>('');
-  const [settlementActionId, setSettlementActionId] = useState<string>('');
+  const [settlementActionId, setSettlementActionId] = useState<string>(initialSettlementActionId ?? '');
 
   const [busyStep, setBusyStep] = useState<string | null>(null);
   const [flowError, setFlowError] = useState<{ code: string; message: string } | null>(null);
@@ -185,12 +195,12 @@ export default function CardanoEscrowCard({
       ? liveExecution.result.external_ref
       : cardano.release_tx_id;
 
-  const controls = (<div className="rounded-lg border border-slate-200 bg-slate-50 p-4 space-y-4 text-xs">
+  const controls = (<div className="rounded-lg border border-slate-200 bg-slate-50 p-4 space-y-4 text-xs dark:border-slate-800 dark:bg-slate-950/70">
         <div>
-          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-slate-100">
             Live Escrow Prepare → Wallet Sign → Gateway Execute (Blueprint §7)
           </h3>
-          <p className="text-slate-600 mt-0.5">
+          <p className="text-slate-600 dark:text-slate-400 mt-0.5">
             The prepare endpoint returns an unsigned transaction; your CIP-30 wallet signs it (
             <code className="font-mono">signTransaction</code>, never submits); only{' '}
             <code className="font-mono">POST /api/actions/execute</code> submits after server inspection.
@@ -199,7 +209,7 @@ export default function CardanoEscrowCard({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label htmlFor={lockActionInputId} className="block font-semibold text-slate-800 mb-1">
+            <label htmlFor={lockActionInputId} className="block font-semibold text-slate-800 dark:text-slate-200 mb-1">
               Lock Action ID (<code className="font-mono">ESCROW_LOCK</code>)
             </label>
             <input
@@ -212,11 +222,11 @@ export default function CardanoEscrowCard({
               autoCapitalize="none"
               spellCheck={false}
               placeholder="Approved ESCROW_LOCK action UUID"
-              className="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900"
+              className="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
             />
           </div>
           <div>
-            <label htmlFor={ticketInputId} className="block font-semibold text-slate-800 mb-1">
+            <label htmlFor={ticketInputId} className="block font-semibold text-slate-800 dark:text-slate-200 mb-1">
               Single-Use Execution Ticket (from Screen 2 approval)
             </label>
             <input
@@ -229,7 +239,7 @@ export default function CardanoEscrowCard({
               autoCapitalize="none"
               spellCheck={false}
               placeholder="Ticket returned by POST /api/approvals"
-              className="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900"
+              className="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
             />
           </div>
         </div>
@@ -239,7 +249,7 @@ export default function CardanoEscrowCard({
             type="button"
             onClick={handleRunLockFlow}
             disabled={busyStep !== null}
-            className="px-3.5 py-2 rounded-md bg-slate-900 text-white font-semibold hover:bg-slate-800 disabled:opacity-50"
+            className="px-3.5 py-2 rounded-md bg-slate-900 text-white font-semibold hover:bg-slate-800 disabled:opacity-50 dark:bg-orange-500 dark:text-slate-950 dark:hover:bg-orange-400"
           >
             1. Prepare, Sign &amp; Execute Lock
           </button>
@@ -247,7 +257,7 @@ export default function CardanoEscrowCard({
             type="button"
             onClick={() => handleEvaluateSettlement('release')}
             disabled={busyStep !== null}
-            className="px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-800 font-medium hover:bg-slate-100 disabled:opacity-50"
+            className="px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-800 font-medium hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
           >
             Evaluate Release Action
           </button>
@@ -255,15 +265,15 @@ export default function CardanoEscrowCard({
             type="button"
             onClick={() => handleEvaluateSettlement('refund')}
             disabled={busyStep !== null}
-            className="px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-800 font-medium hover:bg-slate-100 disabled:opacity-50"
+            className="px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-800 font-medium hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
           >
             Evaluate Refund Action
           </button>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 items-end pt-1 border-t border-slate-200">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 items-end pt-1 border-t border-slate-200 dark:border-slate-800">
           <div className="sm:col-span-2">
-            <label htmlFor={settleActionInputId} className="block font-semibold text-slate-800 mb-1">
+            <label htmlFor={settleActionInputId} className="block font-semibold text-slate-800 dark:text-slate-200 mb-1">
               Evaluated Release / Refund Action ID
             </label>
             <input
@@ -276,7 +286,7 @@ export default function CardanoEscrowCard({
               autoCapitalize="none"
               spellCheck={false}
               placeholder="Evaluated ESCROW_RELEASE or ESCROW_REFUND UUID"
-              className="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900"
+              className="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
             />
           </div>
           <div className="flex gap-2">

@@ -5,7 +5,10 @@
   "license": "Apache-2.0",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./trust-rag": "./src/trust-rag.ts",
+    "./types": "./src/types.ts",
+    "./llm-provider": "./src/llm-provider.ts"
   },
   "scripts": {
     "test": "node --test \"src/**/*.test.ts\"",

@@ -99,6 +99,8 @@ export default function ApprovalPanel({
   );
   const [actionId, setActionId] = useState<string>(initialActionId ?? (isMockSource ? DEFAULT_MOCK_ACTION_ID : ''));
   const [computedHash, setComputedHash] = useState<string>(serverActionHash ?? '');
+  const [evaluatedNonce, setEvaluatedNonce] = useState<string | null>(null);
+  const [evaluatedExpiresAt, setEvaluatedExpiresAt] = useState<string | null>(null);
   const [isEvaluatedLive, setIsEvaluatedLive] = useState<boolean>(Boolean(serverActionHash || initialActionId));
   const [isActionMock, setIsActionMock] = useState<boolean>(
     serverActionHash === undefined && (isMockSource || hasExplicitActionProp)
@@ -233,6 +235,8 @@ export default function ApprovalPanel({
       if (res.action_id && res.action_hash) {
         setActionId(res.action_id);
         setComputedHash(res.action_hash);
+        setEvaluatedNonce(res.approval_nonce ?? null);
+        setEvaluatedExpiresAt(res.approval_expires_at ?? null);
         setIsEvaluatedLive(true);
         setIsActionMock(false);
         setPhase('ready');
@@ -260,8 +264,8 @@ export default function ApprovalPanel({
     const outcome = await runApprovalSigningFlow({
       actionId,
       actionHash: computedHash,
-      nonce: action.nonce,
-      expiresAt: action.expiry,
+      nonce: evaluatedNonce ?? action.nonce,
+      expiresAt: evaluatedExpiresAt ?? action.expiry,
     });
 
     if (outcome.phase === 'rejected') {

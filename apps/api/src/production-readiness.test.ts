@@ -210,6 +210,14 @@ describe("Production Readiness — Agent Runner, Supplier Verification & Interna
     try {
       const tx = savepointTransaction(db);
       const budget = createBudgetGuard(tx);
+      await submitSupplierVerification(db, { ownerId, supplierId: supplierAId, businessRegNumber: "PV-020202", now: T0 });
+      await reviewSupplierVerification(db, {
+        ownerId,
+        supplierId: supplierAId,
+        decision: "VERIFIED",
+        reviewerNotes: "Verified before run",
+        now: T0,
+      });
       const created = await createAgentExecutionSession(db, { ownerId, procurementId, maxAttempts: 3, now: T0 });
       assert.equal(created.ok, true);
       if (!created.ok) return;
@@ -502,6 +510,32 @@ describe("Production Readiness — Agent Runner, Supplier Verification & Interna
           }),
         /idempotencyKey already used/,
       );
+    } finally {
+      await db.query("ROLLBACK");
+    }
+  });
+
+  test("PR-06b: Agent Runner recommends only VERIFIED suppliers (unverified suppliers yield no recommendation, Blueprint 6.3)", async () => {
+    try {
+      const tx = savepointTransaction(db);
+      const budget = createBudgetGuard(tx);
+      const created = await createAgentExecutionSession(db, { ownerId, procurementId, maxAttempts: 1, now: T0 });
+      assert.equal(created.ok, true);
+      if (!created.ok) return;
+
+      // No supplier has a verification record, so none may be recommended and nothing is reserved.
+      const ran = await runAgentExecutionSession(
+        db,
+        { integrityKey: INTEGRITY_KEY, budget, now: () => T0 },
+        created.session.id,
+        ownerId,
+      );
+      assert.equal(ran.ok, true);
+      if (!ran.ok) return;
+      assert.equal(ran.session.status, "FAILED");
+      assert.match(ran.session.lastError ?? "", /NO_ELIGIBLE_QUOTATIONS_AFTER_SECURITY_CHECKS/);
+      assert.equal(ran.session.selectedSupplierId, null);
+      assert.equal(ran.session.reservationId, null);
     } finally {
       await db.query("ROLLBACK");
     }

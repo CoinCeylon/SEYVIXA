@@ -22,6 +22,9 @@ import {
   LATEST_SOURCEX_ARENA_REPORT,
   LATEST_TRUST_ARENA_REPORT,
   summarizeIntentGuardForUi,
+  deriveTrustRagProvenance,
+  describeTrustRagAdvisory,
+  readTrustRagAdvisory,
 } from '../../lib/ai-panels';
 import {
   DEFAULT_PROCUREMENT_ID,
@@ -109,15 +112,17 @@ export default function AiIntelligenceOverviewPage() {
     [detail],
   );
 
-  const trustRagProv: ProvenanceState = !detail
-    ? 'UNAVAILABLE'
-    : source === 'api'
-      ? trustRagEvents.length > 0
-        ? 'LIVE AI'
-        : (detail.decision_log?.length ?? 0) > 0
-          ? 'DETERMINISTIC FALLBACK'
-          : 'UNAVAILABLE'
-      : 'CACHED';
+  // D82: LIVE AI only when the live API reports an advisory TRUST_RAG run that really used a model.
+  const trustRagAdvisory = useMemo(
+    () => readTrustRagAdvisory(detail?.workflow?.state_snapshot),
+    [detail],
+  );
+  const trustRagProv: ProvenanceState = deriveTrustRagProvenance({
+    hasDetail: Boolean(detail),
+    source,
+    decisionLogCount: detail?.decision_log?.length ?? 0,
+    advisory: trustRagAdvisory,
+  });
 
   const intentProv: ProvenanceState = detail ? 'DETERMINISTIC FALLBACK' : 'UNAVAILABLE';
 
@@ -196,9 +201,11 @@ export default function AiIntelligenceOverviewPage() {
         metricLabel: 'Gateway Decisions',
         metricValue: detail ? `${detail.decision_log.length}` : null,
         latestActivity:
-          trustRagEvents.length > 0
-            ? `${trustRagEvents.length} TRUST_RAG retrieval event(s)`
-            : detail
+          trustRagAdvisory
+            ? describeTrustRagAdvisory(trustRagAdvisory)
+            : trustRagEvents.length > 0
+              ? `${trustRagEvents.length} TRUST_RAG step event(s) (grant and quote counts, no model call)`
+              : detail
               ? `${detail.decision_log.length} gateway decision log entries`
               : 'No procurement loaded',
         provenance: trustRagProv,

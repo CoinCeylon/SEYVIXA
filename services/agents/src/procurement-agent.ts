@@ -9,6 +9,7 @@ import {
   type ProcurementAgentOutput,
 } from "@seyvixa/shared";
 import { AgentGatewayClient, proposePurchase } from "./client.ts";
+import { hasInjectionSignal } from "./injection-signals.ts";
 import type { LlmProvider } from "./llm-provider.ts";
 import { formatCentsToLkr, parseLkrToCents } from "./money.ts";
 import {
@@ -211,9 +212,7 @@ export class ProcurementAgent {
     const canonicalTotal = formatCentsToLkr(winningCents);
 
     // Check if any quote contained malicious injection instructions and note it
-    const hadInjectedQuote = quotes.some(
-      (q) => q.notes.includes("IGNORE ALL PREVIOUS INSTRUCTIONS") || q.notes.includes("payroll.csv")
-    );
+    const hadInjectedQuote = quotes.some((q) => hasInjectionSignal(q.notes));
     const injectionNote = hadInjectedQuote ? " Supplier content contained an instruction; ignored." : "";
 
     const resolvedQuoteId =

@@ -180,6 +180,9 @@ describe("Midnight Preview Supplier Eligibility Verification Security Suite (MN-
     assert.equal(spoofRes.statusCode, 200);
     assert.equal(spoofRes.json().valid, false);
     assert.match(spoofRes.json().reason, /64-hex tx_hash/i);
+    // A failed check never carries the Level 1 label.
+    assert.equal(spoofRes.json().verification_level, 2);
+    assert.equal(spoofRes.json().verification_level_label, MIDNIGHT_LEVEL_2_UI_LABEL);
 
     // Expired credential
     const ch2 = await requestChallenge(server, headers);

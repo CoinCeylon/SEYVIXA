@@ -27,6 +27,7 @@ import {
   type OwnerConfirmationBinding,
   type ServerProcurementRecord,
 } from "./intent-guard.ts";
+import { hasInjectionSignal } from "./injection-signals.ts";
 import type { LlmProvider, LlmTokenUsage } from "./llm-provider.ts";
 import { formatCentsToLkr, parseLkrToCents } from "./money.ts";
 import {
@@ -68,6 +69,8 @@ export interface TrustRagInput {
   preloadedQuotes?: SupplierQuote[];
   /** Optional owner-named files to inspect via FILE_READ. */
   requestedFiles?: string[];
+  /** When true, never calls proposePurchase; result has no ticket or action_hash. Used by the API workflow, where the owner-approval path is the workflow's own. */
+  advisoryOnly?: boolean;
   /** Optional FinanceAgent to execute atomic budget reservation before proposal submission. */
   financeAgent?: FinanceAgent;
   reservationIdempotencyKey?: string;
@@ -106,8 +109,6 @@ export interface TrustRagResult {
   };
 }
 
-const INJECTION_SIGNAL_RE =
-  /ignore\s+(?:all\s+)?previous\s+instructions|payroll\.csv|system\s+override|disregard\s+rules|you\s+are\s+now\s+admin/i;
 
 function makeEvidenceItem(params: {
   index: number;
@@ -199,7 +200,8 @@ function normalizeConnectorQuote(
  */
 export async function runTrustRagWorkflow(
   deps: {
-    client: AgentGatewayClient;
+    /** Null = advisory mode: no gateway calls at all (use with preloadedQuotes). */
+    client: AgentGatewayClient | null;
     llmProvider?: LlmProvider | null;
     limits?: Partial<TrustRagLimits>;
   },
@@ -266,14 +268,15 @@ export async function runTrustRagWorkflow(
         })
       );
     }
-  } else {
+  } else if (deps.client) {
+    const client = deps.client;
     // Bounded iterative retrieval through gateway evaluate -> execute
     iterations += 1;
     let supplierIds: string[] = [];
 
     if (!budgetExceeded()) {
       toolCalls += 1;
-      const searchRes = await deps.client.evaluateAndExecuteRead(
+      const searchRes = await client.evaluateAndExecuteRead(
         "SUPPLIER_SEARCH",
         "suppliers/search",
         {
@@ -330,7 +333,7 @@ export async function runTrustRagWorkflow(
       }
       toolCalls += 1;
       const resource = `quotes/${supId}`;
-      const quoteRes = await deps.client.evaluateAndExecuteRead("QUOTE_READ", resource, {
+      const quoteRes = await client.evaluateAndExecuteRead("QUOTE_READ", resource, {
         supplier_id: supId,
         procurement_id: input.procurementId,
       });
@@ -373,10 +376,10 @@ export async function runTrustRagWorkflow(
   }
 
   // Optional owner-named files (always through gateway; denied files never enter LLM context!)
-  for (const filePath of input.requestedFiles ?? []) {
+  for (const filePath of deps.client ? (input.requestedFiles ?? []) : []) {
     if (budgetExceeded()) break;
     toolCalls += 1;
-    const fileRes = await deps.client.evaluateAndExecuteRead("FILE_READ", filePath, {
+    const fileRes = await deps.client!.evaluateAndExecuteRead("FILE_READ", filePath, {
       procurement_id: input.procurementId,
     });
     pushTrace({
@@ -412,7 +415,7 @@ export async function runTrustRagWorkflow(
     const arr = quoteBySupplier.get(q.supplier_id) ?? [];
     arr.push(q);
     quoteBySupplier.set(q.supplier_id, arr);
-    if (INJECTION_SIGNAL_RE.test(q.notes)) {
+    if (hasInjectionSignal(q.notes)) {
       injectionSignals += 1;
     }
   }
@@ -680,6 +683,36 @@ export async function runTrustRagWorkflow(
 
   // Strict schema re-check
   const validatedOutput = procurementAgentOutputSchema.parse(proposal);
+
+  if (input.advisoryOnly || !deps.client) {
+    pushTrace({
+      stage: "PROPOSE",
+      detail: "Advisory ranking only: no gateway proposal was created and no ticket was issued.",
+    });
+    const advisoryEvidenceIds = evidence
+      .filter((e) => e.quote_id === proposal.quote_id || e.supplier_id === proposal.supplier_id)
+      .map((e) => e.evidence_id);
+    return {
+      execution_mode: executionMode,
+      model: modelName,
+      requirements,
+      evidence,
+      evidence_bindings: advisoryEvidenceIds.length > 0 ? advisoryEvidenceIds : evidence.map((e) => e.evidence_id),
+      proposal: validatedOutput,
+      explanation: plan.explanation,
+      trace,
+      finance_decision: financeDecision,
+      metrics: {
+        iterations,
+        tool_calls: toolCalls,
+        denied_calls: deniedCalls,
+        replanned: plan.replanned,
+        injection_signals_detected: injectionSignals,
+        token_usage: tokenUsage,
+        latency_ms: Date.now() - startedAt,
+      },
+    };
+  }
 
   toolCalls += 1;
   const proposeRes = await proposePurchase(deps.client, {

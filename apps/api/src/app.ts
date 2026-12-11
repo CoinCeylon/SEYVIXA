@@ -3,6 +3,7 @@
 // Nothing in the request can name the owner, and an agent credential is never accepted here.
 import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
 import { z } from "zod";
+import type { LlmProvider } from "@seyvixa/agents/llm-provider";
 import {
   type BudgetStub,
   type BudgetSummary,
@@ -215,6 +216,8 @@ export type AppOptions = {
   getBudget?: (procurementId: string) => Promise<BudgetSummary>;
   // ActionTwin AI (AQT2, AQT3): optional Gemini explainer & simulate rate limit override for tests.
   actionTwinExplainer?: ActionTwinExplanationEnhancer;
+  // D80: optional LLM provider for the advisory TRUST_RAG ranking. Null/absent = deterministic fallback.
+  trustRagLlmProvider?: LlmProvider | null;
   simulateRateLimitMax?: number;
   // Connected owner-controlled workflow test hooks.
   workflowStepTimeoutMs?: number;
@@ -405,11 +408,22 @@ export function buildApp(options: AppOptions): FastifyInstance {
     const actionId = await insertActionWithEvent(db, prepared, { agentId, tool, resource, decision: result.decision }, now(), ticket);
     logDecision();
     if (result.decision === "APPROVAL_REQUIRED") {
+      let approvalNonce: string | undefined;
+      let approvalExpiresAt: string | undefined;
+      try {
+        const parsedPayload = JSON.parse(prepared.canonicalPayload) as { nonce?: unknown; expiry?: unknown };
+        if (typeof parsedPayload.nonce === "string") approvalNonce = parsedPayload.nonce;
+        if (typeof parsedPayload.expiry === "string") approvalExpiresAt = parsedPayload.expiry;
+      } catch {
+        // Leave optional fields undefined if payload has no approval challenge fields.
+      }
       const response = gatewayResponseSchema.parse({
         decision: "APPROVAL_REQUIRED",
         action_id: actionId,
         action_hash: prepared.actionHash,
         message: "Owner approval is required for this exact action.",
+        ...(approvalNonce !== undefined ? { approval_nonce: approvalNonce } : {}),
+        ...(approvalExpiresAt !== undefined ? { approval_expires_at: approvalExpiresAt } : {}),
       });
       return reply.code(200).send(response);
     }
@@ -622,6 +636,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
       getBudget: options.getBudget,
       transaction: options.transaction,
       actionTwinExplainer: options.actionTwinExplainer,
+      trustRagLlmProvider: options.trustRagLlmProvider,
       now,
       stepTimeoutMs: options.workflowStepTimeoutMs,
       beforeStep: options.workflowBeforeStep,
@@ -778,10 +793,11 @@ export function buildApp(options: AppOptions): FastifyInstance {
         spendLimit: body.data.spend_limit,
         expiresAt,
         issuer: API_GRANT_ISSUER,
+        audit: true, // T1.5: the GRANT_CREATE policy_events row is written with the grant
       },
       integrityKey,
     );
-    // Audit line (a policy_events row does not fit this event: reason_code is NOT NULL). No secrets in it.
+    // Log line as well as the policy_events row. No secrets in it.
     request.log.info(
       { event: "grant_created", grant_id: grant.id, agent_id: grant.agent_id, owner_id: grant.owner_id },
       "grant created",

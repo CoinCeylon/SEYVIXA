@@ -367,7 +367,9 @@ export async function runAgentExecutionSession(
       if (qsStatus === "FAILED" || qsStatus === "REVOKED_KEY" || qsStatus === "EXPIRED") {
         continue;
       }
-      if (sv && sv.status === "REJECTED") {
+      // Blueprint 6.3: only suppliers with a VERIFIED eligibility status may be recommended.
+      // Missing, UNVERIFIED, MANUAL_REVIEW, EXPIRED and REJECTED suppliers are excluded.
+      if (!sv || sv.status !== "VERIFIED") {
         continue;
       }
       candidates.push({
@@ -376,7 +378,7 @@ export async function runAgentExecutionSession(
         amountLkr: q.amount,
         amountCents: toCents(q.amount),
         quoteStatus: qsStatus,
-        supplierVerificationStatus: sv?.status ?? "UNVERIFIED",
+        supplierVerificationStatus: sv.status,
       });
     }
 
@@ -384,13 +386,10 @@ export async function runAgentExecutionSession(
       throw new Error("NO_ELIGIBLE_QUOTATIONS_AFTER_SECURITY_CHECKS");
     }
 
-    // Prefer VERIFIED suppliers first, then lowest exact-cent LKR price
-    candidates.sort((a, b) => {
-      const aVer = a.supplierVerificationStatus === "VERIFIED" ? 0 : 1;
-      const bVer = b.supplierVerificationStatus === "VERIFIED" ? 0 : 1;
-      if (aVer !== bVer) return aVer - bVer;
-      return a.amountCents < b.amountCents ? -1 : a.amountCents > b.amountCents ? 1 : 0;
-    });
+    // All remaining candidates are VERIFIED; pick the lowest exact-cent LKR price
+    candidates.sort((a, b) =>
+      a.amountCents < b.amountCents ? -1 : a.amountCents > b.amountCents ? 1 : 0,
+    );
     const best = candidates[0]!;
 
     // Step 3: Policy check for PROPOSE_PURCHASE with exact quote total
@@ -501,6 +500,17 @@ export async function runAgentExecutionSession(
   return { ok: true, session: finalSession! };
 }
 
+/**
+ * PROTOTYPE session decision. NOT the Blueprint 6.5 owner approval.
+ *
+ * This function has no HTTP route and no production caller (tests only). It records a decision for
+ * an `agent_execution_sessions` row from a trusted `ownerId` argument. It does NOT verify an owner
+ * wallet signature over the stored action hash, creates no `actions` record or execution ticket,
+ * and calls no connector or chain unless `deps.onExecuteApproved` is supplied. Only the gateway
+ * flow (`POST /api/actions/evaluate` + `POST /api/actions/execute`, signed approval) authorizes
+ * a protected action. A session reaching COMPLETED here means "budget committed", not "purchase
+ * approved or executed". Do not expose this behind an endpoint (Blueprint Section 7).
+ */
 export async function decideAgentExecutionSession(
   db: Queryable,
   deps: AgentRunnerDeps,
@@ -671,7 +681,7 @@ export async function decideAgentExecutionSession(
     ownerId: cleanOwnerId,
     stepName: "OWNER_APPROVED",
     level: "AUDIT",
-    message: "Owner explicitly approved recommendation",
+    message: "Session decision APPROVE recorded (prototype runner decision; no wallet signature, not the gateway approval)",
     detail: { notes: input.notes ?? null },
   });
 
@@ -682,7 +692,7 @@ export async function decideAgentExecutionSession(
 
   try {
     let externalRef: string | null = null;
-    let execSummary = "Authorized procurement action executed";
+    let execSummary = "No external action executed (no executor configured); budget reservation committed only";
     if (deps.onExecuteApproved) {
       const execOut = await deps.onExecuteApproved(session);
       externalRef = execOut.externalRef ?? null;
