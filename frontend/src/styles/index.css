@@ -10,8 +10,8 @@
     --bg-primary: #FFFFFF;
     --bg-secondary: #F8F8FC;
     --border-default: #E8E8EE;
-    --accent-purple: #7066D8;
-    --accent-lavender: #E9E8FF;
+    --accent-purple: #301934;
+    --accent-lavender: #F3EDF5;
     --radius-default: 8px;
     --radius-card: 16px;
     --radius-modal: 24px;
@@ -38,7 +38,7 @@
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: #7066D8;
+  color: #301934;
 }
 
 .t-heading-xl {

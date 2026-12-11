@@ -134,7 +134,7 @@ export const GovernedGovernanceSection: React.FC = () => {
             <div className="pt-2">
               <a 
                 href={consoleUrl("/trust")} 
-                className="inline-flex items-center gap-1.5 text-xs font-bold text-[#111118] hover:text-[#7066D8] transition-colors"
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-[#111118] hover:text-[#301934] transition-colors"
               >
                 <span>{currentTab.linkText}</span>
                 <ArrowRight className="w-3.5 h-3.5" />

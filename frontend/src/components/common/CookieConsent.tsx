@@ -61,7 +61,7 @@ export const CookieConsent: React.FC = () => {
             const elem = document.getElementById('blockchain');
             if (elem) elem.scrollIntoView({ behavior: 'smooth' });
           }}
-          className="text-[#111118] font-medium underline underline-offset-2 hover:text-[#7066D8] transition-colors"
+          className="text-[#111118] font-medium underline underline-offset-2 hover:text-[#301934] transition-colors"
         >
           Privacy Policy
         </a>

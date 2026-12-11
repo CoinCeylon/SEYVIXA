@@ -28,7 +28,7 @@ export const EmbeddedTrustSection: React.FC = () => {
             <div className="pt-2">
               <a 
                 href={consoleUrl("/workspace")} 
-                className="inline-flex items-center gap-2 text-sm font-semibold text-[#111118] hover:text-[#7066D8] transition-colors group"
+                className="inline-flex items-center gap-2 text-sm font-semibold text-[#111118] hover:text-[#301934] transition-colors group"
               >
                 <span>Explore SEYVIXA embedded</span>
                 <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
@@ -53,7 +53,7 @@ export const EmbeddedTrustSection: React.FC = () => {
         {/* Bottom 4 Feature Links with Top Borders (Matching Screenshot 3 exactly) */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-8 pt-8 border-t border-[#E8E8EE]">
           <a href={consoleUrl("/trust")} className="group space-y-1.5 block">
-            <h3 className="text-sm font-bold text-[#111118] group-hover:text-[#7066D8] transition-colors">
+            <h3 className="text-sm font-bold text-[#111118] group-hover:text-[#301934] transition-colors">
               Analytics Chat API
             </h3>
             <p className="text-xs text-[#707074] leading-relaxed">
@@ -62,7 +62,7 @@ export const EmbeddedTrustSection: React.FC = () => {
           </a>
 
           <a href={consoleUrl("/settlement")} className="group space-y-1.5 block">
-            <h3 className="text-sm font-bold text-[#111118] group-hover:text-[#7066D8] transition-colors">
+            <h3 className="text-sm font-bold text-[#111118] group-hover:text-[#301934] transition-colors">
               Embedded iframes
             </h3>
             <p className="text-xs text-[#707074] leading-relaxed">
@@ -71,7 +71,7 @@ export const EmbeddedTrustSection: React.FC = () => {
           </a>
 
           <a href={consoleUrl("/trust")} className="group space-y-1.5 block">
-            <h3 className="text-sm font-bold text-[#111118] group-hover:text-[#7066D8] transition-colors">
+            <h3 className="text-sm font-bold text-[#111118] group-hover:text-[#301934] transition-colors">
               Creator Mode
             </h3>
             <p className="text-xs text-[#707074] leading-relaxed">
@@ -80,7 +80,7 @@ export const EmbeddedTrustSection: React.FC = () => {
           </a>
 
           <a href={consoleUrl("/settlement")} className="group space-y-1.5 block">
-            <h3 className="text-sm font-bold text-[#111118] group-hover:text-[#7066D8] transition-colors">
+            <h3 className="text-sm font-bold text-[#111118] group-hover:text-[#301934] transition-colors">
               Core Data APIs
             </h3>
             <p className="text-xs text-[#707074] leading-relaxed">

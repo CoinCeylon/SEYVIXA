@@ -87,7 +87,7 @@ export const UseCaseSimulation: React.FC = () => {
               {/* Card Title */}
               <div className="text-center">
                 <h4 className="text-xs font-bold text-[#111118] tracking-wide flex items-center justify-center gap-1.5">
-                  <Bot className="w-4 h-4 text-[#7066D8]" />
+                  <Bot className="w-4 h-4 text-[#301934]" />
                   <span>Autonomous AI Agent</span>
                 </h4>
                 <span className="text-[10px] font-mono text-[#64748B]">ProcureMaster Runtime</span>
@@ -96,7 +96,7 @@ export const UseCaseSimulation: React.FC = () => {
               {/* Central Agent Activity Card */}
               <div className="relative rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] p-4 flex flex-col items-center justify-center overflow-hidden">
                 {/* Agent Icon */}
-                <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-[#0284C7] to-[#7066D8] flex items-center justify-center text-white shadow-md shadow-[#0284C7]/20 relative z-10 group-hover:scale-105 transition-transform mb-3">
+                <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-[#0284C7] to-[#301934] flex items-center justify-center text-white shadow-md shadow-[#0284C7]/20 relative z-10 group-hover:scale-105 transition-transform mb-3">
                   <Bot className="w-7 h-7 text-white" />
                 </div>
 
@@ -109,7 +109,7 @@ export const UseCaseSimulation: React.FC = () => {
 
                 {/* Simulated Tool Call Payload */}
                 <div className="mt-3 w-full bg-white rounded-lg p-2 border border-[#E2E8F0] text-[10px] font-mono text-[#475569] space-y-1">
-                  <div className="flex items-center justify-between text-[#7066D8] font-bold">
+                  <div className="flex items-center justify-between text-[#301934] font-bold">
                     <span>tools.purchase_rfq()</span>
                     <span className="text-[9px] bg-[#EEF2FF] px-1 rounded">POST</span>
                   </div>
@@ -148,7 +148,7 @@ export const UseCaseSimulation: React.FC = () => {
                   <linearGradient id="wire-light-cyan-1" x1="0%" y1="0%" x2="100%" y2="0%">
                     <stop offset="0%" stopColor="#0284C7" stopOpacity="0" />
                     <stop offset="50%" stopColor="#0284C7" stopOpacity="1" />
-                    <stop offset="100%" stopColor="#7066D8" stopOpacity="0" />
+                    <stop offset="100%" stopColor="#301934" stopOpacity="0" />
                   </linearGradient>
                   <linearGradient id="wire-light-red-1" x1="0%" y1="0%" x2="100%" y2="0%">
                     <stop offset="0%" stopColor="#DC2626" stopOpacity="0" />
@@ -200,7 +200,7 @@ export const UseCaseSimulation: React.FC = () => {
 
               {/* Card Title & SEYVIXA Official Logo */}
               <div className="flex flex-col items-center justify-center text-center pb-1">
-                <div className="w-8 h-8 rounded-xl bg-[#111118] p-1.5 flex items-center justify-center shadow-sm shadow-[#7066D8]/20 mb-1.5 hover:scale-105 transition-transform">
+                <div className="w-8 h-8 rounded-xl bg-[#111118] p-1.5 flex items-center justify-center shadow-sm shadow-[#301934]/20 mb-1.5 hover:scale-105 transition-transform">
                   <SeyvixaSymbol className="w-full h-full" />
                 </div>
                 <h4 className="text-xs font-bold text-[#111118] tracking-wide font-mono">
@@ -265,7 +265,7 @@ export const UseCaseSimulation: React.FC = () => {
                     <span className="text-[10px] font-bold tracking-wider uppercase">SETTLEMENT</span>
                     <div className="flex items-center gap-1.5">
                       <CardanoIcon className="w-3.5 h-3.5" color="#0033ad" />
-                      <MidnightIcon className="w-3.5 h-3.5" color="#7066D8" />
+                      <MidnightIcon className="w-3.5 h-3.5" color="#301934" />
                     </div>
                   </div>
                   <span className="text-[10px] font-mono text-[#4F46E5] mt-0.5">Cardano & Midnight</span>
@@ -293,8 +293,8 @@ export const UseCaseSimulation: React.FC = () => {
               </div>
 
               {/* Protruding Connection Ports on Right Edge */}
-              <div className="absolute -right-1.5 top-[140px] -translate-y-1/2 w-3.5 h-3.5 rounded-full bg-white border-2 border-[#7066D8] shadow-sm shadow-[#7066D8]" />
-              <div className="absolute -right-1.5 top-[300px] -translate-y-1/2 w-3.5 h-3.5 rounded-full bg-white border-2 border-[#7066D8] shadow-sm shadow-[#7066D8]" />
+              <div className="absolute -right-1.5 top-[140px] -translate-y-1/2 w-3.5 h-3.5 rounded-full bg-white border-2 border-[#301934] shadow-sm shadow-[#301934]" />
+              <div className="absolute -right-1.5 top-[300px] -translate-y-1/2 w-3.5 h-3.5 rounded-full bg-white border-2 border-[#301934] shadow-sm shadow-[#301934]" />
             </div>
 
             {/* ---------------------------------------------------- */}
@@ -304,9 +304,9 @@ export const UseCaseSimulation: React.FC = () => {
               <svg viewBox="0 0 110 450" className="w-[110px] h-[450px] overflow-visible">
                 <defs>
                   <linearGradient id="wire-light-cyan-2" x1="0%" y1="0%" x2="100%" y2="0%">
-                    <stop offset="0%" stopColor="#7066D8" stopOpacity="0" />
+                    <stop offset="0%" stopColor="#301934" stopOpacity="0" />
                     <stop offset="50%" stopColor="#0284C7" stopOpacity="1" />
-                    <stop offset="100%" stopColor="#7066D8" stopOpacity="0" />
+                    <stop offset="100%" stopColor="#301934" stopOpacity="0" />
                   </linearGradient>
                 </defs>
 
@@ -351,7 +351,7 @@ export const UseCaseSimulation: React.FC = () => {
               <div className="bg-white border border-[#E2E8F0] rounded-[24px] p-4 h-[295px] flex flex-col justify-between relative shadow-lg shadow-slate-200/50">
                 
                 {/* Protruding Connection Port on Left Edge */}
-                <div className="absolute -left-1.5 top-[110px] -translate-y-1/2 w-3.5 h-3.5 rounded-full bg-white border-2 border-[#7066D8] shadow-sm shadow-[#7066D8]" />
+                <div className="absolute -left-1.5 top-[110px] -translate-y-1/2 w-3.5 h-3.5 rounded-full bg-white border-2 border-[#301934] shadow-sm shadow-[#301934]" />
 
                 <div className="text-center">
                   <h4 className="text-xs font-bold text-[#111118] tracking-wide">
@@ -451,7 +451,7 @@ export const UseCaseSimulation: React.FC = () => {
               <div className="bg-white border border-[#E2E8F0] rounded-[24px] p-3 h-[140px] flex flex-col justify-between relative shadow-lg shadow-slate-200/50 space-y-1.5">
                 
                 {/* Protruding Connection Port on Left Edge */}
-                <div className="absolute -left-1.5 top-[30px] -translate-y-1/2 w-3.5 h-3.5 rounded-full bg-white border-2 border-[#7066D8] shadow-sm shadow-[#7066D8]" />
+                <div className="absolute -left-1.5 top-[30px] -translate-y-1/2 w-3.5 h-3.5 rounded-full bg-white border-2 border-[#301934] shadow-sm shadow-[#301934]" />
 
                 {/* Cardano Escrow Pill with Official Logo */}
                 <div className="p-2.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] hover:border-[#0033ad] hover:bg-white flex items-center justify-between text-left transition-all shadow-2xs">
@@ -468,15 +468,15 @@ export const UseCaseSimulation: React.FC = () => {
                 </div>
 
                 {/* Midnight ZK Pill with Official Logo */}
-                <div className="p-2.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] hover:border-[#7066D8] hover:bg-white flex items-center justify-between text-left transition-all shadow-2xs">
+                <div className="p-2.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] hover:border-[#301934] hover:bg-white flex items-center justify-between text-left transition-all shadow-2xs">
                   <div className="flex items-center gap-2">
-                    <MidnightIcon className="w-4 h-4 shrink-0 text-[#7066D8]" />
+                    <MidnightIcon className="w-4 h-4 shrink-0 text-[#301934]" />
                     <div>
                       <span className="text-[11px] font-bold text-[#111118] block">Midnight ZK Proof</span>
                       <span className="text-[9px] font-mono text-[#64748B] block">Compact SNARK Circuit</span>
                     </div>
                   </div>
-                  <span className="text-[9px] font-mono text-[#7066D8] font-bold">
+                  <span className="text-[9px] font-mono text-[#301934] font-bold">
                     VALID
                   </span>
                 </div>

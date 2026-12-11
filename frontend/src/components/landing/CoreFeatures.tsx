@@ -37,7 +37,7 @@ export const CoreFeatures: React.FC = () => {
           </Badge>
           <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[#111118]">
             Everything your AI agents need <br />
-            <span className="text-[#7066D8]">to operate responsibly.</span>
+            <span className="text-[#301934]">to operate responsibly.</span>
           </h2>
           <p className="text-base text-[#707074]">
             Nine modular trust engines engineered to govern, inspect, and verify every step of autonomous AI decision-making.
@@ -49,7 +49,7 @@ export const CoreFeatures: React.FC = () => {
           {/* Feature 01: AuthorityGraph */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center bg-white p-8 lg:p-10 rounded-2xl border border-[#E8E8EE] shadow-subtle">
             <div className="lg:col-span-5 space-y-4">
-              <span className="text-xs font-mono font-bold text-[#7066D8] tracking-widest uppercase">
+              <span className="text-xs font-mono font-bold text-[#301934] tracking-widest uppercase">
                 FEATURE 01 // HIERARCHY
               </span>
               <h3 className="text-2xl font-bold text-[#111118]">AuthorityGraph</h3>
@@ -78,12 +78,12 @@ export const CoreFeatures: React.FC = () => {
               </div>
               <div className="space-y-3">
                 {/* Root Owner */}
-                <div className="p-2.5 rounded-lg bg-[#1E1E2D] border border-[#7066D8] flex items-center justify-between">
+                <div className="p-2.5 rounded-lg bg-[#1E1E2D] border border-[#301934] flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-[#7066D8]" />
+                    <span className="w-2 h-2 rounded-full bg-[#301934]" />
                     <span className="font-bold text-white">Business Owner (Root Authority)</span>
                   </div>
-                  <span className="text-[10px] text-[#9B8CFF] bg-[#7066D8]/20 px-2 py-0.5 rounded">All Permissions</span>
+                  <span className="text-[10px] text-[#9B8CFF] bg-[#301934]/20 px-2 py-0.5 rounded">All Permissions</span>
                 </div>
                 <div className="pl-6 border-l border-[#2D2D42] space-y-3">
                   {/* Parent Agent */}
@@ -117,7 +117,7 @@ export const CoreFeatures: React.FC = () => {
               <div className="bg-white rounded-xl p-5 border border-[#E8E8EE] shadow-subtle space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <KeyRound className="w-5 h-5 text-[#7066D8]" />
+                    <KeyRound className="w-5 h-5 text-[#301934]" />
                     <span className="text-sm font-bold text-[#111118]">SEYVIXA PERMISSION PASSPORT</span>
                   </div>
                   <Badge variant="success" size="sm">ACTIVE VALID</Badge>
@@ -129,7 +129,7 @@ export const CoreFeatures: React.FC = () => {
                   </div>
                   <div>
                     <span className="text-[10px] font-mono text-[#707074]">SPENDING CAP</span>
-                    <p className="font-semibold text-[#7066D8]">LKR 100,000</p>
+                    <p className="font-semibold text-[#301934]">LKR 100,000</p>
                   </div>
                   <div>
                     <span className="text-[10px] font-mono text-[#707074]">APPROVAL THRESHOLD</span>
@@ -144,7 +144,7 @@ export const CoreFeatures: React.FC = () => {
             </div>
 
             <div className="lg:col-span-5 order-1 lg:order-2 space-y-4">
-              <span className="text-xs font-mono font-bold text-[#7066D8] tracking-widest uppercase">
+              <span className="text-xs font-mono font-bold text-[#301934] tracking-widest uppercase">
                 FEATURE 02 // CAPABILITY
               </span>
               <h3 className="text-2xl font-bold text-[#111118]">Permission Passport</h3>
@@ -164,7 +164,7 @@ export const CoreFeatures: React.FC = () => {
           {/* Feature 03: Guardian AI Firewall */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center bg-white p-8 lg:p-10 rounded-2xl border border-[#E8E8EE] shadow-subtle">
             <div className="lg:col-span-5 space-y-4">
-              <span className="text-xs font-mono font-bold text-[#7066D8] tracking-widest uppercase">
+              <span className="text-xs font-mono font-bold text-[#301934] tracking-widest uppercase">
                 FEATURE 03 // INTERCEPTION
               </span>
               <h3 className="text-2xl font-bold text-[#111118]">Guardian AI Firewall</h3>
@@ -214,10 +214,10 @@ export const CoreFeatures: React.FC = () => {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
             {/* Feature 04 */}
             <div className="bg-white p-8 rounded-2xl border border-[#E8E8EE] shadow-subtle space-y-4">
-              <div className="w-10 h-10 rounded-xl bg-[#E9E8FF] text-[#7066D8] flex items-center justify-center">
+              <div className="w-10 h-10 rounded-xl bg-[#F3EDF5] text-[#301934] flex items-center justify-center">
                 <EyeOff className="w-5 h-5" />
               </div>
-              <span className="text-xs font-mono font-bold text-[#7066D8] tracking-widest uppercase block">
+              <span className="text-xs font-mono font-bold text-[#301934] tracking-widest uppercase block">
                 FEATURE 04 // PRIVACY
               </span>
               <h3 className="text-xl font-bold text-[#111118]">PrivacyCapsule</h3>
@@ -234,10 +234,10 @@ export const CoreFeatures: React.FC = () => {
 
             {/* Feature 05 */}
             <div className="bg-white p-8 rounded-2xl border border-[#E8E8EE] shadow-subtle space-y-4">
-              <div className="w-10 h-10 rounded-xl bg-[#E9E8FF] text-[#7066D8] flex items-center justify-center">
+              <div className="w-10 h-10 rounded-xl bg-[#F3EDF5] text-[#301934] flex items-center justify-center">
                 <Compass className="w-5 h-5" />
               </div>
-              <span className="text-xs font-mono font-bold text-[#7066D8] tracking-widest uppercase block">
+              <span className="text-xs font-mono font-bold text-[#301934] tracking-widest uppercase block">
                 FEATURE 05 // ANOMALY
               </span>
               <h3 className="text-xl font-bold text-[#111118]">IntentDrift AI</h3>
@@ -264,10 +264,10 @@ export const CoreFeatures: React.FC = () => {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
             {/* Feature 06 */}
             <div className="bg-white p-8 rounded-2xl border border-[#E8E8EE] shadow-subtle space-y-4">
-              <div className="w-10 h-10 rounded-xl bg-[#E9E8FF] text-[#7066D8] flex items-center justify-center">
+              <div className="w-10 h-10 rounded-xl bg-[#F3EDF5] text-[#301934] flex items-center justify-center">
                 <ShoppingBag className="w-5 h-5" />
               </div>
-              <span className="text-xs font-mono font-bold text-[#7066D8] tracking-widest uppercase block">
+              <span className="text-xs font-mono font-bold text-[#301934] tracking-widest uppercase block">
                 FEATURE 06 // PROCUREMENT
               </span>
               <h3 className="text-xl font-bold text-[#111118]">DealSwarm</h3>
@@ -285,10 +285,10 @@ export const CoreFeatures: React.FC = () => {
 
             {/* Feature 07 */}
             <div className="bg-white p-8 rounded-2xl border border-[#E8E8EE] shadow-subtle space-y-4">
-              <div className="w-10 h-10 rounded-xl bg-[#E9E8FF] text-[#7066D8] flex items-center justify-center">
+              <div className="w-10 h-10 rounded-xl bg-[#F3EDF5] text-[#301934] flex items-center justify-center">
                 <ShieldCheck className="w-5 h-5" />
               </div>
-              <span className="text-xs font-mono font-bold text-[#7066D8] tracking-widest uppercase block">
+              <span className="text-xs font-mono font-bold text-[#301934] tracking-widest uppercase block">
                 FEATURE 07 // FINANCIAL CONTROL
               </span>
               <h3 className="text-xl font-bold text-[#111118]">MoneyGuard</h3>
@@ -338,10 +338,10 @@ export const CoreFeatures: React.FC = () => {
 
             {/* Feature 09 */}
             <div className="bg-white p-8 rounded-2xl border border-[#E8E8EE] shadow-subtle space-y-4">
-              <div className="w-10 h-10 rounded-xl bg-[#E9E8FF] text-[#7066D8] flex items-center justify-center">
+              <div className="w-10 h-10 rounded-xl bg-[#F3EDF5] text-[#301934] flex items-center justify-center">
                 <History className="w-5 h-5" />
               </div>
-              <span className="text-xs font-mono font-bold text-[#7066D8] tracking-widest uppercase block">
+              <span className="text-xs font-mono font-bold text-[#301934] tracking-widest uppercase block">
                 FEATURE 09 // AUDIT & REPLAY
               </span>
               <h3 className="text-xl font-bold text-[#111118]">TrustReplay</h3>

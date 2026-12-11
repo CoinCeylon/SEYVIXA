@@ -78,7 +78,7 @@ export default function LoginPage() {
       {/* Top Bar matching AuthLayout */}
       <header className="w-full px-6 sm:px-8 py-5 flex items-center justify-between">
         <Link href="/workspace" className="inline-flex items-center gap-2.5 group">
-          <div className="w-7 h-7 rounded bg-[#7066D8] flex items-center justify-center shrink-0" aria-hidden="true">
+          <div className="w-7 h-7 rounded bg-[#301934] flex items-center justify-center shrink-0" aria-hidden="true">
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
               <path
                 d="M8 1.5L13.5 4.75V11.25L8 14.5L2.5 11.25V4.75L8 1.5Z"

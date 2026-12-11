@@ -22,7 +22,7 @@ export const INITIAL_AGENTS: Agent[] = [
     currentSpendLKR: 94500,
     lastActive: '2 mins ago',
     actionCount: 342,
-    avatarColor: '#7066D8',
+    avatarColor: '#301934',
     description: 'Autonomous inventory replenishment & supplier RFQ manager.',
     createdDate: '2026-01-14',
     allowedActions: ['supplier.search', 'quote.compare', 'escrow.initiate', 'invoice.verify'],

@@ -27,7 +27,7 @@ export const QuoteBannerSection: React.FC = () => {
 
         <a 
           href={consoleUrl("/workspace")} 
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#7066D8] hover:text-[#5349B5] pt-2"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#301934] hover:text-[#5349B5] pt-2"
         >
           <span>Read the architecture case study</span>
           <ArrowRight className="w-3.5 h-3.5" />
