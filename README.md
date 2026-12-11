@@ -480,13 +480,13 @@ If two documents disagree, **the Blueprint wins**, and the conflict is reported 
 
 ## Team and workflow
 
-| Member | Area |
+| Member | Actual Contributions & Ownership |
 |---|---|
-| Abdul | Team lead: gateway, policy, budget guard, owner approval, connectors, integration |
-| Afnan | Cardano escrow contract and Midnight eligibility |
-| Divejikan | Chain service, receipts and the verifier |
-| Prabhath | Agents, seed data, budget read helper |
-| Shahnas | Web screens, business model, pitch deck and discovery interviews |
+| **Abdul** | **Team lead & architecture:** Blueprint & decisions (`docs/blueprint-v4.4.md`, `DECISIONS.md`), Policy Gateway core (`apps/api` evaluate/execute, owner session, agent auth, HMAC grants, single-use tickets, P0/P1 security suite), BudgetGuard core (`services/budget`), internal connectors (`services/connectors`), shared schemas & RFC 8785 canonical JSON (`packages/shared`), Docker/startup wiring, and advisory `TRUST_RAG` / grant-scoping hardening (`D75`–`D82`). |
+| **Afnan** | **Cardano & Midnight smart contracts:** Aiken Plutus V3 escrow validator (`contracts/cardano`, datum spec, Preprod lock/release/refund & on-chain rejection proofs T6.1–T6.7), Midnight Compact supplier eligibility contract (`contracts/midnight/eligibility`, Preview deployment & verification T5.1–T5.8, T5.4-R fresh pass), Screen 3 privacy disclosure alignment, and D42 security reviews (`AR1`). |
+| **Divejikan** | **Core project concept, chain service, receipts, live Preprod proof, AI modules & full-stack integration:** Originated the core SEYVIXA TrustOS project idea; Cardano chain service & transaction builders (`services/chain` T7.1–T7.7: `buildLockTx`, `buildReleaseTx`, `buildRefundTx`, `inspectSignedTx`, `submitTx`, P0-6 `reconcileChainTx`, unsigned escrow prepare routes), CIP-30 wallet integration (`apps/web/lib/wallet`), verifiable `receipt.v0` generator & standalone 6-check CLI verifier (`tools/keygen`, `tools/verifier`, `GET /api/receipts/:id/verify`, P0-7 tamper demo), **live Cardano Preprod DV4 end-to-end proof** (Run A salt-saved lock/release, 6-check `VERIFIED` receipt, live P0-6 crash/restart recovery & D83 fixes), AI Intelligence modules (`IntentGuard AI`, `TrustRAG`, `SourceX AI` live Serper connector, `QuoteShield AI` Ed25519 quote signing, `ActionTwin AI` read-only simulator, `TrustArena` adversarial benchmark), AI Agent Registry & Control Plane (`apps/api` + `apps/web`), end-to-end procurement workflow & escrow concurrency/outbox hardening, multi-agent & 6-module E2E test suites, real `getBudget` hookup, DV5/DV7/DV8 live screen wiring, and verification/closeout runbooks. |
+| **Prabhath** | **Budget read helper, seed & Screen 2 foundations:** BudgetGuard concurrency tests (`T4.2`) & read-only `getBudget` helper (`services/budget/src/read.ts`, T4.3), seed fixtures/spec alignment (`T0.4b`), and Screen 2 data components (`PermissionsTable`, `DecisionLog`, `BudgetGauge` foundations). |
+| **Shahnas** | **Web layouts, business & discovery docs:** Next.js web application foundation & 3-screen layouts (`apps/web` T9.1, T9.4, T9.5a–c), business model one-pager (`docs/business-model.md`, T10.3), pitch deck outline & 3-minute video script (`docs/pitch-deck-script.md`, T10.4), and SME discovery summary framework (`T10.2`). |
 
 How we work:
 
