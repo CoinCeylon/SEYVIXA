@@ -96,7 +96,7 @@ export const ArchitectureSection: React.FC = () => {
           </Badge>
           <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[#111118]">
             One infrastructure. <br />
-            <span className="text-[#301934]">Complete AI authority.</span>
+            <span className="text-[#61308C]">Complete AI authority.</span>
           </h2>
           <p className="text-base text-[#707074]">
             Every agent action flows through a deterministic trust pipeline before any real-world effect occurs. Explore each layer below.
@@ -119,7 +119,7 @@ export const ArchitectureSection: React.FC = () => {
                   className={`
                     relative p-3 rounded-xl border text-left transition-all duration-200 group flex flex-col justify-between
                     ${isSelected 
-                      ? 'bg-[#1E1E2D] border-[#301934] shadow-glow' 
+                      ? 'bg-[#1E1E2D] border-[#61308C] shadow-glow' 
                       : 'bg-[#161622] border-[#252538] hover:border-[#404058]'
                     }
                   `}
@@ -129,7 +129,7 @@ export const ArchitectureSection: React.FC = () => {
                     <Icon className={`w-4 h-4 ${isSelected ? 'text-[#9B8CFF]' : 'text-[#707074] group-hover:text-white'}`} color="currentColor" />
                   </div>
                   <div>
-                    <p className="text-[10px] font-mono uppercase tracking-wider text-[#301934] font-semibold">
+                    <p className="text-[10px] font-mono uppercase tracking-wider text-[#61308C] font-semibold">
                       {node.label}
                     </p>
                     <p className="text-xs font-bold text-white truncate mt-0.5">
@@ -147,7 +147,7 @@ export const ArchitectureSection: React.FC = () => {
             {/* Left side: Node summary */}
             <div className="lg:col-span-7 space-y-4">
               <div className="flex items-center gap-3">
-                <span className="px-2.5 py-1 rounded-md text-[11px] font-mono font-semibold bg-[#301934]/20 text-[#9B8CFF] border border-[#301934]/40">
+                <span className="px-2.5 py-1 rounded-md text-[11px] font-mono font-semibold bg-[#61308C]/20 text-[#9B8CFF] border border-[#61308C]/40">
                   LAYER 0{selectedNode + 1} // {architectureNodes[selectedNode].label}
                 </span>
                 <span className="text-xs font-mono text-[#27976B] flex items-center gap-1.5">
@@ -184,8 +184,8 @@ export const ArchitectureSection: React.FC = () => {
               </div>
 
               <div className="space-y-1.5 text-[11px] leading-relaxed">
-                <p><span className="text-[#301934]">struct</span> <span className="text-[#27976B]">AuthorityProof</span> {'{'}</p>
-                <p className="pl-4">agent_id: <span className="text-[#F3EDF5]">"{architectureNodes[selectedNode].title.toLowerCase().replace(/\s+/g, '_')}"</span>,</p>
+                <p><span className="text-[#61308C]">struct</span> <span className="text-[#27976B]">AuthorityProof</span> {'{'}</p>
+                <p className="pl-4">agent_id: <span className="text-[#F4EEFA]">"{architectureNodes[selectedNode].title.toLowerCase().replace(/\s+/g, '_')}"</span>,</p>
                 <p className="pl-4">constraint_mode: <span className="text-[#D99A35]">EnforceStrict</span>,</p>
                 <p className="pl-4">zero_knowledge_verifier: <span className="text-[#27976B]">"midnight_zk_snark"</span>,</p>
                 <p className="pl-4">blockchain_escrow_network: <span className="text-[#9B8CFF]">"cardano_preprod"</span>,</p>

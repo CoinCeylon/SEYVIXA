@@ -31,7 +31,7 @@ export const FeatureSplitSection: React.FC = () => {
             </span>
             <h2 className="t-heading-lg text-[#111118]">
               Ship autonomous agent actions without losing human control. <br />
-              <em className="text-[#301934] not-italic font-normal">Multi-agent, non-escalating, and cryptographically verified.</em>
+              <em className="text-[#61308C] not-italic font-normal">Multi-agent, non-escalating, and cryptographically verified.</em>
             </h2>
             <p className="text-sm text-[#707074] leading-relaxed">
               Instead of issuing static, long-lived API keys, SEYVIXA grants ephemeral Permission Passports. Every delegated subagent operates within mathematically bounded ceilings.
@@ -48,7 +48,7 @@ export const FeatureSplitSection: React.FC = () => {
               </li>
             </ul>
             <div className="pt-2">
-              <a href={consoleUrl("/settlement")} className="inline-flex items-center gap-2 text-sm font-semibold text-[#301934] hover:text-[#221125]">
+              <a href={consoleUrl("/settlement")} className="inline-flex items-center gap-2 text-sm font-semibold text-[#61308C] hover:text-[#4E2572]">
                 <span>Explore Permission Passports</span>
                 <ArrowRight className="w-4 h-4" />
               </a>
@@ -59,7 +59,7 @@ export const FeatureSplitSection: React.FC = () => {
             <div className="bg-white rounded-xl border border-[#E8E8EE] p-6 shadow-subtle space-y-4">
               <div className="flex items-center justify-between pb-3 border-b border-[#F0F0F5]">
                 <div className="flex items-center gap-2.5">
-                  <KeyRound className="w-5 h-5 text-[#301934]" />
+                  <KeyRound className="w-5 h-5 text-[#61308C]" />
                   <span className="text-sm font-bold text-[#111118]">SEYVIXA PERMISSION PASSPORT</span>
                 </div>
                 <Badge variant="success" size="sm" dot>Active Valid</Badge>
@@ -72,7 +72,7 @@ export const FeatureSplitSection: React.FC = () => {
                 </div>
                 <div>
                   <span className="text-[10px] font-mono text-[#707074] block">SPENDING CAP</span>
-                  <span className="font-mono font-bold text-[#301934]">LKR 100,000</span>
+                  <span className="font-mono font-bold text-[#61308C]">LKR 100,000</span>
                 </div>
                 <div>
                   <span className="text-[10px] font-mono text-[#707074] block">DUAL SIGN-OFF</span>
@@ -83,10 +83,10 @@ export const FeatureSplitSection: React.FC = () => {
               <div className="p-3 rounded-lg bg-[#F8F8FC] border border-[#E8E8EE] space-y-1.5">
                 <span className="text-[10px] font-mono uppercase text-[#707074] block">Authorized Scopes</span>
                 <div className="flex flex-wrap gap-1.5">
-                  <span className="px-2 py-0.5 rounded bg-[#F3EDF5] text-[#301934] font-mono text-[10px]">supplier.search</span>
-                  <span className="px-2 py-0.5 rounded bg-[#F3EDF5] text-[#301934] font-mono text-[10px]">quote.compare</span>
-                  <span className="px-2 py-0.5 rounded bg-[#F3EDF5] text-[#301934] font-mono text-[10px]">escrow.initiate</span>
-                  <span className="px-2 py-0.5 rounded bg-[#F3EDF5] text-[#301934] font-mono text-[10px]">invoice.verify</span>
+                  <span className="px-2 py-0.5 rounded bg-[#F4EEFA] text-[#61308C] font-mono text-[10px]">supplier.search</span>
+                  <span className="px-2 py-0.5 rounded bg-[#F4EEFA] text-[#61308C] font-mono text-[10px]">quote.compare</span>
+                  <span className="px-2 py-0.5 rounded bg-[#F4EEFA] text-[#61308C] font-mono text-[10px]">escrow.initiate</span>
+                  <span className="px-2 py-0.5 rounded bg-[#F4EEFA] text-[#61308C] font-mono text-[10px]">invoice.verify</span>
                 </div>
               </div>
 
@@ -139,13 +139,13 @@ export const FeatureSplitSection: React.FC = () => {
             </span>
             <h2 className="t-heading-lg text-[#111118]">
               Inspect every tool invocation before execution occurs. <br />
-              <em className="text-[#301934] not-italic font-normal">Deterministic ALLOW, BLOCK, and APPROVAL gates.</em>
+              <em className="text-[#61308C] not-italic font-normal">Deterministic ALLOW, BLOCK, and APPROVAL gates.</em>
             </h2>
             <p className="text-sm text-[#707074] leading-relaxed">
               Autonomous agents can suffer from hallucinations, prompt injections, or unauthorized privilege drifts. Guardian AI Firewall intercepts requests in-flight, evaluating risk before any network call executes.
             </p>
             <div className="pt-2">
-              <a href={consoleUrl("/trust")} className="inline-flex items-center gap-2 text-sm font-semibold text-[#301934] hover:text-[#221125]">
+              <a href={consoleUrl("/trust")} className="inline-flex items-center gap-2 text-sm font-semibold text-[#61308C] hover:text-[#4E2572]">
                 <span>View Security Center</span>
                 <ArrowRight className="w-4 h-4" />
               </a>
@@ -166,7 +166,7 @@ export const FeatureSplitSection: React.FC = () => {
               DealSwarm allows AI agents to scan catalogs, request quotes, and evaluate warranties across competing suppliers, without giving them the authority to disburse funds unilaterally.
             </p>
             <div className="pt-2">
-              <a href={consoleUrl("/workspace")} className="inline-flex items-center gap-2 text-sm font-semibold text-[#301934] hover:text-[#221125]">
+              <a href={consoleUrl("/workspace")} className="inline-flex items-center gap-2 text-sm font-semibold text-[#61308C] hover:text-[#4E2572]">
                 <span>Open DealSwarm Procurement</span>
                 <ArrowRight className="w-4 h-4" />
               </a>
@@ -184,7 +184,7 @@ export const FeatureSplitSection: React.FC = () => {
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="p-4 rounded-xl bg-white border border-[#301934] shadow-subtle space-y-2">
+                <div className="p-4 rounded-xl bg-white border border-[#61308C] shadow-subtle space-y-2">
                   <Badge variant="lavender" size="sm">RECOMMENDED</Badge>
                   <p className="text-xs font-bold text-[#111118]">Colombo Comfort Seating</p>
                   <p className="text-lg font-extrabold font-mono text-[#27976B]">LKR 94,500</p>

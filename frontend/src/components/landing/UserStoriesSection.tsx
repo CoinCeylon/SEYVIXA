@@ -44,7 +44,7 @@ export const UserStoriesSection: React.FC = () => {
 
             <a 
               href={consoleUrl("/workspace")} 
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#111118] hover:text-[#301934] pt-2"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#111118] hover:text-[#61308C] pt-2"
             >
               <span>Read the story</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -146,7 +146,7 @@ export const UserStoriesSection: React.FC = () => {
         <div className="text-center pt-4">
           <a 
             href={consoleUrl("/workspace")} 
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#111118] hover:text-[#301934] transition-colors"
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#111118] hover:text-[#61308C] transition-colors"
           >
             <span>Check out the rest of our user stories</span>
             <ArrowRight className="w-3.5 h-3.5" />

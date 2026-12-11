@@ -37,7 +37,7 @@ export const RelatedPostsSection: React.FC = () => {
             <span className="t-eyebrow">RESEARCH & UPDATES</span>
             <h2 className="t-heading-lg text-[#111118] mt-1">Latest in SEYVIXA</h2>
           </div>
-          <a href={consoleUrl("/workspace")} className="text-xs font-semibold text-[#301934] hover:underline flex items-center gap-1">
+          <a href={consoleUrl("/workspace")} className="text-xs font-semibold text-[#61308C] hover:underline flex items-center gap-1">
             <span>View all engineering publications</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </a>
@@ -48,14 +48,14 @@ export const RelatedPostsSection: React.FC = () => {
             <Link
               key={idx}
               to={post.link}
-              className="p-6 rounded-2xl bg-[#F8F8FC] border border-[#E8E8EE] hover:border-[#301934] hover:bg-white hover:shadow-card transition-all flex flex-col justify-between space-y-4 group"
+              className="p-6 rounded-2xl bg-[#F8F8FC] border border-[#E8E8EE] hover:border-[#61308C] hover:bg-white hover:shadow-card transition-all flex flex-col justify-between space-y-4 group"
             >
               <div className="space-y-3">
                 <div className="flex items-center justify-between text-[10px] font-mono">
-                  <span className="text-[#301934] font-semibold">{post.badge}</span>
+                  <span className="text-[#61308C] font-semibold">{post.badge}</span>
                   <span className="text-[#9E9EA4]">{post.date}</span>
                 </div>
-                <h3 className="text-sm font-bold text-[#111118] group-hover:text-[#301934] transition-colors leading-snug">
+                <h3 className="text-sm font-bold text-[#111118] group-hover:text-[#61308C] transition-colors leading-snug">
                   {post.title}
                 </h3>
                 <p className="text-xs text-[#707074] leading-relaxed">
@@ -63,7 +63,7 @@ export const RelatedPostsSection: React.FC = () => {
                 </p>
               </div>
 
-              <div className="pt-3 border-t border-[#E8E8EE] flex items-center justify-between text-xs font-semibold text-[#111118] group-hover:text-[#301934]">
+              <div className="pt-3 border-t border-[#E8E8EE] flex items-center justify-between text-xs font-semibold text-[#111118] group-hover:text-[#61308C]">
                 <span>Read technical paper</span>
                 <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
               </div>

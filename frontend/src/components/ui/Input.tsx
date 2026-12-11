@@ -27,7 +27,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
           <input
             ref={ref}
             className={cn(
-              "w-full rounded-lg border border-[#E8E8EE] bg-white px-3.5 py-2 text-sm text-[#111118] placeholder:text-[#9E9EA4] focus:border-[#301934] focus:outline-none focus:ring-2 focus:ring-[#301934]/20 transition-all duration-150 disabled:bg-[#F8F8FC] disabled:cursor-not-allowed",
+              "w-full rounded-lg border border-[#E8E8EE] bg-white px-3.5 py-2 text-sm text-[#111118] placeholder:text-[#9E9EA4] focus:border-[#61308C] focus:outline-none focus:ring-2 focus:ring-[#61308C]/20 transition-all duration-150 disabled:bg-[#F8F8FC] disabled:cursor-not-allowed",
               leftIcon && "pl-9",
               rightIcon && "pr-9",
               error && "border-[#DC5656] focus:border-[#DC5656] focus:ring-[#DC5656]/20",

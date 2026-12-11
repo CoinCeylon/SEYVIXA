@@ -56,7 +56,7 @@ export const HeroSection: React.FC = () => {
         <button
           type="button"
           onClick={() => setIsModalOpen(true)}
-          className="w-full relative rounded-2xl overflow-hidden border border-[#E8E8EE] bg-[#111118] shadow-card group cursor-pointer aspect-video max-h-[640px] focus:outline-none focus:ring-2 focus:ring-[#301934]"
+          className="w-full relative rounded-2xl overflow-hidden border border-[#E8E8EE] bg-[#111118] shadow-card group cursor-pointer aspect-video max-h-[640px] focus:outline-none focus:ring-2 focus:ring-[#61308C]"
           aria-label="Play the full SEYVIXA video"
         >
           <video
@@ -81,7 +81,7 @@ export const HeroSection: React.FC = () => {
           <div className="relative w-full max-w-5xl bg-[#111118] rounded-2xl overflow-hidden border border-[#2B2B3E] shadow-2xl">
             <button
               onClick={() => setIsModalOpen(false)}
-              className="absolute top-4 right-4 z-20 w-9 h-9 rounded-full bg-[#1F1F2E]/90 text-white flex items-center justify-center hover:bg-[#301934] transition-colors"
+              className="absolute top-4 right-4 z-20 w-9 h-9 rounded-full bg-[#1F1F2E]/90 text-white flex items-center justify-center hover:bg-[#61308C] transition-colors"
               aria-label="Close video"
             >
               <X className="w-5 h-5" />
