@@ -65,8 +65,8 @@
 - **Target Customer:** Small-to-medium hospitality and tourism businesses delegating recurring procurement to AI agents.
 - **Payer:** The business owner / general manager.
 - **Revenue Model:**
-  - Tiered SaaS subscription per active workflow / connected agent *[assumptions to validate through interviews]*.
-  - Modest escrow settlement fee for on-chain anchoring and receipt issuance *[to validate]*.
+  - Tiered SaaS subscription per active workflow / connected agent *(interview guide prepared; sample dataset used for development; real SME interviews pending)*.
+  - Modest escrow settlement fee for on-chain anchoring and receipt issuance *(real SME interviews pending)*.
 - **3-Stage Roadmap:** Hosted Web MVP ➔ Agent SDK & Gateway API ➔ Reusable Supplier Credential Network.
 
 ### Slide 9: Honest Boundaries & Governance (Blueprint §13 & §16)
