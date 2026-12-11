@@ -68,8 +68,8 @@ export default function DecisionLog({
         <div>
           <h2 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
             Gateway Policy Decision Log
-            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700 border border-slate-200">
-              {decisions.length} Evaluated Events
+            <span className="text-xs font-normal text-slate-500">
+              · {decisions.length} events
             </span>
           </h2>
           <p className="mt-0.5 text-xs text-slate-500">
@@ -172,21 +172,28 @@ export default function DecisionLog({
                   {/* Decision Badge */}
                   <td className="px-3.5 py-3 whitespace-nowrap">
                     {item.decision === 'ALLOW' && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 border border-emerald-200">
-                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                        ALLOW
+                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700">
+                        <svg className="h-3.5 w-3.5 shrink-0 text-emerald-600" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                          <path d="M3.5 8.5L6.5 11.5L12.5 4.5" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
+                        <span>ALLOW</span>
                       </span>
                     )}
                     {isApproval && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 border border-amber-200">
-                        <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
-                        APPROVAL_REQUIRED
+                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-800">
+                        <svg className="h-3.5 w-3.5 shrink-0 text-amber-600" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                          <circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth="1.5" />
+                          <path d="M8 5V8.5M8 11H8.01" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+                        </svg>
+                        <span>APPROVAL_REQUIRED</span>
                       </span>
                     )}
                     {isDenied && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-bold text-rose-700 border border-rose-200">
-                        <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />
-                        DENY
+                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-rose-700">
+                        <svg className="h-3.5 w-3.5 shrink-0 text-rose-600" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                          <path d="M4.5 4.5L11.5 11.5M11.5 4.5L4.5 11.5" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
+                        </svg>
+                        <span>DENY</span>
                       </span>
                     )}
                   </td>

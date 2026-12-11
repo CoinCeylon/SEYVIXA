@@ -355,19 +355,28 @@ export default function SourceXPanel({ detail, source, onDiscoveryComplete }: So
                       <h4 className="text-sm font-semibold text-slate-900">{cleanText(cand.supplier_name)}</h4>
                       <p className="text-xs text-slate-500">{cleanText(cand.product_name)}</p>
                     </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      <span className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-medium ${stageMeta.tone}`}>
-                        {stageMeta.label}
-                      </span>
+                    <div className="flex items-center gap-2 text-[11px] shrink-0">
+                      <span className="font-medium text-slate-600">{stageMeta.label}</span>
+                      <span className="text-slate-300" aria-hidden="true">·</span>
                       <span
-                        className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-medium ${
+                        className={`inline-flex items-center gap-1 font-medium ${
                           cand.freshness === 'live'
-                            ? 'border-emerald-200/80 bg-emerald-50/70 text-emerald-800'
+                            ? 'text-emerald-700'
                             : cand.freshness === 'cached'
-                              ? 'border-sky-200/80 bg-sky-50/70 text-sky-800'
-                              : 'border-amber-200/80 bg-amber-50/70 text-amber-800'
+                              ? 'text-slate-600'
+                              : 'text-amber-700'
                         }`}
                       >
+                        <span
+                          className={`h-1.5 w-1.5 rounded-full ${
+                            cand.freshness === 'live'
+                              ? 'bg-emerald-500'
+                              : cand.freshness === 'cached'
+                                ? 'bg-slate-400'
+                                : 'bg-amber-500'
+                          }`}
+                          aria-hidden="true"
+                        />
                         {cand.freshness === 'live'
                           ? 'Live Result'
                           : cand.freshness === 'cached'

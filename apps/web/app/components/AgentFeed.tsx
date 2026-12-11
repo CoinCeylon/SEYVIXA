@@ -153,11 +153,15 @@ export default function AgentFeed({
                   />
 
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="inline-flex items-center rounded-full border border-border bg-slate-50 px-2.5 py-0.5 font-mono text-[11px] text-slate-900">
+                    <span className="text-xs font-semibold text-slate-900">
                       {agentName}
                     </span>
 
-                    <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-mono text-[11px] font-medium ${badgeStyle}`}>
+                    <span
+                      className={`inline-flex items-center gap-1.5 text-[11px] font-medium ${
+                        isDenied ? 'text-bad' : isApprovalRequired ? 'text-warn' : 'text-slate-700'
+                      }`}
+                    >
                       <span className={`h-1.5 w-1.5 rounded-full ${dotColor}`} aria-hidden="true" />
                       <span>{evt.decision}</span>
                     </span>
