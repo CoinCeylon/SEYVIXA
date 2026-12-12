@@ -1,6 +1,7 @@
 # Cardano Preprod Live Refund Runbook (Workstream 1)
 
-**Status:** `BLOCKED — needs funded Preprod wallet` (no automated signing mnemonic is stored in `.env` or CI; owner signing uses Lace CIP-30 on Cardano Preprod).  
+**Status:** `BLOCKED — needs funded Preprod wallet + human signature` (no automated signing mnemonic is stored in `.env` or CI; owner signing uses Lace CIP-30 on Cardano Preprod).  
+**Important Honesty Distinction:** A manual validator script (`contracts/cardano/scripts/execute-refund.mjs`) proves the Aiken Plutus V3 validator accepts a refund spend on Preprod, **NOT** that the SEYVIXA Gateway managed the refund end-to-end. Gateway-managed live refund execution remains `BLOCKED` until executed through `POST /api/actions/evaluate` → `POST /api/escrows/:id/refund` → CIP-30 wallet signing → `POST /api/actions/execute` → `tools/verifier` Check 5 `VERIFIED`.  
 **Network:** Cardano **Preprod** testnet ONLY (never Mainnet, never real funds).  
 **Decision Reference:** Proposed `D85` in [`docs/DECISIONS.md`](../DECISIONS.md) (supersedes D45/D71 rigidity for test verification and D72 unpinned fee limit).
 

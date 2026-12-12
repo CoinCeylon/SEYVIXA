@@ -1015,3 +1015,66 @@ describe("T8.3d — Stored real Lace Preprod CIP-30 signData fixture (offline)",
     );
   });
 });
+
+
+describe("WS1B — refund-specific verification path & tamper cases (added; no existing assertion changed)", () => {
+  const verify = (fx: Awaited<ReturnType<typeof makeFixture>>, receipt: unknown = fx.receipt) =>
+    verifyReceipt(receipt as never, fx.receiptKey.fingerprint, {
+      publicKeyDoc: fx.receiptKey.publicKeyDoc,
+      chainReader: fx.chainReader,
+    });
+
+  it("rejects a refund that pays the buyer LESS than locked_lovelace (diverted funds)", async () => {
+    const fx = await makeFixture({ outcome: "refunded" });
+    fx.txMap.set(REFUND_TX_ID, {
+      kind: "ok",
+      status: { status: "confirmed", confirmations: 4, blockHeight: 102 },
+      details: {
+        ...fx.refundDetails,
+        outputs: [{ ...fx.refundDetails.outputs[0]!, lovelace: 1_000_000n }],
+      },
+    });
+    const report = await verify(fx);
+    assert.equal(report.verdict, "REJECTED");
+    assert.equal(report.checks[4]?.status, "fail");
+    assert.match(report.checks[4]?.message ?? "", /at least locked_lovelace to the buyer/);
+  });
+
+  it("accepts a refund paying the buyer exactly or more than locked_lovelace (fee paid from other inputs)", async () => {
+    const fx = await makeFixture({ outcome: "refunded" });
+    fx.txMap.set(REFUND_TX_ID, {
+      kind: "ok",
+      status: { status: "confirmed", confirmations: 4, blockHeight: 102 },
+      details: { ...fx.refundDetails, outputs: [{ ...fx.refundDetails.outputs[0]!, lovelace: 6_000_000n }] },
+    });
+    assert.equal((await verify(fx)).verdict, "VERIFIED");
+  });
+
+  it("refund tx not found -> REJECTED; shallow/unconfirmed -> UNVERIFIABLE (never VERIFIED)", async () => {
+    const missing = await makeFixture({ outcome: "refunded" });
+    missing.txMap.set(REFUND_TX_ID, { kind: "not_found", status: { status: "not_found" } });
+    assert.equal((await verify(missing)).verdict, "REJECTED");
+
+    const shallow = await makeFixture({ outcome: "refunded" });
+    shallow.txMap.set(REFUND_TX_ID, { kind: "not_confirmed_depth", status: { status: "confirmed", confirmations: 0, blockHeight: 102 } });
+    assert.equal((await verify(shallow)).verdict, "UNVERIFIABLE");
+  });
+
+  it("a tampered refund_tx_id in a signed receipt is rejected at Check 1 (signature), without consulting the chain", async () => {
+    const fx = await makeFixture({ outcome: "refunded" });
+    const tampered = structuredClone(fx.receipt) as { chain: { refund_tx_id: string } };
+    tampered.chain.refund_tx_id = "dd".repeat(32);
+    const report = await verify(fx, tampered);
+    assert.equal(report.verdict, "REJECTED");
+    assert.equal(report.checks[0]?.status, "fail");
+  });
+
+  it("flipping outcome released->refunded or refunded->released on a signed receipt is rejected at Check 1", async () => {
+    const fx = await makeFixture({ outcome: "refunded" });
+    const flipped = structuredClone(fx.receipt) as { chain: { outcome: string } };
+    flipped.chain.outcome = "released";
+    const report = await verify(fx, flipped);
+    assert.equal(report.verdict, "REJECTED");
+    assert.equal(report.checks[0]?.status, "fail");
+  });
+});

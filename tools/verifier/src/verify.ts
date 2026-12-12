@@ -952,7 +952,9 @@ export async function verifyReceipt(
             (i) => i.isSpendInput && i.txHash === utxoRef.txHash && i.outputIndex === utxoRef.outputIndex,
           );
         const paysBuyer = refLookup.details.outputs.some(
-          (o) => extractTestnetPaymentKeyHash(o.address) === lockDatum!.buyer,
+          (o) =>
+            o.lovelace >= lockDatum!.lockedAmountLovelace &&
+            extractTestnetPaymentKeyHash(o.address) === lockDatum!.buyer,
         );
         const signedByBuyer = refLookup.details.requiredSigners.includes(lockDatum.buyer);
         const afterDeadline =
@@ -971,7 +973,7 @@ export async function verifyReceipt(
             check: 5,
             name: "Settlement",
             status: "fail",
-            message: "Refund transaction has no output paying the buyer key hash.",
+            message: "Refund transaction has no output paying at least locked_lovelace to the buyer key hash.",
           };
         } else if (!signedByBuyer) {
           check5 = {
