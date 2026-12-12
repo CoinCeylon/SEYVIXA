@@ -51,6 +51,7 @@
   - `GET /api/receipts/:id/verify` *(success path, seeded receipt + local verifier, `200: 1000`)*: **767.0 RPS**, `p50: 25.58 ms`, `p95: 34.58 ms`, `p99: 38.36 ms`
   - `POST /api/approvals` *(rejection path only — unknown `action_id`, `404: 1000`)*: **562.5 RPS**, `p50: 35.54 ms`, `p95: 43.27 ms`, `p99: 54.82 ms` — *early-exit rejection path; **approval success path: not measured***
   - `POST /api/escrows` *(rejection path only — `escrowPrepare` unconfigured, `503: 1000` fail-closed)*: **1,011.1 RPS**, `p50: 18.95 ms`, `p95: 27.25 ms`, `p99: 31.74 ms` — *early-exit unconfigured rejection path; **escrow success path: not measured***
+  - *History:* an earlier benchmark (commit `1e9f5d3`, 2026-12-11) recorded `500: 1000` for this route because `app.ts` then answered a generic 500 when `escrowPrepare` was unset. Commit `3f71798` changed the code to `503 ESCROW_PREPARE_UNAVAILABLE` (test: `escrow-prepare.test.ts`, "returns 503 ... not generic 500") and the benchmark above is the post-fix run. Both numbers were true for their commit; only 503 is true on `main` now. The harness label (`apps/api/scripts/load-benchmark.mjs`) already says 503.
   - **Explicitly not measured:** `POST /api/approvals` success path (full `COSE_Sign1` verification + DB commit) is **not measured**; `POST /api/escrows` success path (unsigned Cardano transaction build) is **not measured**. Do not infer approval or escrow flow performance from the rejection-path numbers above.
   - *Note: Local single-node measurements only — not production multi-region capacity claims.*
 
