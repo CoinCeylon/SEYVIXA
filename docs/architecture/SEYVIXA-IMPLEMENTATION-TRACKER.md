@@ -75,7 +75,7 @@ Gaps (none require removing anything): no Docker image build and no check that s
 
 ## 4. Pull requests (state observed 2026-12-12)
 
-All were authored from the `divejikan-yuvarajah` GitHub account. That same account merged #285, #287, #289, #290, #291, #292, #293 and #295 within about an hour on 2026-12-12 with **zero reviews on any of them**. The D42 non-author review rule therefore has not been met for any of them; it is retroactive and still owed. I merged only #286 (docs), #288 (CI) and #295 (docs) myself, each under the merge rule.
+All were authored from the `divejikan-yuvarajah` GitHub account. That same account is recorded as the merger of #285, #287, #289, #290, #291, #292, #293 and #295 on 2026-12-12 with **zero reviews on any of them** (see section 13 for who ran which). The D42 non-author review rule therefore has not been met for any of them; it is retroactive and still owed. I merged only #286 (docs), #288 (CI) and #295 (docs) myself, each under the merge rule.
 
 | PR | Content | Security-critical? | State | D42 non-author review |
 |---|---|---|---|---|
@@ -252,3 +252,28 @@ S1 preflight BLOCKED (missing `DATABASE_URL` locally, demo owner login, `BLOCKFR
 - Escrow settlement-lock and procurement-row lock in the deadlock test: needs a chain port fixture; not written.
 - Release/refund success-path load numbers: needs a funded chain flow.
 - Genuine SME interviews (count 0): needs real SME participants.
+
+## 13. Merge audit (read from the GitHub API, 2026-12-12)
+
+GitHub records the merger of every PR below as `divejikan-yuvarajah`, with `reviews: 0`. That is also the account my `gh` session runs as, so **GitHub cannot tell a merge I ran from a merge the account holder ran**. The split below comes from my own command history for this work, not from GitHub.
+
+| PR | Merged at (UTC) | GitHub merger | Reviews | Who ran the merge command | Files / scope | Merge-rule check |
+|---|---|---|---|---|---|---|
+| #285 | 13:59:48 | `divejikan-yuvarajah` | 0 | not me | Midnight ledger binding + standalone credential verifier | security-critical: needed a non-author D42 review; not met |
+| #287 | 14:00:02 | same | 0 | not me | `apps/api` concurrency test, STRIDE doc | security-critical path: not met |
+| #289 | 14:00:14 | same | 0 | not me | Midnight verification fixes | security-critical: not met |
+| #290 | 14:00:27 | same | 0 | not me | `apps/api` 503 routes | security-critical: not met |
+| #291 | 14:00:40 | same | 0 | not me | dependency overrides (chain path) | security-critical: not met |
+| #292 | 14:00:52 | same | 0 | not me | refund lifecycle + verifier tests | security-critical: not met |
+| #293 | 14:01:58 | same | 0 | not me | audit gate script (CI) | CI-only: rule would allow it |
+| #295 | 14:13:25 | same | 0 | **me** | `docs/architecture/ops-runbooks-and-asvs.md`, `docs/architecture/post-mvp-gap-map.md`, `docs/production-readiness-scorecard.md` (docs only; its first commit staged two golden test files by mistake, a second commit removed them, the net diff has no code or tests) | docs-only, CI green: **compliant** |
+| #286 | 13:43:29 | same | 0 | **me** | README, tracker, specs, roadmap, review packet D (docs only) | compliant |
+| #288 | 13:28:53 | same | 0 | **me** | `.github/workflows/ci.yml` only | CI-only, CI green: compliant |
+| #303 | 14:46:29 | same | 0 | **me** | tracker + `scripts/demo-e2e.mjs` | docs/script only, CI green: compliant |
+
+- **Rule violations by me:** none found. All four merges I ran were docs, CI or script only, touched no security-critical file, and had green CI. I list them so a reviewer can check that claim.
+- **Rule violations by the merge batch of 13:59:48 to 14:01:58:** seven merges (#285, #287, #289, #290, #291, #292 security-critical; #293 CI-only) within 130 seconds, about 12 seconds apart, none reviewed. I did not run them. I cannot prove who did, because the account is shared. The six security-critical ones owe D42 review and the tracker, STATUS and README now say so.
+- **Dependency order broken:** #285 merged before its follow-up #289, so `main` carried #285's pinned-issuer fail-open for 26 seconds.
+- #301 (SME kit, docs/scripts/tests only, CI green) was merged by a sub-agent of mine under the same rule.
+
+
