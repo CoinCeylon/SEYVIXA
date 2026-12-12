@@ -19,7 +19,7 @@ export const LatestChangelogSection: React.FC = () => {
             <a href={consoleUrl("/settlement")} className="group space-y-3 block">
               <div className="w-full rounded-2xl overflow-hidden border border-[#2B2B3E] bg-[#161722] shadow-card aspect-[16/10] flex items-center justify-center transition-all group-hover:border-[#61308C]">
                 <img
-                  src="https://static.cube.dev/blog/2026/11/apps-in-cube/cover.png"
+                  src="/covers/seyvixa-apps.png"
                   alt="Introducing SEYVIXA Apps"
                   className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
                   loading="lazy"
@@ -39,7 +39,7 @@ export const LatestChangelogSection: React.FC = () => {
             <a href={consoleUrl("/trust")} className="group space-y-3 block">
               <div className="w-full rounded-2xl overflow-hidden border border-[#2B2B3E] bg-[#161722] shadow-card aspect-[16/10] flex items-center justify-center transition-all group-hover:border-[#61308C]">
                 <img
-                  src="https://static.cube.dev/blog/2026/11/cube-in-chatgpt/cover-v2.png"
+                  src="/covers/seyvixa-chatgpt.png"
                   alt="SEYVIXA in ChatGPT"
                   className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
                   loading="lazy"
