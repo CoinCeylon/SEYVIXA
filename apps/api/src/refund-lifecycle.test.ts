@@ -267,4 +267,51 @@ describe("WS1 — Refund Lifecycle State Machine (Unit & Transition Matrix)", ()
     assert.equal(MAX_ESCROW_TX_FEE_LOVELACE, 5_000_000n);
     assert.equal(typeof inspectForTransition, "function");
   });
+
+  it("rejects wrong refund destination and fee-cap breach cleanly without leaving a stuck state", () => {
+    const buyerKeyHash = "aa".repeat(28);
+    const attackerKeyHash = "bb".repeat(28);
+    const initial = createInitialRefundState({
+      procurementId: "40000000-0000-4000-8000-000000000099",
+      escrowUtxoRef: `${"11".repeat(32)}#0`,
+      refundDeadlineIso: "2026-12-01T00:00:00.000Z",
+      provenance: "EMULATED",
+      expectedBuyerKeyHash: buyerKeyHash,
+      now: new Date("2026-12-02T00:00:00.000Z"),
+    });
+    assert.equal(initial.stage, "REFUND_ELIGIBLE");
+
+    const wrongDest = advanceRefundState(initial, {
+      target: "TX_BUILT",
+      reason: "Attempt refund to wrong address",
+      unsignedTxCbor: "84a400",
+      validUntilIso: "2026-12-02T01:00:00.000Z",
+      feeLovelace: 300_000n,
+      destinationKeyHash: attackerKeyHash,
+    });
+    assert.equal(wrongDest.ok, false);
+    if (!wrongDest.ok) assert.equal(wrongDest.code, "WRONG_DESTINATION");
+
+    const highFee = advanceRefundState(initial, {
+      target: "TX_BUILT",
+      reason: "Attempt refund above fee cap",
+      unsignedTxCbor: "84a400",
+      validUntilIso: "2026-12-02T01:00:00.000Z",
+      feeLovelace: MAX_ESCROW_TX_FEE_LOVELACE + 1n,
+      destinationKeyHash: buyerKeyHash,
+    });
+    assert.equal(highFee.ok, false);
+    if (!highFee.ok) assert.equal(highFee.code, "FEE_EXCEEDS_CAP");
+
+    const built = advanceRefundState(initial, {
+      target: "TX_BUILT",
+      reason: "Valid buyer refund build",
+      unsignedTxCbor: "84a400",
+      validUntilIso: "2026-12-02T01:00:00.000Z",
+      feeLovelace: 300_000n,
+      destinationKeyHash: buyerKeyHash,
+    });
+    assert.equal(built.ok, true);
+    if (built.ok) assert.equal(built.state.stage, "TX_BUILT");
+  });
 });
