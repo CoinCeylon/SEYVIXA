@@ -12,6 +12,22 @@ export interface SecurityAlertEvent {
   readonly created_at: string;
   /** Optional safe display label for the target (e.g. "payroll.csv" or "Supplier C"). Never raw secrets. */
   readonly safe_target?: string;
+  /** Set when the denial came from an owner-configured budget limit (1C, env config). Never set by an LLM. */
+  readonly limit_source?: "OWNER_CONFIGURED";
+  readonly limit_kind?: "MONTHLY" | "PER_TRANSACTION";
+}
+
+const OWNER_LIMIT_ACTION = /^BUDGET_RESERVE:OWNER_CONFIGURED:(MONTHLY|PER_TRANSACTION)$/;
+
+/**
+ * Honest label for a denial that came from an owner-configured limit. Reads the explicit fields, or the gateway's
+ * policy-event action (`BUDGET_RESERVE:OWNER_CONFIGURED:<kind>`) that the decision log already carries.
+ */
+export function ownerLimitLabel(event: SecurityAlertEvent): string | null {
+  const fromAction = OWNER_LIMIT_ACTION.exec(event.action_type)?.[1];
+  const kind = event.limit_source === "OWNER_CONFIGURED" ? event.limit_kind : fromAction;
+  if (kind !== "MONTHLY" && kind !== "PER_TRANSACTION") return null;
+  return `Limit set by owner configuration (${kind === "MONTHLY" ? "monthly" : "per transaction"})`;
 }
 
 const REASON_TRANSLATIONS: Record<
@@ -204,6 +220,9 @@ export default function SecurityNotificationCenter({
                 <p className="mt-1.5 text-sm leading-relaxed">{msg.body}</p>
                 {ev.safe_target && (
                   <p className="mt-1 text-xs opacity-80">Target: {ev.safe_target}</p>
+                )}
+                {ownerLimitLabel(ev) && (
+                  <p className="mt-1 text-xs opacity-80">{ownerLimitLabel(ev)}</p>
                 )}
               </li>
             );
