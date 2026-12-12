@@ -9,8 +9,7 @@ import { describeGatewayError } from '../../lib/gateway-status';
 import { resolveSection, type TrustSection } from '../../lib/journey';
 import { TrustData } from '../components/PermissionsTable';
 import TrustArenaSummary from '../components/TrustArenaSummary';
-import ApprovalPanel from '../components/ApprovalPanel';
-import PlainLanguageApprovalSummary from '../components/PlainLanguageApprovalSummary';
+import TrustApprovalSection from '../components/TrustApprovalSection';
 import ActionTwinPanel from '../components/ActionTwinPanel';
 import QuoteShieldPanel from '../components/QuoteShieldPanel';
 import {
@@ -193,48 +192,15 @@ function TrustPageInner() {
           <>
             {activeSection === 'approval' && (
               <>
-                {(() => {
-                  const activeQuote =
-                    procurementDetail?.quotes.find((q) => q.id === selectedQuoteId) ??
-                    procurementDetail?.quotes[0];
-                  const qData = (activeQuote?.quote_data ?? {}) as Record<string, unknown>;
-                  const itemLabel =
-                    typeof qData.item === 'string' && qData.item.trim().length > 0
-                      ? `${typeof qData.quantity === 'number' ? `${qData.quantity} × ` : ''}${qData.item}`
-                      : procurementDetail?.procurement.description ?? 'Active procurement order';
-                  const lkrVal =
-                    typeof qData.total_lkr === 'string' || typeof qData.total_lkr === 'number'
-                      ? String(qData.total_lkr)
-                      : String(procurementDetail?.procurement.budget ?? '0.00');
-                  return (
-                    <PlainLanguageApprovalSummary
-                      itemSummary={itemLabel}
-                      supplierName={
-                        activeQuote
-                          ? `Supplier ${activeQuote.supplier_id.slice(0, 8)}`
-                          : 'Selected supplier'
-                      }
-                      simulatedLkrAmount={lkrVal}
-                      escrowTestAda="10.00"
-                      isSimulatedPreview={dataSource !== 'api'}
-                    />
-                  );
-                })()}
-
-                <section aria-label="Purchase Approval">
-                  <ApprovalPanel
-                    procurementId={procurementDetail?.procurement.id ?? activeProcurementId}
-                    quotes={procurementDetail?.quotes}
-                    selectedQuoteBinding={
-                      procurementDetail?.quote_authenticity?.find((q) => q.quote_id === selectedQuoteId) ?? null
-                    }
-                    quoteId={selectedQuoteId}
-                    onSelectQuoteId={setSelectedQuoteId}
-                    onEvaluatedActionId={setEvaluatedActionId}
-                    isMockSource={dataSource !== 'api'}
-                    isLoading={isLoading}
-                  />
-                </section>
+                <TrustApprovalSection
+                  procurementDetail={procurementDetail}
+                  activeProcurementId={activeProcurementId}
+                  selectedQuoteId={selectedQuoteId}
+                  onSelectQuoteId={setSelectedQuoteId}
+                  onEvaluatedActionId={setEvaluatedActionId}
+                  isMockSource={dataSource !== 'api'}
+                  isLoading={isLoading}
+                />
 
                 {/* Quick links to supporting trust views */}
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

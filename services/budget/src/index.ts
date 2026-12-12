@@ -23,7 +23,9 @@ export {
   type LedgerTransitionResult,
 } from "./ledger.ts";
 export {
+  DEFAULT_FX_PLAN,
   DEFAULT_MAX_RATE_AGE_MS,
+  FX_PLAN_CADENCE_MS,
   MINOR_UNIT_SCALE,
   addMoney,
   authorizeSpendWithRate,
@@ -35,9 +37,11 @@ export {
   money,
   parseDecimalRate,
   parseDecimalToMinorUnits,
+  resolveFxStalenessConfig,
   subMoney,
   sumReservationTotals,
   type CurrencyCode,
+  type FxPlan,
   type Money,
   type RateLookupResult,
   type RatePair,

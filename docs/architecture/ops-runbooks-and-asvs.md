@@ -44,12 +44,14 @@
   - Container: `seyvixa-db-1`, source DB: `seyvixa_hardening_test` (11 migrations, **32 public tables**)
   - Dump size: `402,200 bytes` (`291 ms`), Restore into disposable DB: `815 ms`, Total: `1,692 ms`
   - Result: **PASS** (exact 32/32 table parity verified, disposable DB dropped cleanly).
-- **Local HTTP Load Benchmark (`node apps/api/scripts/load-benchmark.mjs`, 120 requests @ concurrency 15, single-node Windows + Docker PostgreSQL against real `buildApp`):**
-  - `GET /healthz`: **1,861.4 RPS**, `p50: 5.44 ms`, `p95: 20.07 ms`, `p99: 22.26 ms`, `0 unexpected`
-  - `GET /readyz` (real DB `SELECT 1`): **1,347.1 RPS**, `p50: 8.40 ms`, `p95: 32.44 ms`, `p99: 34.88 ms`, `0 unexpected`
-  - `POST /api/approvals` (owner auth + validation/DB path): **980.1 RPS**, `p50: 14.72 ms`, `p95: 19.88 ms`, `p99: 21.87 ms`, `0 unexpected`
-  - `POST /api/escrows` (owner auth + prepare/DB path): **1,425.1 RPS**, `p50: 10.28 ms`, `p95: 14.17 ms`, `p99: 15.27 ms`, `0 unexpected`
-  - `GET /api/receipts/:id/verify` (owner auth + DB lookup path): **1,434.5 RPS**, `p50: 9.74 ms`, `p95: 16.06 ms`, `p99: 16.72 ms`, `0 unexpected`
+- **Local HTTP Load Benchmark (`node apps/api/scripts/load-benchmark.mjs`, 1,000 requests/route @ concurrency 20, single-node Windows + Docker PostgreSQL against real `buildApp`, 2026-12-12T00:19Z):**
+  - `GET /healthz` *(success path, `200: 1000`)*: **3,792.5 RPS**, `p50: 4.27 ms`, `p95: 9.90 ms`, `p99: 25.37 ms`
+  - `GET /readyz` *(success path, real DB `SELECT 1`, `200: 1000`)*: **2,759.4 RPS**, `p50: 6.51 ms`, `p95: 11.73 ms`, `p99: 23.67 ms`
+  - `GET /api/procurements/:id` *(success path, seeded valid procurement, `200: 1000`)*: **352.8 RPS**, `p50: 58.70 ms`, `p95: 75.07 ms`, `p99: 92.24 ms`
+  - `GET /api/receipts/:id/verify` *(success path, seeded receipt + local verifier, `200: 1000`)*: **767.0 RPS**, `p50: 25.58 ms`, `p95: 34.58 ms`, `p99: 38.36 ms`
+  - `POST /api/approvals` *(rejection path only — unknown `action_id`, `404: 1000`)*: **562.5 RPS**, `p50: 35.54 ms`, `p95: 43.27 ms`, `p99: 54.82 ms` — *early-exit rejection path; **approval success path: not measured***
+  - `POST /api/escrows` *(rejection path only — `escrowPrepare` unconfigured, `503: 1000` fail-closed)*: **1,011.1 RPS**, `p50: 18.95 ms`, `p95: 27.25 ms`, `p99: 31.74 ms` — *early-exit unconfigured rejection path; **escrow success path: not measured***
+  - **Explicitly not measured:** `POST /api/approvals` success path (full `COSE_Sign1` verification + DB commit) is **not measured**; `POST /api/escrows` success path (unsigned Cardano transaction build) is **not measured**. Do not infer approval or escrow flow performance from the rejection-path numbers above.
   - *Note: Local single-node measurements only — not production multi-region capacity claims.*
 
 ---

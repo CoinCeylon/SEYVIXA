@@ -930,7 +930,12 @@ export function buildApp(options: AppOptions): FastifyInstance {
     if (ownerId === null) return reply.code(401).send({ error: "UNAUTHENTICATED" });
     const body = escrowPrepareBodySchema.safeParse(request.body);
     if (!body.success) return reply.code(400).send({ error: "INVALID_REQUEST" });
-    if (options.escrowPrepare === undefined) return reply.code(500).send({ error: "INTERNAL_ERROR" });
+    if (options.escrowPrepare === undefined) {
+      return reply.code(503).send({
+        error: "ESCROW_PREPARE_UNAVAILABLE",
+        message: "Escrow preparation is not configured on this server.",
+      });
+    }
     const result = await prepareEscrowLock(db, ownerId, body.data.action_id.toLowerCase(), options.escrowPrepare, now());
     if (!result.ok) return reply.code(result.status).send({ error: result.error });
     request.log.info({ event: "escrow_lock_prepared", owner_id: ownerId, action_id: result.action_id }, "escrow lock prepared");
@@ -949,7 +954,12 @@ export function buildApp(options: AppOptions): FastifyInstance {
     const params = paramsSchema.safeParse(request.params);
     const body = escrowPrepareBodySchema.safeParse(request.body);
     if (!params.success || !body.success) return reply.code(400).send({ error: "INVALID_REQUEST" });
-    if (options.escrowPrepare === undefined) return reply.code(500).send({ error: "INTERNAL_ERROR" });
+    if (options.escrowPrepare === undefined) {
+      return reply.code(503).send({
+        error: "ESCROW_PREPARE_UNAVAILABLE",
+        message: "Escrow preparation is not configured on this server.",
+      });
+    }
     const result = await prepareEscrowRelease(
       db,
       ownerId,
@@ -975,7 +985,12 @@ export function buildApp(options: AppOptions): FastifyInstance {
     const params = paramsSchema.safeParse(request.params);
     const body = escrowPrepareBodySchema.safeParse(request.body);
     if (!params.success || !body.success) return reply.code(400).send({ error: "INVALID_REQUEST" });
-    if (options.escrowPrepare === undefined) return reply.code(500).send({ error: "INTERNAL_ERROR" });
+    if (options.escrowPrepare === undefined) {
+      return reply.code(503).send({
+        error: "ESCROW_PREPARE_UNAVAILABLE",
+        message: "Escrow preparation is not configured on this server.",
+      });
+    }
     const result = await prepareEscrowRefund(
       db,
       ownerId,

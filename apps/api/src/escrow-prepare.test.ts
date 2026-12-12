@@ -570,4 +570,48 @@ describe("T7.6 — Escrow prepare endpoints (POST /api/escrows, /:id/release, /:
       await app.close();
     }
   });
+
+  it("returns 503 ESCROW_PREPARE_UNAVAILABLE (not generic 500) when escrowPrepare is unconfigured", async () => {
+    const app = buildApp({
+      db: makeFakeDb([]),
+      ownerId: OWNER_A,
+      ownerLogin: { login: "owner@example.com", password: "test-password-123" },
+      integrityKey: "test-integrity-key",
+      secureCookie: false,
+      logger: false,
+    });
+    const cookie = await loginAndGetCookie(app);
+
+    const lockRes = await app.inject({
+      method: "POST",
+      url: "/api/escrows",
+      headers: { cookie },
+      payload: { action_id: LOCK_ACTION_ID },
+    });
+    assert.equal(lockRes.statusCode, 503);
+    assert.deepEqual(lockRes.json(), {
+      error: "ESCROW_PREPARE_UNAVAILABLE",
+      message: "Escrow preparation is not configured on this server.",
+    });
+
+    const releaseRes = await app.inject({
+      method: "POST",
+      url: `/api/escrows/${PROCUREMENT_ID}/release`,
+      headers: { cookie },
+      payload: { action_id: RELEASE_ACTION_ID },
+    });
+    assert.equal(releaseRes.statusCode, 503);
+    assert.equal(releaseRes.json().error, "ESCROW_PREPARE_UNAVAILABLE");
+
+    const refundRes = await app.inject({
+      method: "POST",
+      url: `/api/escrows/${PROCUREMENT_ID}/refund`,
+      headers: { cookie },
+      payload: { action_id: REFUND_ACTION_ID },
+    });
+    assert.equal(refundRes.statusCode, 503);
+    assert.equal(refundRes.json().error, "ESCROW_PREPARE_UNAVAILABLE");
+
+    await app.close();
+  });
 });
