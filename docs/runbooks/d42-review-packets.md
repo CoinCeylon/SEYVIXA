@@ -57,3 +57,39 @@
   - Date: `________________`
   - Reviewed Commit: `________________`
   - Decision (`APPROVED` / `CHANGES_REQUESTED`): `________________`
+
+---
+
+## Packet C — Post-MVP Hardening Merged Code (`73b92cf..02d836b`: WS1 Refund/Chain, WS2 Midnight Issuer, WS4 LKR RateProvider)
+
+> **Important:** PR #265 (`6e83de8`) and follow-up split PRs #267–#271 were self-merged into `development` without a non-author D42 human review or Abdul's D85 approval. Reviewers must inspect the **merged commit range `73b92cf..02d836b`** (plus this follow-up remediation PR), **not** closed PRs. No release tag may be created until this sign-off is recorded.
+
+- **Assigned Non-Author Reviewers:** Afnan (WS1 Cardano refund/chain & WS2 Midnight issuer/verifier scope) and Abdul (WS4 LKR `RateProvider`/BigInt money math & D85 approval)
+- **Status:** `PENDING NAMED-HUMAN SIGN-OFF`
+- **Merged Commit Range to Inspect:** `git diff 73b92cf..02d836b`
+  - **WS1 (Refund Lifecycle, Fee Cap & Concurrency):** introduced in `6e83de8` (PR #265; PR #267 `9a4ece9` had 0 net diff):
+    - `apps/api/src/refund-lifecycle.ts`
+    - `apps/api/src/refund-lifecycle.test.ts`
+    - `apps/api/src/chain-actions.ts`
+    - `apps/api/committed-tests/refund-concurrency.test.ts`
+    - `docs/runbooks/cardano-live-refund-runbook.md`
+  - **WS2 (Midnight Ed25519 Issuer & Verifier Scope Honesty):** introduced in `6e83de8` (PR #265) and scope callout finalized in `1be9547` (PR #268):
+    - `apps/api/src/midnight-issuer.ts`
+    - `apps/api/src/midnight-issuer.test.ts`
+    - `docs/runbooks/midnight-real-issuer-runbook.md`
+    - `tools/verifier/TRUST_MODEL.md`
+    - `README.md`
+  - **WS4 (Fail-Closed LKR RateProvider & BigInt Money Math):** introduced in `6e83de8` (PR #265; PR #269 `a419d00` had 0 net diff):
+    - `services/budget/src/rate-provider.ts`
+    - `services/budget/src/rate-provider.test.ts`
+    - `services/budget/src/index.ts`
+    - `docs/architecture/lkr-rate-provider.md`
+- **CI Coverage Note at Merge Time:** Every PR (#265, #267–#271) had a passing `integrity-and-tests` run before merge, **but** that workflow did not yet run `@seyvixa/api`, `@seyvixa/budget`, `@seyvixa/chain`, or `next build --webpack`. Those suites have now been added to `.github/workflows/ci.yml` with a PostgreSQL service container in the follow-up remediation PR.
+- **Security Checklist:**
+  - [ ] WS1: `refund-lifecycle.ts` and `chain-actions.ts` preserve D45/D71/D72, enforce PostgreSQL row locks (`SELECT ... FOR UPDATE`), prevent double-refund / release-vs-refund races, and never claim live Preprod refund execution without on-chain evidence.
+  - [ ] WS2: `midnight-issuer.ts` keeps real Ed25519 signing isolated from Level 1 claims, fails closed when keys are missing/revoked, and `tools/verifier/TRUST_MODEL.md` + `README.md` clearly state that `tools/verifier` does NOT independently verify Midnight proofs.
+  - [ ] WS4: `rate-provider.ts` uses zero floats (BigInt minor units & rationals only), fails closed on missing key / HTTP error / timeout / stale rate, warns when configured plan and staleness threshold disagree, and treats free-tier keys as demo-only.
+  - [ ] D85 proposed decision record reviewed and explicitly approved or revised by Abdul.
+- **Human Sign-Off (leave blank until reviewed):**
+  - Reviewer (Afnan — WS1/WS2): `________________` | Date: `________________` | Commit: `________________` | Decision: `________________`
+  - Reviewer (Abdul — WS4/D85): `________________` | Date: `________________` | Commit: `________________` | Decision: `________________`
