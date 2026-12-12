@@ -53,6 +53,8 @@ export interface ChainTxDetails {
   readonly inputs: readonly ChainTxInput[];
   readonly outputs: readonly ChainTxOutput[];
   readonly requiredSigners: readonly string[];
+  // Transaction fee in lovelace from Blockfrost `fees`; null/absent when the indexer did not report a valid integer.
+  readonly feeLovelace?: bigint | null;
 }
 
 export type ChainTxLookupResult =
@@ -521,6 +523,9 @@ export function createBlockfrostChainReader(deps: {
         }
       }
 
+      const feesRaw = txRes.body.fees;
+      const feeLovelace = typeof feesRaw === "string" && /^\d+$/.test(feesRaw) ? BigInt(feesRaw) : null;
+
       return {
         kind: "ok",
         status,
@@ -531,6 +536,7 @@ export function createBlockfrostChainReader(deps: {
           inputs,
           outputs,
           requiredSigners,
+          feeLovelace,
         },
       };
     },
