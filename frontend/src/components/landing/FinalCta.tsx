@@ -16,7 +16,7 @@ export const FinalCta: React.FC = () => {
         {/* Action Buttons: Matching Screenshot exactly */}
         <div className="flex flex-wrap items-center justify-center gap-3">
           <a 
-            href={consoleUrl("/workspace")} 
+            href={consoleUrl("/login?mode=signup")} 
             className="px-5 py-2.5 bg-white text-[#111118] rounded-lg text-sm font-semibold hover:bg-[#F0F0F5] transition-all shadow-xs"
           >
             Get started

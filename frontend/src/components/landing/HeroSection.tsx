@@ -42,7 +42,7 @@ export const HeroSection: React.FC = () => {
 
         {/* Buttons Row (Matching Cube.dev buttons exactly) */}
         <div className="flex flex-wrap items-center gap-3 pt-1">
-          <a href={consoleUrl("/workspace")} className="cube-btn-primary">
+          <a href={consoleUrl("/login?mode=signup")} className="cube-btn-primary">
             Get started
           </a>
           <a href="#diagram" className="cube-btn-secondary">

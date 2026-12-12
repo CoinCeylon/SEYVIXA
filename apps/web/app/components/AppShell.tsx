@@ -89,6 +89,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
     email: string | null;
     role: string;
   } | null>(null);
+  const [authStatus, setAuthStatus] = useState<'checking' | 'authenticated' | 'unauthenticated'>('checking');
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
 
@@ -126,12 +127,20 @@ export default function AppShell({ children }: { children: ReactNode }) {
             email: typeof data.email === 'string' ? data.email : null,
             role: typeof data.role === 'string' ? data.role : 'owner',
           });
+          setAuthStatus('authenticated');
         } else {
           setSessionUser(null);
+          setAuthStatus('unauthenticated');
+          const nextPath = pathname && pathname.startsWith('/') ? pathname : '/workspace';
+          window.location.replace(`/login?next=${encodeURIComponent(nextPath)}`);
         }
       })
       .catch(() => {
-        if (active) setSessionUser(null);
+        if (!active) return;
+        setSessionUser(null);
+        setAuthStatus('unauthenticated');
+        const nextPath = pathname && pathname.startsWith('/') ? pathname : '/workspace';
+        window.location.replace(`/login?next=${encodeURIComponent(nextPath)}`);
       });
     return () => {
       active = false;
@@ -161,6 +170,19 @@ export default function AppShell({ children }: { children: ReactNode }) {
   // Auth pages render full-screen without console sidebar/topbar chrome.
   if (pathname === '/login' || pathname.startsWith('/login/')) {
     return <>{children}</>;
+  }
+
+  // Enforce authentication before rendering any dashboard screen.
+  if (authStatus !== 'authenticated') {
+    return (
+      <div className="min-h-screen bg-[#1E1E24] text-[#F4F4F8] flex flex-col items-center justify-center gap-3 px-6">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/logo.png" alt="" aria-hidden="true" className="h-9 w-9 rounded-md" />
+        <p className="text-xs font-medium text-[#A4A4B0]">
+          {authStatus === 'unauthenticated' ? 'Redirecting to sign in…' : 'Verifying session…'}
+        </p>
+      </div>
+    );
   }
 
   const toggleGroup = (id: NavGroupId) => {
