@@ -81,6 +81,10 @@ jobs:
         run: |
           pnpm audit --json > /tmp/audit.json || true
           node -e 'const j=JSON.parse(require("fs").readFileSync("/tmp/audit.json","utf8"));console.log("audit severities:",JSON.stringify(j.metadata?.vulnerabilities??{}))'
+      - name: Dependency audit gate (fails on any high or critical advisory not in the time-boxed allowlist)
+        run: |
+          node --test scripts/audit-gate.test.mjs
+          node scripts/audit-gate.mjs
       - name: Generate CycloneDX SBOM (must succeed)
         run: |
           pnpm sbom --sbom-format cyclonedx > /tmp/sbom.cdx.json
