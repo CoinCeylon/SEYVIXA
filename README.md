@@ -21,11 +21,11 @@
 </p>
 
 <p align="center">
-  <a href="#10-live-testnet-transaction-evidence"><img src="https://img.shields.io/badge/Cardano-Preprod%20Live%20Verified-06B6D4?style=for-the-badge&logo=cardano&logoColor=white&labelColor=0F172A" alt="Cardano Preprod Live Verified" /></a>
-  <a href="#10-live-testnet-transaction-evidence"><img src="https://img.shields.io/badge/Midnight-Preview%20Level%201%20(simulated%20issuer)-7C3AED?style=for-the-badge&labelColor=0F172A" alt="Midnight Preview Level 1, simulated issuer" /></a>
-  <a href="#13-testing-and-verification-results"><img src="https://img.shields.io/badge/Automated%20Tests-see%20Section%2013-10B981?style=for-the-badge&labelColor=0F172A" alt="Automated tests: see Section 13" /></a>
-  <a href="#12-security-architecture-and-threat-protection"><img src="https://img.shields.io/badge/Receipts-6%2F6%20Verified%20v0-0891B2?style=for-the-badge&labelColor=0F172A" alt="Receipts 6/6 Verified v0" /></a>
-  <a href="#20-license"><img src="https://img.shields.io/badge/License-Apache%202.0-61308C?style=for-the-badge&labelColor=0F172A" alt="Apache 2.0 License" /></a>
+  <a href="#live-testnet-transaction-evidence"><img src="https://img.shields.io/badge/Cardano-Preprod%20Live%20Verified-06B6D4?style=for-the-badge&logo=cardano&logoColor=white&labelColor=0F172A" alt="Cardano Preprod Live Verified" /></a>
+  <a href="#live-testnet-transaction-evidence"><img src="https://img.shields.io/badge/Midnight-Preview%20Level%201%20(simulated%20issuer)-7C3AED?style=for-the-badge&labelColor=0F172A" alt="Midnight Preview Level 1, simulated issuer" /></a>
+  <a href="#testing-and-verification-results"><img src="https://img.shields.io/badge/Automated%20Tests-see%20testing%20section-10B981?style=for-the-badge&labelColor=0F172A" alt="Automated tests: see the testing section" /></a>
+  <a href="#security-architecture-and-threat-protection"><img src="https://img.shields.io/badge/Receipts-6%2F6%20Verified%20v0-0891B2?style=for-the-badge&labelColor=0F172A" alt="Receipts 6/6 Verified v0" /></a>
+  <a href="#license"><img src="https://img.shields.io/badge/License-Apache%202.0-61308C?style=for-the-badge&labelColor=0F172A" alt="Apache 2.0 License" /></a>
 </p>
 
 <p align="center">
@@ -58,14 +58,14 @@
 <!-- 3. DEMO VIDEO, LIVE APPLICATION & EVIDENCE LINKS                          -->
 <!-- ========================================================================= -->
 
-## 3. Demo, Live Application & Judge Evidence Hub
+## Demo, Live Application & Judge Evidence Hub
 
 Judges can evaluate the complete technical proof—from live Cardano Preprod and Midnight Preview transactions to offline cryptographic receipt verification—directly from the links below.
 
 | Resource | Status | Access / Reference |
 |---|---|---|
 | **Demo Video (Narrated Walkthrough)** | Pending final narrated export | Script & shot plan: [`docs/pitch-deck-script.md`](docs/pitch-deck-script.md) · [`docs/runbooks/demo-storyboard-and-release-checklist.md`](docs/runbooks/demo-storyboard-and-release-checklist.md) · Uninterrupted 7-stage Chrome walkthrough verified 11 Dec 2026 (`docs/STATUS.md`) |
-| **Live Full-Stack Application** | Local deployment (no public cloud URL) | Console (`http://localhost:3000`) & Marketing Site (`http://localhost:5173`) via Docker Compose + Node 26 — see [Section 15: Quick-Start](#15-quick-start-installation-guide) |
+| **Live Full-Stack Application** | Local deployment (no public cloud URL) | Console (`http://localhost:3000`) & Marketing Site (`http://localhost:5173`) via Docker Compose + Node 26 — see [Quick-Start](#quick-start-installation-guide) |
 | **Cardano Preprod Escrow Proof (DV4)** | Live & Confirmed | [`docs/evidence/DV4-live-preprod-proof.md`](docs/evidence/DV4-live-preprod-proof.md) · [Lock Tx `39ca871d...`](https://preprod.cardanoscan.io/transaction/39ca871de9e009a17ed4ccd15ecb1c5539a25c33b0cf8aae86745e7ce382c48a) · [Release Tx `fe1d7ee8...`](https://preprod.cardanoscan.io/transaction/fe1d7ee8721c8cff3b91b11846081ac331dba1bb0be0f080abc5dcf07ffe014c) |
 | **Midnight Preview Level 1 ZK Proof (simulated issuer)** | Live & Confirmed | [`docs/evidence/T5.4-midnight-eligibility.md`](docs/evidence/T5.4-midnight-eligibility.md) · Contract `0845581b...ea3317` · Verify Tx `fe55976b...7c4e57` (Block `488478`) |
 | **Cardano Refund & Rejection Proofs** | Live & Confirmed (refund via manual script, not the gateway) | Manual-script Refund (`T6.5-R`): [`docs/evidence/T6.5-cardano-refund.md`](docs/evidence/T6.5-cardano-refund.md) · Phase-2 Rejections (`T6.7`): [`docs/evidence/T6.7-cardano-rejections.md`](docs/evidence/T6.7-cardano-rejections.md) |
@@ -78,11 +78,11 @@ Judges can evaluate the complete technical proof—from live Cardano Preprod and
 <!-- 4. PROJECT ACHIEVEMENTS & VERIFIED TEST METRICS                           -->
 <!-- ========================================================================= -->
 
-## 4. Project Achievements & Verified Metrics
+## Project Achievements & Verified Metrics
 
 | Metric | Verified Result | Authority / Evidence |
 |---|---|---|
-| **Automated Test Suites** | Per-suite counts in Section 13. Suites re-run on 12 Dec 2026 all pass (`0` failures); the API and Midnight suites were not re-run that day | Node `26.13.1`; DB-backed suites need an isolated PostgreSQL ([Section 13](#13-testing-and-verification-results)) |
+| **Automated Test Suites** | Per-suite counts in the testing section. Suites re-run on 12 Dec 2026 all pass (`0` failures); the API and Midnight suites were not re-run that day | Node `26.13.1`; DB-backed suites need an isolated PostgreSQL ([testing section](#testing-and-verification-results)) |
 | **Cardano Preprod Live Escrow** | **4 confirmed gateway/walkthrough txs + 2 manual refund txs + 2 Phase-2 rejections** | Aiken Plutus V3 (`escrow.escrow.spend`), [`DV4`](docs/evidence/DV4-live-preprod-proof.md), [`T6.5-R`](docs/evidence/T6.5-cardano-refund.md), [`T6.7`](docs/evidence/T6.7-cardano-rejections.md) |
 | **Midnight Preview Level 1 ZK (simulated issuer)** | **Live Compact `0.36.0` deploy + HTTP Level 1 pass + single-use replay rejection** | Proof-server `9.0.2`, Block `488478`, [`T5.4-R` §8](docs/evidence/T5.4-midnight-eligibility.md) |
 | **Standalone Receipt Verification** | **2 live Preprod receipts independently `VERIFIED` (6/6 checks)** | Unchanged `tools/verifier/src/cli.ts` + published Ed25519 key (`kid: 3a21702b80f00a29`) |
@@ -97,7 +97,7 @@ Judges can evaluate the complete technical proof—from live Cardano Preprod and
 <!-- 5. REAL-WORLD PROBLEM                                                     -->
 <!-- ========================================================================= -->
 
-## 5. The Real-World Problem
+## The Real-World Problem
 
 Small and medium hospitality businesses—boutique hotels, guesthouses, and regional restaurant groups—handle recurring supplier procurement (room amenities, linens, furnishings, consumables) through fragmented phone calls, WhatsApp quotes, and manual spreadsheets. Delegating supplier search, quote comparison, and order preparation to autonomous AI agents saves hours every week, but introducing unrestricted AI agents into business purchasing creates four acute failures:
 
@@ -112,7 +112,7 @@ Small and medium hospitality businesses—boutique hotels, guesthouses, and regi
 <!-- 6. OUR SOLUTION & VALUE PROPOSITION                                       -->
 <!-- ========================================================================= -->
 
-## 6. Our Solution & Value Proposition
+## Our Solution & Value Proposition
 
 **SEYVIXA TrustOS** inserts a deterministic, cryptographically verifiable control plane between autonomous AI agents and real-world business resources:
 
@@ -133,7 +133,7 @@ Small and medium hospitality businesses—boutique hotels, guesthouses, and regi
 <!-- 7. ACTUAL APPLICATION SCREENSHOTS                                         -->
 <!-- ========================================================================= -->
 
-## 7. Actual Application Screenshots
+## Actual Application Screenshots
 
 All screenshots below were captured directly from the live local full-stack deployment (`localhost:5173` marketing site and `localhost:3000` TrustOS console backed by live PostgreSQL, Gateway API, Serper search, Midnight Preview, and Cardano Preprod).
 
@@ -200,7 +200,7 @@ All screenshots below were captured directly from the live local full-stack depl
 <!-- 8. CORE INNOVATION & SIX AI INTELLIGENCE MODULES                          -->
 <!-- ========================================================================= -->
 
-## 8. Core Innovation & Six AI Intelligence Modules
+## Core Innovation & Six AI Intelligence Modules
 
 Most AI-agent platforms embed guardrails *inside the prompt*—where a single prompt injection can override them. SEYVIXA's primary innovation is separating **probabilistic AI reasoning** from **deterministic cryptographic authority**, reinforced by six purpose-built intelligence and security modules (all implemented and frozen per `AQT1`/`AQT7`):
 
@@ -219,7 +219,7 @@ Most AI-agent platforms embed guardrails *inside the prompt*—where a single pr
 <!-- 9. CARDANO & MIDNIGHT BLOCKCHAIN ARCHITECTURE                             -->
 <!-- ========================================================================= -->
 
-## 9. Cardano & Midnight Blockchain Architecture
+## Cardano & Midnight Blockchain Architecture
 
 SEYVIXA splits **confidential compliance verification** and **public conditional settlement** across two complementary chains so neither privacy nor auditability is compromised.
 
@@ -277,7 +277,7 @@ SEYVIXA splits **confidential compliance verification** and **public conditional
 <!-- 10. LIVE TESTNET TRANSACTION EVIDENCE                                     -->
 <!-- ========================================================================= -->
 
-## 10. Live Testnet Transaction Evidence
+## Live Testnet Transaction Evidence
 
 Every transaction below is a real test-network transaction, inspectable on **Cardano Preprod** and **Midnight Preview**. Rows marked "Manual script" were submitted by hand-run scripts, not through the gateway.
 
@@ -317,7 +317,7 @@ Every transaction below is a real test-network transaction, inspectable on **Car
 <!-- 11. END-TO-END WORKFLOW & MERMAID ARCHITECTURE DIAGRAM                    -->
 <!-- ========================================================================= -->
 
-## 11. End-to-End Workflow & System Architecture
+## End-to-End Workflow & System Architecture
 
 ### 7-Stage Procurement Lifecycle
 
@@ -384,7 +384,7 @@ flowchart TB
 <!-- 12. SECURITY ARCHITECTURE & THREAT PROTECTION                             -->
 <!-- ========================================================================= -->
 
-## 12. Security Architecture and Threat Protection
+## Security Architecture and Threat Protection
 
 Every critical threat model in SEYVIXA is backed by deterministic server-side enforcement, database triggers, or on-chain Plutus/Compact constraints—never prompt instructions alone.
 
@@ -406,7 +406,7 @@ Every critical threat model in SEYVIXA is backed by deterministic server-side en
 <!-- 13. TESTING & VERIFICATION RESULTS                                        -->
 <!-- ========================================================================= -->
 
-## 13. Testing and Verification Results
+## Testing and Verification Results
 
 Counts marked **re-run 12 Dec** were executed that day on pinned **Node.js `26.13.1`** and **pnpm `12.23.0`**. Counts marked **earlier run** come from an earlier isolated-PostgreSQL run and were not repeated on 12 Dec: the API suites need an empty isolated database (they fail on a database that already holds demo data), and the Midnight suite needs the compiled `managed/` contract output. Re-run them before quoting the numbers.
 
@@ -459,7 +459,7 @@ Both live Cardano Preprod receipts—`49a54392-7039-4537-a137-eb6f20675a57` (DV4
 <!-- 14. BUSINESS MODEL, TARGET USERS & ADOPTION STRATEGY                      -->
 <!-- ========================================================================= -->
 
-## 14. Business Model, Target Users & Adoption Strategy
+## Business Model, Target Users & Adoption Strategy
 
 > **Commercial Honesty Disclosure (Blueprint §15.3 & §16):** All pricing tiers, fee rates, and revenue targets below are explicitly labelled as **[Assumptions to validate through discovery interviews]**. **`0` genuine SME interviews** have been logged to date (`docs/evidence/interview-log.md`); an 8-entry strictly synthetic sample dataset (`docs/evidence/interview-log.sample.md`) exists solely to validate the outreach pipeline and CI guard.
 
@@ -500,7 +500,7 @@ flowchart LR
 <!-- 15. QUICK-START INSTALLATION GUIDE                                        -->
 <!-- ========================================================================= -->
 
-## 15. Quick-Start Installation Guide
+## Quick-Start Installation Guide
 
 ### Prerequisites
 
@@ -566,7 +566,7 @@ Open **`http://localhost:3000`** for the TrustOS Console (and **`http://localhos
 <!-- 16. TECHNOLOGY STACK                                                      -->
 <!-- ========================================================================= -->
 
-## 16. Technology Stack
+## Technology Stack
 
 All core dependencies use exact version pins documented in [`docs/VERSIONS.md`](docs/VERSIONS.md).
 
@@ -586,7 +586,7 @@ All core dependencies use exact version pins documented in [`docs/VERSIONS.md`](
 <!-- 17. IMPLEMENTATION STATUS & HONEST LIMITATIONS                            -->
 <!-- ========================================================================= -->
 
-## 17. Implementation Status & Honest Limitations
+## Implementation Status & Honest Limitations
 
 SEYVIXA separates **proven, live-verified components** from **simulated, fallback, and human-pending items** in accordance with Blueprint §13 and §16:
 
@@ -608,7 +608,7 @@ SEYVIXA separates **proven, live-verified components** from **simulated, fallbac
 <!-- 18. DOCUMENTATION NAVIGATION                                              -->
 <!-- ========================================================================= -->
 
-## 18. Documentation Navigation
+## Documentation Navigation
 
 | Category | Document | Purpose |
 |---|---|---|
@@ -626,7 +626,7 @@ SEYVIXA separates **proven, live-verified components** from **simulated, fallbac
 <!-- 19. TEAM AGNIX MEMBERS & VERIFIED CONTRIBUTIONS                           -->
 <!-- ========================================================================= -->
 
-## 19. Team AgniX — Verified Contributions
+## Team AgniX — Verified Contributions
 
 Contributions below reflect verified merged engineering work and task assignments recorded in `docs/STATUS.md` and git history.
 
@@ -644,7 +644,7 @@ Contributions below reflect verified merged engineering work and task assignment
 <!-- 20. APACHE 2.0 LICENSE                                                    -->
 <!-- ========================================================================= -->
 
-## 20. License
+## License
 
 SEYVIXA TrustOS is open-source software licensed under the **Apache License, Version 2.0**. See [`LICENSE`](LICENSE) for the full terms and conditions.
 
