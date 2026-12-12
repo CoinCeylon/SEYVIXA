@@ -76,3 +76,63 @@ test("fails when sample data contains PII (email or Sri Lankan phone)", () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+function failsWith(extra, setup) {
+  const dir = makeFixtureRepo(extra);
+  try {
+    setup?.(dir);
+    const res = validateInterviewEvidence(dir);
+    assert.equal(res.ok, false, "expected the validator to fail");
+    assert.ok(res.issues.some((m) => m.includes("Honesty overclaim")), res.issues.join("; "));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("fails on an unsupported validation claim in STATUS.md", () => {
+  failsWith({}, (dir) => writeFileSync(path.join(dir, "STATUS.md"), "# Status\nCustomer validation complete.\n"));
+});
+
+test("fails on an unsupported claim in any docs/** markdown file", () => {
+  failsWith({}, (dir) => {
+    mkdirSync(path.join(dir, "docs", "architecture"), { recursive: true });
+    writeFileSync(path.join(dir, "docs", "architecture", "x.md"), "Hotel owners told us they would pay.\n");
+  });
+});
+
+test("the word 'pending' on the same line does not excuse a claim", () => {
+  failsWith({ readme: "# SEYVIXA\nWe interviewed 8 hotel owners (write-up pending).\n" });
+});
+
+test("fails on a percentage-of-SMEs claim and on a 'validated by SMEs' claim", () => {
+  failsWith({ pitch: "# Pitch\n80% of SMEs want this.\n" });
+  failsWith({ pitch: "# Pitch\nValidated by hotel owners.\n" });
+});
+
+test("fails on a claim in a web component outside apps/web/app", () => {
+  failsWith({}, (dir) => {
+    mkdirSync(path.join(dir, "apps", "web", "components"), { recursive: true });
+    writeFileSync(path.join(dir, "apps", "web", "components", "Hero.tsx"), 'export const t = "Interviews conducted with 12 SMEs";\n');
+  });
+});
+
+test("sample and simulated files are not scanned for overclaims (they are banner-checked instead)", () => {
+  const dir = makeFixtureRepo();
+  try {
+    mkdirSync(path.join(dir, "docs", "evidence", "simulated-interviews"), { recursive: true });
+    writeFileSync(path.join(dir, "docs", "evidence", "simulated-interviews", "a.md"), "We interviewed 8 owners.\n");
+    assert.equal(validateInterviewEvidence(dir).ok, true);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a genuine row in the log makes the zero-count guards inactive and is reported with its count", () => {
+  const dir = makeFixtureRepo({ realLog: "# Log\n| 1 | Owner, small hotel | WhatsApp | x | not given | not given | yes | yes | |\n" });
+  try {
+    const res = validateInterviewEvidence(dir);
+    assert.equal(res.genuineCount, 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

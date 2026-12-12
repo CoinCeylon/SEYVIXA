@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { describe, it } from "node:test";
+import { describe, it, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { analyzeGenuineInterviewLog } from "./analyze-interviews.mjs";
 
@@ -83,4 +83,11 @@ describe("WS5 — Genuine-Only SME Interview Analyzer", () => {
     assert.equal(report.avg_incident_cost_lkr, null);
     assert.equal(report.avg_wtp_monthly_lkr, null);
   });
+});
+
+test("a filled table row without a detailed interview section yields LOG_INCONSISTENT and no statistics", () => {
+  const md = "# Log\n| # | Role |\n|---|---|\n| 1 | Owner, small hotel | WhatsApp |\n";
+  const r = analyzeGenuineInterviewLog(md, "interview-log.md");
+  assert.equal(r.status, "LOG_INCONSISTENT");
+  assert.equal(r.avg_wtp_monthly_lkr, null);
 });
