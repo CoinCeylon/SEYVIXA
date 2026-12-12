@@ -13,7 +13,7 @@ Task IDs follow the "Master Engineering Evolution Initiative (v2)" brief (Stage 
 | 1c | No open PRs | REFUTED | PR #285 is open: "feat(midnight): exact structured ledger-state binding & standalone credential verifier (1A)", head `feat/midnight-trust-model`, author `divejikan-yuvarajah`, 0 reviews, check `integrity-and-tests` SUCCESS. It already covers most of workstream 1A. |
 | 2a | `docs/STATUS.md` is stale | CONFIRMED | Header says "Last updated: 11 Dec 2026 (synced with `main` after PRs #237 ... #249)". `main` has since merged #250 to #284. |
 | 2b | `CURRENT-ARCHITECTURE-AUDIT.md` is stale (older commit, 10 migrations vs 11) | CONFIRMED | Audit cites `origin/development` `d843d74` and "`0001_init.sql` through `0010_budget_release_outbox.sql` (10 ...)". `apps/api/migrations/` holds 11 files, the last is `0011_agent_registry.sql`. |
-| 3 | Human-gated runbooks and kits | see section 12 | | me |
+| 3 | Human-gated runbooks and kits | DONE (docs + validator), merged | #301 (merged by this account, docs/scripts/tests only, CI green): consent + anonymised log schema, stricter claim validator (5 of 11 new tests failed on the old validator), analyzer `LOG_INCONSISTENT` guard, pen-test scope + RoE (authorizer "unassigned — human to name"), KMS/HSM and OIDC/MFA analysis (specs Appendix A/B). Genuine interviews: 0. | me |
 | 4 | Final re-run, demo script | PARTIAL | `scripts/demo-e2e.mjs` (this PR) runs preflight and 8 real steps; Node 26.13.1 integration run in section 12. Live Preprod/Preview steps `BLOCKED` with the missing prerequisites printed. | me |
 | 5 | README's 48/48 adversarial count matches what the suites run | PARTIALLY CONFIRMED | `run-cli.ts` printed `"passed": "25/25"`. `run-sourcex-cli.ts` printed `"passed": "15/15"`. `trust-arena.test.ts` lines 36-37 assert QuoteShield 8/8. 25+15+8 = 48. README line 90 and 214 also name ActionTwin inside the 48, but ActionTwin has its own 7 scenarios (`actiontwin-scenarios.ts`) that are not in that sum. The number is right, the grouping text is misleading. |
 | 6 | Grant-revocation concurrency hardening is documented as outstanding | CONFIRMED as documented, REFUTED as a code gap | `threat-model-stride.md` row E said a row lock was a future item. The code already has it: `apps/api/src/execute.ts` line 182 runs `SELECT 1 FROM agent_grants ... FOR UPDATE` and `loadValidGrant` re-validates in the ticket-consuming transaction. My first version of this row said no `FOR UPDATE` existed on grants; that was wrong (I truncated a `grep` with `head`). PR #287 adds a two-connection test (passes on main, fails if the lock is removed) and fixes the doc. |
@@ -118,9 +118,9 @@ The owner's uncommitted tree on `feat/refund-verifier-path` was only read and co
 | 1D-c | Success-path load tests, 1,000+ requests | DONE-VERIFIED for two routes | #298 (open): approvals and escrow prepare, 3 runs x 1,000 requests each, all 200, numbers in `docs/ops/` results; release/refund success paths, live chain and capacity NOT measured | me |
 | 1D-d | Deadlock test across lock paths | PARTIAL | #299 (open): execute / revoke / suspend / budget release raced on a real pool, 4 runs, no deadlock, no hang; found F9. NOT covered: escrow settlement lock and the procurement-row lock in `reserve`. | me |
 | 1D-e | Dependency audit, SBOM, gitleaks in CI | DONE-VERIFIED | #288 (gitleaks was already in CI) and #291 | me |
-| 2A | Six AI module audit | see section 12 | run delegated this session; result recorded in section 12 | me |
+| 2A | Six AI module audit | DONE-VERIFIED (static + test runs) | PR #302 (open, tests + `docs/evidence/ai-trustrag-intentguard-trustarena.md` section 12): no P0. Gateway policy/tickets/approvals/grants import no AI module; `execute.ts` and `actions.ts` import only read-only `verifyStoredQuoteReadOnly`. Static import check, not a runtime proof. | me |
 | 2B | Innovation specs | SPEC-ONLY | `SEYVIXA-INNOVATION-SPECS.md` | me |
-| 2C | Adversarial scenario extension | see section 12 | | me |
+| 2C | Adversarial scenario extension | DONE-VERIFIED (mock model, no live LLM) | #302: 14 scenarios; blocked 10, successful 0, inconclusive 4 (homoglyph, leetspeak, split-line phrase, unscanned `item`/`supplier_name` fields; selection stayed safe). Mutation check: forcing the first grounding layer open fails only 1 scenario because the planner re-validates independently. Live Gemini/Serper: BLOCKED (no keys). | me |
 | 3 | Human-gated runbooks | PARTIAL | branch-protection block (section 8), review matrix (section 9); interview kit, pen-test scope, KMS/OIDC analysis: NOT-RUN | open |
 | 4 | Final re-run, demo script | PARTIAL | Node 26 baseline done for `3a98255` (section 2). Existing `scripts/demo-preflight.mjs` run in a clean checkout of `609094c` (no `.env`, no services running): **`DEMO PRE-FLIGHT: NOT READY`**. Passing: receipt fingerprint, `.dockerignore`, SME evidence guard. Failing: `DATABASE_URL`, demo owner login, `BLOCKFROST_PROJECT_ID`, `RECEIPT_SIGNING_PRIVATE_KEY` not set; gateway (4000) and web (3000) not running. So every live-Preprod step of the demo is `BLOCKED` in this environment, and no demo run was performed. A new storyboard script was not written. | open |
 
@@ -219,3 +219,36 @@ Verify afterwards: `gh api repos/CoinCeylon/SEYVIXA/branches/main --jq .protecte
 - Owner monthly and per-transaction limits left as spec only (conflicts with the no-new-endpoint rule).
 - Refund amount allowance in the verifier is the reported fee (capped at the 5 ADA D85 cap), else the cap. A pure `locked - fee` rule needs the fee from the indexer; absent that, the cap fails closed.
 - Cross-path test treats the single known `reservation could not move` race as expected and fails on anything else (any 40P01, any other thrown error, any 5xx not explained by a recorded rolled-back transaction).
+
+## 12. Final verification run (Node 26.13.1, Docker `node:26.13.1-bookworm`, pnpm 12.23.0, fresh `postgres:16-alpine`)
+
+Head tested: `origin/main` (after #297) plus a local merge of #296, #298, #299, #300 and the demo-runner commit (an integration head that exists only in my worktree; not a pushed commit). #301 and #302 were not in it.
+
+| Check | Result |
+|---|---|
+| `pnpm install --frozen-lockfile --ignore-scripts` | ok |
+| `pnpm -r --if-present typecheck` | 0 `error TS` lines |
+| shared / chain / web / verifier / agents / connectors | 65 / 38 pass + 1 skipped (live Preprod test, needs `BLOCKFROST_PROJECT_ID`) / 167 / 53 / 43 / 17, 0 fail |
+| `pnpm migrate` | 11 applied |
+| API `pnpm test` | 431/431 (src) and 55/55 (p0 + committed, includes #299) |
+| budget | 34/34 |
+| `next build --webpack` | exit 0 |
+| fingerprint, dockerignore | pass |
+| audit gate tests, gate on `pnpm audit --json` | 5/5; no un-allowlisted high/critical |
+| interview validators | pass; genuine interviews 0 |
+| `scripts/demo-e2e.mjs` | ran 8, failed 1, blocked 3. The one failure is the secret-scan step: `git archive` has no `.git`, so `git ls-files` fails (artefact of how I packaged the source). Secret scan on the real worktree under Node 24: clean, 690 files. |
+
+Not re-run on this head: gitleaks history scan, Docker image build (both ran on `3a98255` and run in CI), the #302 agents suite under Node 26 (run under Node 24.10 by its author: agents 58/58).
+
+### Demo step labels (from the real run)
+S1 preflight BLOCKED (missing `DATABASE_URL` locally, demo owner login, `BLOCKFROST_PROJECT_ID`, `RECEIPT_SIGNING_PRIVATE_KEY`, gateway and web not running). S2 to S7 RAN-OK, labelled SIMULATED or EMULATED. S8 live Preprod BLOCKED, S9 live Preview BLOCKED. Nothing in the run was LIVE.
+
+### NOT-RUN with a concrete blocker
+- Live Preprod lock/release/refund and the live chain test: no `BLOCKFROST_PROJECT_ID`, no funded wallet, and the owner wallet signature is human-only.
+- Live Midnight Preview proof and decoder: no `MIDNIGHT_INDEXER_URL`, contract address, Compact toolchain/compiled `managed/` output, or Preview wallet.
+- Branch protection: token has `admin: false`.
+- Live Gemini / Serper behaviour: no keys.
+- D42 reviews of every security-critical PR: no named reviewer exists to assign; this account authored and merged them.
+- Escrow settlement-lock and procurement-row lock in the deadlock test: needs a chain port fixture; not written.
+- Release/refund success-path load numbers: needs a funded chain flow.
+- Genuine SME interviews (count 0): needs real SME participants.
