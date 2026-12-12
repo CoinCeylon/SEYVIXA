@@ -210,6 +210,16 @@ export function createMidnightPreviewVerifier(config: {
         };
       }
 
+      // A substring match over opaque state is degraded: it never earns Level 1, an evidence hash or PROOF_VERIFIED.
+      if (binding.decoding === "legacy_opaque_substring") {
+        return {
+          valid: true,
+          level: 2,
+          contractAddress: expectedContract,
+          decoding: binding.decoding,
+          reason: "Degraded legacy substring match of opaque Midnight state; not exact decoding, so not Level 1.",
+        };
+      }
       return {
         valid: true,
         level: 1,
