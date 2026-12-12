@@ -304,20 +304,15 @@ export function buildApp(options: AppOptions): FastifyInstance {
     // Count the attempt as a failure now, before any await, so parallel requests cannot all pass the lock
     // check above before one failure is counted. A success clears the count below.
     limiter.recordFailure();
-    const owner = await db.query("SELECT id, name FROM users WHERE id = $1", [demoOwnerId]);
+    const owner = await db.query("SELECT id FROM users WHERE id = $1", [demoOwnerId]);
     const ownerExists = owner.rows.length === 1;
     if (!loginMatches(ownerLogin, body.data) || !ownerExists) {
       request.log.warn({ event: "owner_login_failed" }, "owner login failed");
       return reply.code(401).send({ error: "UNAUTHENTICATED" });
     }
     limiter.recordSuccess();
-    const ownerRow = owner.rows[0] as { id: string; name?: string | null };
-    const displayName =
-      typeof ownerRow.name === "string" && ownerRow.name.trim().length > 0
-        ? ownerRow.name.trim()
-        : body.data.login;
     const sessionId = sessions.create(demoOwnerId, {
-      displayName,
+      displayName: body.data.login,
       email: null,
       provider: "owner",
     });
