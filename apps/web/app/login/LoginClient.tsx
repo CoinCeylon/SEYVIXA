@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   getFirebaseClient,
@@ -57,6 +57,11 @@ function friendlyFirebaseError(err: unknown): string {
 
 export default function LoginClient({ firebaseConfig }: Props) {
   const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
+
+  useEffect(() => {
+    const mode = new URLSearchParams(window.location.search).get('mode');
+    if (mode === 'signup') setAuthMode('signup');
+  }, []);
   const [email, setEmail] = useState('');
   const [emailPassword, setEmailPassword] = useState('');
   const [showEmailPassword, setShowEmailPassword] = useState(false);

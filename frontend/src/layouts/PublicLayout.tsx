@@ -148,10 +148,10 @@ export const PublicLayout: React.FC = () => {
 
           {/* Right Action Buttons */}
           <div className="hidden sm:flex items-center gap-4">
-            <Link to="/login" className="text-sm font-semibold text-[#111118] hover:text-[#61308C] transition-colors">
+            <a href={consoleUrl("/login")} className="text-sm font-semibold text-[#111118] hover:text-[#61308C] transition-colors">
               Sign In
-            </Link>
-            <a href={consoleUrl("/workspace")} className="cube-btn-primary">
+            </a>
+            <a href={consoleUrl("/login?mode=signup")} className="cube-btn-primary">
               Get started
             </a>
           </div>
@@ -203,10 +203,10 @@ export const PublicLayout: React.FC = () => {
             </div>
 
             <div className="flex flex-col gap-2 pt-2">
-              <Link to="/login" onClick={() => setMobileMenuOpen(false)} className="cube-btn-secondary w-full text-center">
-                Log in
-              </Link>
-              <a href={consoleUrl("/workspace")} onClick={() => setMobileMenuOpen(false)} className="cube-btn-primary w-full text-center">
+              <a href={consoleUrl("/login")} onClick={() => setMobileMenuOpen(false)} className="cube-btn-secondary w-full text-center">
+                Sign In
+              </a>
+              <a href={consoleUrl("/login?mode=signup")} onClick={() => setMobileMenuOpen(false)} className="cube-btn-primary w-full text-center">
                 Get started
               </a>
             </div>
