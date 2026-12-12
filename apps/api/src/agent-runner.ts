@@ -423,7 +423,7 @@ export async function runAgentExecutionSession(
         `runner:${cleanSessionId}:reserve`,
       );
       if (!reserveRes.ok) {
-        throw new Error(`BUDGET_EXCEEDED: LKR ${best.amountLkr}`);
+        throw new Error(`BUDGET_EXCEEDED: LKR ${best.amountLkr}${reserveRes.limit ? ` (${reserveRes.limit.source} ${reserveRes.limit.kind})` : ""}`);
       }
       reservationId = reserveRes.reservation.id;
     }

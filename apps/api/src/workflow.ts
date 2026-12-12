@@ -1354,7 +1354,7 @@ export async function executeWorkflowControl(
         "BUDGET_RESERVE",
       );
       if (!reserveRes.ok) {
-        return await failStep("BUDGET_RESERVE", `BUDGET_RESERVE_DENIED: ${reserveRes.code}`);
+        return await failStep("BUDGET_RESERVE", `BUDGET_RESERVE_DENIED: ${reserveRes.code}${reserveRes.limit ? ` (${reserveRes.limit.source} ${reserveRes.limit.kind})` : ""}`);
       }
       reservationId = reserveRes.reservation.id;
       reserveStatus = "SUCCEEDED";

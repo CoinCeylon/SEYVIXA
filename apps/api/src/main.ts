@@ -6,7 +6,7 @@ import { readdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import pg from "pg";
-import { createBudgetGuard, createGetBudget } from "@seyvixa/budget";
+import { createBudgetGuard, createGetBudget, parseOwnerLimitsFromEnv } from "@seyvixa/budget";
 import { BlockfrostProvider, getTxStatus, submitTx } from "@seyvixa/chain";
 import { buildApp } from "./app.ts";
 import { reconcileOpenActions, type ChainPort, type SettlementSucceededHook } from "./chain-actions.ts";
@@ -77,7 +77,10 @@ const midnightVerifier =
       })
     : undefined;
 
-const budget = createBudgetGuard(transaction);
+// 1C: optional owner-level monthly / per-transaction limits from the environment (label OWNER_CONFIGURED). A malformed
+// value throws here, so the gateway refuses to start instead of running unlimited by mistake. Unset = no owner limit.
+const ownerLimits = parseOwnerLimitsFromEnv(process.env);
+const budget = createBudgetGuard(transaction, { ownerLimits });
 const app = buildApp({
   db: pool,
   ownerLogin: config.ownerLogin,
