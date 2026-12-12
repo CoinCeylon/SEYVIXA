@@ -10,7 +10,7 @@ import { BudgetGuardError, createBudgetGuard, parseOwnerLimitsFromEnv, type Rese
 const databaseUrl = process.env.DATABASE_URL;
 assert.ok(databaseUrl, "DATABASE_URL is not set.");
 
-const pool = new pg.Pool({ connectionString: databaseUrl, max: 12 });
+const pool = new pg.Pool({ connectionString: databaseUrl });
 const transaction: Transaction = async (fn) => {
   const client = await pool.connect();
   try {
@@ -167,7 +167,7 @@ describe("1C owner limits: enforcement", () => {
   test("concurrent reserves across different procurements of one owner cannot exceed the monthly cap (two or more connections)", async () => {
     for (let round = 0; round < 5; round++) {
       const owner = await newOwner();
-      const ps = [];
+      const ps: string[] = [];
       for (let i = 0; i < 5; i++) ps.push(await newProcurement(owner));
       const guard = guardWith({ OWNER_MONTHLY_LIMIT_LKR: "1000.00" });
       const results = await Promise.all(Array.from({ length: 20 }, (_, i) => guard.reserve(ps[i % 5]!, agent, "100.00", key())));
