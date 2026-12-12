@@ -79,6 +79,11 @@ import {
   type PolicyResult,
 } from "./policy.ts";
 import {
+  createFirebaseTokenVerifier,
+  FirebaseAuthError,
+  type VerifiedFirebaseUser,
+} from "./firebase-auth.ts";
+import {
   DEMO_OWNER_ID,
   LoginLimiter,
   SESSION_TTL_MS,
@@ -225,6 +230,9 @@ export type AppOptions = {
   workflowSkipImmediateOutboxDrain?: boolean;
   logger?: false | { stream?: NodeJS.WritableStream; level?: string };
   now?: () => Date;
+  // Optional Firebase Authentication project ID (e.g., "seyvixa") and custom verifier override for tests.
+  firebaseProjectId?: string;
+  verifyFirebaseToken?: (idToken: string) => Promise<VerifiedFirebaseUser>;
 };
 
 export function buildApp(options: AppOptions): FastifyInstance {
@@ -309,6 +317,65 @@ export function buildApp(options: AppOptions): FastifyInstance {
     );
     request.log.info({ event: "owner_login", owner_id: demoOwnerId }, "owner logged in");
     return reply.code(200).send({ authenticated: true });
+  });
+
+  // Firebase Authentication exchange (Google, GitHub, Email & Password).
+  // Verifies the RS256 Firebase ID token against Google's official X.509 certs and issues the standard HttpOnly session cookie.
+  const firebaseLoginBody = z.strictObject({ idToken: z.string().min(20).max(16384) });
+  const firebaseProjectId = options.firebaseProjectId ?? process.env.FIREBASE_PROJECT_ID?.trim() ?? "";
+  const verifyFirebaseToken =
+    options.verifyFirebaseToken ??
+    (firebaseProjectId
+      ? createFirebaseTokenVerifier({ projectId: firebaseProjectId, now })
+      : null);
+
+  app.post("/api/auth/firebase", async (request, reply) => {
+    reply.header("Cache-Control", "no-store");
+    if (!verifyFirebaseToken) {
+      return reply.code(503).send({ error: "FIREBASE_AUTH_NOT_CONFIGURED" });
+    }
+    const retryAfter = limiter.retryAfterSeconds();
+    if (retryAfter > 0) {
+      reply.header("Retry-After", String(retryAfter));
+      return reply.code(429).send({ error: "TOO_MANY_ATTEMPTS" });
+    }
+    const body = firebaseLoginBody.safeParse(request.body);
+    if (!body.success) return reply.code(400).send({ error: "INVALID_REQUEST" });
+    limiter.recordFailure();
+    let firebaseUser: VerifiedFirebaseUser;
+    try {
+      firebaseUser = await verifyFirebaseToken(body.data.idToken);
+    } catch (err) {
+      const code = err instanceof FirebaseAuthError ? err.code : "INVALID_TOKEN";
+      request.log.warn({ event: "firebase_login_failed", code }, "firebase login failed");
+      if (code === "CERTS_UNAVAILABLE") {
+        return reply.code(503).send({ error: "FIREBASE_VERIFICATION_UNAVAILABLE" });
+      }
+      return reply.code(401).send({ error: "UNAUTHENTICATED" });
+    }
+    const owner = await db.query("SELECT id FROM users WHERE id = $1", [demoOwnerId]);
+    if (owner.rows.length !== 1) {
+      return reply.code(401).send({ error: "UNAUTHENTICATED" });
+    }
+    limiter.recordSuccess();
+    const sessionId = sessions.create(demoOwnerId);
+    reply.header(
+      "Set-Cookie",
+      sessionCookieHeader(sessionId, { secure: secureCookie, maxAgeSeconds: SESSION_TTL_MS / 1000 }),
+    );
+    request.log.info(
+      { event: "owner_firebase_login", owner_id: demoOwnerId, provider: firebaseUser.provider },
+      "owner logged in via firebase",
+    );
+    return reply.code(200).send({
+      authenticated: true,
+      user: {
+        uid: firebaseUser.uid,
+        email: firebaseUser.email,
+        name: firebaseUser.name,
+        provider: firebaseUser.provider,
+      },
+    });
   });
 
   // Evaluate (T1.2a, Blueprint 6.2, decisions D17 and D36). The caller comes from the credential or the session,

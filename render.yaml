@@ -88,6 +88,8 @@ services:
         sync: false
       - key: GEMINI_API_KEY
         sync: false
+      - key: FIREBASE_PROJECT_ID
+        value: seyvixa
 
   # 3. TrustOS Web Console (Next.js 16 App Router; proxies /api/* to seyvixa-api for same-origin HttpOnly cookies)
   - type: web
@@ -102,6 +104,20 @@ services:
         value: production
       - key: GATEWAY_URL
         value: https://seyvixa-api.onrender.com
+      - key: FIREBASE_API_KEY
+        sync: false
+      - key: FIREBASE_AUTH_DOMAIN
+        value: seyvixa.firebaseapp.com
+      - key: FIREBASE_PROJECT_ID
+        value: seyvixa
+      - key: FIREBASE_STORAGE_BUCKET
+        value: seyvixa.firebasestorage.app
+      - key: FIREBASE_MESSAGING_SENDER_ID
+        value: "615162259435"
+      - key: FIREBASE_APP_ID
+        value: 1:615162259435:web:4ed3b233b31de139e2dbae
+      - key: FIREBASE_MEASUREMENT_ID
+        value: G-1B9T3CBQBG
 
   # 4. Marketing Landing Site (Vite + React static site on Render global CDN)
   - type: web
