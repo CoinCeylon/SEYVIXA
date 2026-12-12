@@ -10,4 +10,4 @@ ENV GATEWAY_URL=$GATEWAY_URL
 RUN pnpm --filter @seyvixa/web build
 ENV NODE_ENV=production
 EXPOSE 10000
-CMD ["sh", "-c", "pnpm --filter @seyvixa/web start -- -H 0.0.0.0 -p ${PORT:-10000}"]
+CMD ["sh", "-c", "cd /app/apps/web && ./node_modules/.bin/next start -H 0.0.0.0 -p ${PORT:-10000}"]

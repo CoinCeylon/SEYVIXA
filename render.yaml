@@ -18,7 +18,7 @@ services:
     region: singapore
     dockerfilePath: ./Dockerfile
     dockerContext: .
-    dockerCommand: sh -c "cd /app/services/connectors && node src/main.ts"
+    dockerCommand: node /app/services/connectors/src/main.ts
     envVars:
       - key: CONNECTOR_PORT
         value: "10000"
@@ -35,13 +35,7 @@ services:
     region: singapore
     dockerfilePath: ./Dockerfile
     dockerContext: .
-    dockerCommand: >-
-      sh -c "mkdir -p /tmp/seyvixa-nonces && chmod 700 /tmp/seyvixa-nonces &&
-      ln -sf /app/apps/api/node_modules/pg /app/node_modules/pg 2>/dev/null || true;
-      ln -sf /app/apps/api/node_modules/@seyvixa /app/node_modules/@seyvixa 2>/dev/null || true;
-      cd /app && node scripts/migrate.mjs &&
-      (node -e 'import(\"pg\").then(async({default:pg})=>{const c=new pg.Client({connectionString:process.env.DATABASE_URL});await c.connect();const r=await c.query(\"SELECT count(*)::int AS n FROM users\");await c.end();process.exit(r.rows[0].n===0?0:1);})' && node /app/scripts/seed.ts || true) &&
-      cd /app/apps/api && node src/main.ts"
+    dockerCommand: node /app/scripts/render-start-api.mjs
     healthCheckPath: /healthz
     envVars:
       - key: NODE_ENV
