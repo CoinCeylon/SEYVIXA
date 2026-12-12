@@ -970,10 +970,11 @@ describe("T8.3c — negative tests for surviving mutants (Blueprint 6.5, 6.8)", 
 
   it("COSE_Sign1 with a tampered protected header (alg or address) is rejected", async () => {
     const fx = await makeFixture();
-    const approval = fx.receipt.approval as { signature: string; key: string; owner_key_hash: string };
+    const receipt = fx.receipt as unknown as Record<string, unknown>;
+    const approval = receipt.approval as Record<string, string>;
     const payload = {
       domain: "seyvixa-approval-v1",
-      action_hash: fx.receipt.action_hash as string,
+      action_hash: receipt.action_hash as string,
       nonce: approval.nonce as string,
       expires_at: approval.expires_at as string,
     };
@@ -1093,7 +1094,7 @@ describe("WS1B — refund receipt verification: lifecycle and tamper cases", () 
 
   it("swapping refund_tx_id after signing is caught at Check 1 and later checks never run", async () => {
     const fx = await makeFixture({ outcome: "refunded" });
-    const tampered = structuredClone(fx.receipt) as { chain: Record<string, unknown> };
+    const tampered = structuredClone(fx.receipt) as unknown as { chain: Record<string, unknown> };
     tampered.chain.refund_tx_id = "ab".repeat(32);
     const report = await verifyRefund(fx, tampered as unknown as Record<string, unknown>);
     assert.equal(report.verdict, "REJECTED");
