@@ -94,3 +94,27 @@
 - **Human Sign-Off (leave blank until reviewed):**
   - Reviewer (Afnan — WS1/WS2): `________________` | Date: `________________` | Commit: `________________` | Decision: `________________`
   - Reviewer (Abdul — WS4/D85): `________________` | Date: `________________` | Commit: `________________` | Decision: `________________`
+
+---
+
+## Packet D: open PRs from the 2026-12-12 hardening run (`#285`, `#287`, `#289`, `#290`, `#291`, `#292`)
+
+> All of these were opened from the same GitHub account as `#285`'s author, so none has a non-author review. Nothing here is merged. Reviewer assignment is **unassigned**: name a person before sign-off.
+
+- **Status:** `PENDING NAMED-HUMAN SIGN-OFF`; reviewers: `UNASSIGNED`
+- **What to read, per PR** (details and test results are in each PR description and in `docs/architecture/SEYVIXA-IMPLEMENTATION-TRACKER.md` section 4):
+  - `#285` Midnight structured ledger binding and standalone credential verifier (teammate's PR; my review comments are AI pre-review only). Files: `apps/api/src/midnight-ledger-state.ts`, `supplier-verify.ts`, `main.ts`, `tools/verifier/src/midnight-credential.ts` and tests.
+  - `#289` follow-up stacked on `#285`: pinned-issuer fail-open, legacy substring match never earns Level 1, legacy flag refused when `NODE_ENV=production`. One existing assertion pair in `supplier-verify.test.ts` was changed on purpose; review that edit first.
+  - `#287` grant revocation vs execute two-connection test (`apps/api/committed-tests/grant-revocation-execute-concurrency.test.ts`) and the STRIDE row. No production code change.
+  - `#290` `execute` and `budget/reservations` answer 503 instead of 500 when unconfigured. Two existing tests changed from 500 to 503.
+  - `#291` pnpm overrides for `undici`, `ip-address`, `@fastify/busboy` (chain dependency path). Live Preprod calls through the new `undici` were not run.
+  - `#292` refund destination pin (the owner's uncommitted work, copied) and 8 refund tamper tests in `tools/verifier/src/verify.test.ts`. Read the two findings in the PR body (state machine not wired to the gateway; refund amount not bounded).
+- **Security checklist:**
+  - [ ] `#285`/`#289`: no path yields Level 1 without exact decoding; pinned issuer ref fails closed; legacy flag cannot run in production.
+  - [ ] `#287`: the test fails when `FOR UPDATE` is removed from `execute.ts` (mutation check recorded in the PR).
+  - [ ] `#290`: both 503 paths still write nothing.
+  - [ ] `#291`: resolved versions acceptable; chain suite and a live Preprod smoke test run by someone with a Blockfrost key.
+  - [ ] `#292`: verifier tamper cases are meaningful (mutate `paysBuyer` and watch them fail); decide whether to bound the refund amount.
+- **Human Sign-Off (leave blank until reviewed):**
+  - Reviewer: `________________` | Date: `________________` | Commit: `________________` | Decision: `________________`
+
