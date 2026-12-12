@@ -2,7 +2,12 @@
 export {
   BudgetGuardError,
   createBudgetGuard,
+  parseOwnerLimitsFromEnv,
   type BudgetGuard,
+  type OwnerLimitDenial,
+  type OwnerLimitKind,
+  type OwnerLimitOptions,
+  type OwnerLimits,
   type Reservation,
   type ReservationStatus,
   type ReserveResult,

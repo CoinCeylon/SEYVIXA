@@ -60,6 +60,9 @@ const denyResponseSchema = z.strictObject({
   agent_id: textSchema,
   requested_resource: textSchema,
   message: textSchema,
+  // 1C: present only when an owner-configured budget limit caused the denial (the reason code stays BUDGET_EXCEEDED).
+  limit_source: z.literal("OWNER_CONFIGURED").optional(),
+  limit_kind: z.enum(["MONTHLY", "PER_TRANSACTION"]).optional(),
 });
 
 export const gatewayResponseSchema = z.discriminatedUnion("decision", [

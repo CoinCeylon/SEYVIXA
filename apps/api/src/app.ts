@@ -476,14 +476,15 @@ export function buildApp(options: AppOptions): FastifyInstance {
           integrityKey,
           now(),
         );
-    const deny = (reasonCode: ReasonCode) =>
+    const deny = (reasonCode: ReasonCode, limit?: { source: "OWNER_CONFIGURED"; kind: "MONTHLY" | "PER_TRANSACTION" }) =>
       reply.code(200).send(
         gatewayResponseSchema.parse({
           decision: "DENY",
           reason_code: reasonCode,
           agent_id: agentId,
           requested_resource: resource,
-          message: DENY_MESSAGES[reasonCode],
+          message: limit === undefined ? DENY_MESSAGES[reasonCode] : `The action exceeds the owner-configured ${limit.kind === "MONTHLY" ? "monthly" : "per-transaction"} budget limit.`,
+          ...(limit === undefined ? {} : { limit_source: limit.source, limit_kind: limit.kind }),
         }),
       );
     const logDecision = (decision: string, reasonCode?: string) =>
@@ -529,13 +530,14 @@ export function buildApp(options: AppOptions): FastifyInstance {
     if (!reserved.ok) {
       await recordPolicyEvent(db, {
         agentId,
-        tool: BUDGET_RESERVE_TOOL,
+        // 1C: an owner-configured limit is recorded in the event's action column so the audit row says where the limit came from.
+        tool: reserved.limit === undefined ? BUDGET_RESERVE_TOOL : `${BUDGET_RESERVE_TOOL}:${reserved.limit.source}:${reserved.limit.kind}`,
         resource,
         result: { decision: "DENY", reasonCode: reserved.code },
         procurementId,
       });
       logDecision("DENY", reserved.code);
-      return deny(reserved.code);
+      return deny(reserved.code, reserved.limit);
     }
     return reply.code(200).send({
       reservation_id: reserved.reservation.id,

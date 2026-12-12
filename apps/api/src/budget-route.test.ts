@@ -30,7 +30,7 @@ const grantTo = (agentId: string, scopes: string[], extra: Partial<Parameters<ty
   createGrant(db, { ownerId, agentId, scopes, spendLimit: "120000.00", expiresAt: new Date("2026-12-31T23:59:59.000Z"), issuer: "seyvixa-seed", ...extra }, KEY);
 
 // The guard's transaction is a savepoint inside the test's own transaction.
-function savepointGuard(client: InstanceType<typeof pg.Client>): BudgetGuard {
+function savepointGuard(client: InstanceType<typeof pg.Client>, options?: Parameters<typeof createBudgetGuard>[1]): BudgetGuard {
   let n = 0;
   return createBudgetGuard(async (fn) => {
     const name = `sp${n++}`;
@@ -43,7 +43,7 @@ function savepointGuard(client: InstanceType<typeof pg.Client>): BudgetGuard {
       await client.query(`ROLLBACK TO SAVEPOINT ${name}`);
       throw error;
     }
-  });
+  }, options);
 }
 
 beforeEach(async () => {
@@ -286,5 +286,39 @@ describe("logging", () => {
     assert.ok(!output.includes("KEY-MARKER-789"));
     assert.ok(!output.includes("12345.67"));
     assert.ok(!output.includes(financeToken));
+  });
+});
+
+// 1C: owner-configured limits (env). The denial keeps reason code BUDGET_EXCEEDED and says OWNER_CONFIGURED.
+describe("owner-configured limits (1C)", () => {
+  test("per-transaction cap: denial is 200 DENY BUDGET_EXCEEDED labelled OWNER_CONFIGURED, audited with the source, nothing reserved", async () => {
+    const limited = savepointGuard(db, { ownerLimits: { perTxMinor: 5000000n } });
+    const response = await reserve(app({ budget: limited }), body({ amount_lkr: "50000.01" }));
+    assert.equal(response.statusCode, 200);
+    const json = response.json();
+    assert.equal(json.decision, "DENY");
+    assert.equal(json.reason_code, "BUDGET_EXCEEDED");
+    assert.equal(json.limit_source, "OWNER_CONFIGURED");
+    assert.equal(json.limit_kind, "PER_TRANSACTION");
+    assert.match(json.message, /owner-configured per-transaction/);
+    assert.equal((await reservations()).length, 0);
+    const denied = (await events()).filter((e) => e.decision === "DENY");
+    assert.equal(denied.length, 1);
+    assert.equal(denied[0]!.action, "BUDGET_RESERVE:OWNER_CONFIGURED:PER_TRANSACTION");
+    assert.equal(denied[0]!.reason_code, "BUDGET_EXCEEDED");
+    const ok = await reserve(app({ budget: limited }), body({ amount_lkr: "50000.00", idempotency_key: "k-2" }));
+    assert.equal(ok.statusCode, 200);
+    assert.equal(ok.json().status, "RESERVED");
+  });
+
+  test("monthly cap denial carries limit_kind MONTHLY; a plain procurement-budget denial carries no limit fields", async () => {
+    const limited = savepointGuard(db, { ownerLimits: { monthlyMinor: 6000000n } });
+    assert.equal((await reserve(app({ budget: limited }), body({ amount_lkr: "50000.00" }))).statusCode, 200);
+    const over = (await reserve(app({ budget: limited }), body({ amount_lkr: "10000.01", idempotency_key: "k-2" }))).json();
+    assert.equal(over.limit_source, "OWNER_CONFIGURED");
+    assert.equal(over.limit_kind, "MONTHLY");
+    const plain = (await reserve(app({ budget: guard }), body({ amount_lkr: "70000.01", idempotency_key: "k-3" }))).json();
+    assert.equal(plain.reason_code, "BUDGET_EXCEEDED");
+    assert.equal(plain.limit_source, undefined);
   });
 });
