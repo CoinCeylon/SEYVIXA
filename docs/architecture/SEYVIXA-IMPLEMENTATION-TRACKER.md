@@ -73,43 +73,123 @@ Not run in this baseline: Docker image build, interview-evidence validators (`sc
 Runs: gitleaks full history; receipt-fingerprint, dockerignore and secret-scan guards; SME evidence validators; typecheck; unit suites for shared, chain, web, verifier, agents, connectors; migrations plus API (src, p0-tests, committed-tests) and budget tests against a Postgres service; `next build --webpack`.
 Gaps (none require removing anything): no Docker image build and no check that secrets are excluded from the image; no dependency audit or SBOM step; no load or concurrency job; Node pinned to `26.13.1`, which differs from some developer machines.
 
-## 4. Work in flight (do not duplicate)
+## 4. Pull requests (2026-12-12). All authored from the `divejikan-yuvarajah` GitHub account, so none of them has a non-author review yet.
 
-| Item | Owner | State | Note |
-|---|---|---|---|
-| PR #285, workstream 1A (structured ledger-state binding, standalone credential verifier) | `divejikan-yuvarajah` | open, CI green, no review | Needs a non-author D42 review. Not reviewed here. |
-| Local branch `feat/refund-verifier-path` with uncommitted edits to `refund-lifecycle.ts`, its test, the live-refund runbook, and untracked `tools/verifier/tamper/refund-verifier.test.ts` | local developer | uncommitted | This is workstream 1B. It was left untouched. |
-| Local branches `docs/divejikan/*`, `feat/divejikan/*` with attached worktrees | local developer | various | Not touched. |
+| PR | Content | Security-critical? | CI | State | Review it needs |
+|---|---|---|---|---|---|
+| #285 | 1A structured ledger binding + standalone credential verifier (teammate's, not mine) | yes (Midnight) | green | open | named non-author D42 reviewer. My comments: AI pre-review plus "changes requested" (posted as comments; the author account cannot use "Request changes"). |
+| #286 | this tracker + README 48/48 wording | no (docs) | green | open | any teammate. Eligible for self-merge under the merge rule once final. |
+| #287 | grant-revocation vs execute two-connection test, STRIDE row fix | yes (`apps/api`) | green | open | non-author D42 reviewer |
+| #288 | CI: audit gate, SBOM, Docker build + secret inspection | no (CI only) | green on the runner (audit severities 0/3/14/7, SBOM 314 components, image keys dir = `receipt-signing-public.json`) | **merged by me** (`609094c`) under the merge rule | none further |
+| #289 | follow-up to #285: pinned-issuer fail-open, legacy substring never Level 1, refuse legacy flag in production (stacked on #285) | yes | not triggered (base is not `main`) | open | non-author D42 reviewer; merge only after or into #285 |
+| #290 | clear 503 for unconfigured `execute` and `budget/reservations` routes | yes (`apps/api`) | running at time of writing | open | non-author D42 reviewer |
+| #291 | pnpm overrides: `undici`, `ip-address`, `@fastify/busboy` (24 advisories -> 0) | yes (chain dependency path) | see PR | open | non-author reviewer |
+| #292 | 1B: owner's destination-pin work (copied), 8 refund verifier tamper tests, runbook honesty note | yes (escrow, verifier) | see PR | open | non-author D42 reviewer. Conflicts with the owner's local `feat/refund-verifier-path` files if they push them. |
+
+The owner's uncommitted tree on `feat/refund-verifier-path` was only read and copied, never modified.
 
 ## 5. Task table
 
-Status values: `DONE-VERIFIED`, `PARTIAL`, `BLOCKED`, `SPEC-ONLY`, `NOT-DONE-BY-DESIGN`, `NOT-RUN`.
-
 | ID | Task | Status | Evidence / blocker | Owner |
 |---|---|---|---|---|
-| S0.1 | Branch and PR baseline | DONE-VERIFIED | sections 1 and 4 | this session |
-| S0.2 | Read docs and source | PARTIAL | README, STATUS, scorecard, STRIDE, CI, `supplier-verify.ts` read. Blueprint, gap map, roadmap, every workspace not yet audited in full. | this session |
-| S0.3 | Baseline run | PARTIAL | section 2; Docker build, `pnpm audit`, SBOM, load tests `NOT-RUN` | this session |
-| S0.4 | CI coverage audit | DONE-VERIFIED | section 3. Postgres and `next build` already present. | this session |
-| S0.5 | Per-component architecture assessment | NOT-RUN | | open |
-| 1A | Midnight trust model | PARTIAL | PR #285 open, no human review, needs a named non-author reviewer. Read-only AI pre-review (not a D42 sign-off) posted on the PR. No second 1A is being built and nothing is pushed to its branch. Real issuer custody, revocation registry, key rotation and a live Preview run are `BLOCKED` on credentials. UI stays Level 2 Simulated. | `divejikan-yuvarajah` |
-| 1B | Refund lifecycle and refund verifier path | PARTIAL | uncommitted local work, deliberately not touched. No refund work until the owner pushes a draft PR; then it is reviewed against the 1B checklist. Live refund is `BLOCKED — needs funded Preprod wallet + human signature`. | local developer |
-| 1C | Budget correctness and provenance | NOT-RUN | needs audit of `services/budget` | open |
-| 1D-a | Grant-revocation row lock plus Postgres concurrency test | DONE-VERIFIED (test only) | lock already existed; PR #287 adds the test and corrects the STRIDE row. Test passes on main, fails when the lock is removed. No deadlock test across all lock paths yet. Needs non-author review. | this session |
-| README-48 | README 48/48 wording fix | DONE-VERIFIED | claim 5; README lines 90 and 214 now state 25 + 15 + 8 and list ActionTwin's 7 separately | this session |
-| 1D-b | Success-path load tests, 1,000+ requests per route | NOT-RUN | Stage 1D | open |
-| 1D-c | `POST /api/escrows` fail-closed 501/503 | NOT-RUN here | PR #280 title says "fail-closed escrow 503"; not yet re-verified by test run | open |
-| 1D-d | Dependency audit, SBOM | NOT-RUN | | open |
+| S0 | Baseline, claim verification, CI audit | DONE-VERIFIED | sections 1 to 3 | this session |
+| T0-a | Identify the unrun chain-suite test | DONE-VERIFIED | `LIVE Preprod: known tx is found/confirmed, random hash is not_found` is skipped by the test itself: `no real BLOCKFROST_PROJECT_ID / CHAIN_TEST_KNOWN_TX_ID in env`. Status `NOT-RUN` (credential missing). | this session |
+| T0-b | Grant concurrency test 50 times | DONE-VERIFIED | 50 runs, 50 pass, 0 fail (local Node 24.10, Postgres 16) | this session |
+| T0-c | `secret-scan` with `.git` under Node 26.13.1 | DONE-VERIFIED | Docker `node:26.13.1-bookworm`, `git clone` + checkout `3a98255`: `Secret scan clean across 679 tracked files`; interview validators and their 20 tests pass; genuine interviews logged: 0 | this session |
+| T0-d | Full-count recheck of "absence" claims | DONE-VERIFIED | CI has no docker/audit/sbom step (count 0 before #288); PR #285 diff has no network binding (`grep -c network` over added lines: only an indexer URL and a comment); my earlier "no FOR UPDATE on grants" was wrong, see claim 6 | this session |
+| T0-e | Docker build with image inspection | DONE-VERIFIED | image from a clean checkout of `3a98255`: only `.env.example` and `keys/receipt-signing-public.json`; no `.git`, no `docs`; negative check (planted `.env`, `fake.pem`) is detected. Now enforced in CI (#288). | this session |
+| T0-f | `pnpm audit` | DONE-VERIFIED | before: 24 advisories (7 high, 14 moderate, 3 low, 0 critical), all transitive via `@meshsdk/core`. After PR #291: 0. | this session |
+| T0-g | SBOM | DONE-VERIFIED | `pnpm sbom --sbom-format cyclonedx`: CycloneDX 1.7, 313 components local, 314 on the runner. Generated in CI (#288); the file is not published as an artifact. | this session |
+| T0-h | Branch protection | BLOCKED | token has `admin: false` (maintain only), so protection cannot be applied. `.protected` is `false` on both branches, protection API 404, rulesets `[]`. Command block in section 8. | repository admin |
+| 1A | Midnight trust model | PARTIAL | #285 (teammate) + #289 (my follow-up). Not done: compiled-contract decoder on the live path, issuer key custody, published registry, audit log, live Preview run (`BLOCKED`: needs `MIDNIGHT_INDEXER_URL`, contract address, proof server, issuer key; none are in this environment). UI stays Level 2 Simulated. | teammate / me |
+| 1B | Refund lifecycle + refund verifier path | PARTIAL | #292. The state machine is EMULATED and not wired to the gateway (finding F5). Live refund `BLOCKED — needs funded Preprod wallet + human signature`. | me |
+| 1C | Budget audit | PARTIAL (audit done, nothing implemented) | section 7 | me |
+| 1D-a | Grant-revocation lock test | DONE-VERIFIED (test only) | #287 | me |
+| 1D-b | Escrow unconfigured fail-closed | DONE-VERIFIED | escrow routes already 503 with test; two other routes fixed in #290 | me |
+| 1D-c | Success-path load tests, 1,000+ requests | NOT-RUN | not measured. Approvals need a valid wallet-signed approval per request and escrow needs a tx per request; only the existing `scripts/load-benchmark.mjs` (rejection/health paths) exists. No p95/p99 is claimed. | open |
+| 1D-d | Deadlock test across all lock paths | NOT-RUN | lock order read, not tested (section 7) | open |
+| 1D-e | Dependency audit, SBOM, gitleaks in CI | DONE-VERIFIED | #288 (gitleaks was already in CI) and #291 | me |
 | 2A | Six AI module audit | NOT-RUN | | open |
-| 2B | Innovation specs | NOT-RUN | | open |
-| 2C | Adversarial plan | NOT-RUN | | open |
-| 3 | Human-gated runbooks and packets | NOT-RUN | branch protection commands and D42 packet ranges are the first candidates | open |
-| 4 | Final re-run and demo script | NOT-RUN | | open |
+| 2B | Innovation specs | SPEC-ONLY | `SEYVIXA-INNOVATION-SPECS.md` | me |
+| 2C | Adversarial scenario extension | NOT-RUN | plan in the specs file; the existing 25/15/8 suites pass | open |
+| 3 | Human-gated runbooks | PARTIAL | branch-protection block (section 8), review matrix (section 9); interview kit, pen-test scope, KMS/OIDC analysis: NOT-RUN | open |
+| 4 | Final re-run, demo script | PARTIAL | Node 26 baseline done for `3a98255` (section 2). Demo preflight script already exists (`scripts/demo-preflight.mjs`, not re-run). | open |
 
-## 6. Human-only items identified so far
+## 6. Human-only items
 
-| Person | Action | Record completion by |
+| Person | Action | Runbook | Record completion by |
+|---|---|---|---|
+| Repository admin | Apply branch protection to `main` and `development` | section 8 | rerun `gh api repos/CoinCeylon/SEYVIXA/branches/main --jq .protected` and paste the result here |
+| Named non-author reviewer(s) | D42 review of #285, #287, #289, #290, #291, #292 and of the self-merged #265, #267-#271 | `docs/runbooks/d42-review-packets.md` | a GitHub review by that person; this file never records a named approval on their behalf |
+| Wallet holder with funded Preprod wallet | sign and submit the refund tx, record the real hash | `docs/runbooks/cardano-live-refund-runbook.md` | evidence file written by the signer |
+| Whoever holds Midnight Preview credentials | issue, prove, verify with the real issuer | none yet (blocked on #285 follow-ups) | evidence file with redacted output |
+| SME interview team | run genuine interviews I1-I3 | `docs/evidence/sme-interview-guide.md` | `docs/evidence/interview-log.md`; genuine count stays 0 until then |
+
+## 7. Audit findings
+
+Severity here is my own judgement. "Remediation" says what exists in a PR, not whether it is merged.
+
+| ID | Finding | Severity | Remediation |
+|---|---|---|---|
+| F1 | 24 transitive dependency advisories (7 high), `undici@5.29.0`, `ip-address@9.0.5`, `@fastify/busboy@2.1.1` via `@meshsdk/core` | high | #291 (overrides), audit gate in CI #288 (merged) |
+| F2 | PR #285: pinned issuer ref + missing ledger field passed (fail-open) | high (latent: the pin is not wired on the API path at all) | #289, failing-first test |
+| F3 | Legacy substring scan could produce the Level 1 label and was allowed in production | high | #289 |
+| F4 | `execute` and `budget/reservations` answered a generic 500 when unconfigured | low | #290 |
+| F5 | `refund-lifecycle.ts` is only imported by tests; it is a model, not the live refund path | medium (honesty: docs must not call it live) | recorded in #292; not wired |
+| F6 | Refund amount is not bounded by validator (`pays_recipient` > 0) or verifier; release is bounded (`>= locked_amount`) | medium (design; refund is buyer-signed) | recorded in #292; needs a Blueprint decision |
+| F7 | Committed tests leave rows behind (24 procurements, 17 agents after one run); src tests then fail on row-count assertions if run after them on the same database | low (CI order hides it) | not fixed; my #287 test leaves 0 rows (probe database) |
+| F8 | No row-lock gap on grants (brief claim refuted), but no cross-path deadlock test | low | #287 for grants vs execute; cross-path test NOT-RUN |
+
+### 1C budget audit (read-only, 2026-12-12, commit `609094c`)
+- Floating-point on money: searched `services/budget/src` for `parseFloat`, `Number(`, `toFixed`, `Math.round`, `parseInt` (full counts: 0 matches in `guard.ts`, `ledger.ts`, `read.ts`, `rate-provider.ts`). `numeric(14,2)` columns plus `::text` casts and `toCents` (BigInt) in `execute.ts`. Float use exists only in `quote-shield.ts:476` (display string) and the TrustArena harness scripts, not in budget enforcement.
+- LKR-only has no FX dependency: the only importers of `rate-provider` are `services/budget/src/index.ts` (re-export) and itself. `apps/api` imports only `getBudget`, `createGetBudget`, `createBudgetGuard`, `createInternalBudgetLedger` and types from `@seyvixa/budget`. No code path in `apps/api` calls `convertMoney` or `authorizeSpendWithRate`. So the FX provider is a library that nothing in the gateway calls yet (CONFIRMED by call graph; it is not proof against future wiring).
+- Atomic reserve and idempotency: `guard.ts` locks the `procurements` row `FOR UPDATE` and reservation rows `FOR UPDATE`; unique idempotency keys; budget suite 34/34 pass.
+- Event history: `budget_ledger_entries` (append-only per `ledger.ts`/migration 0007) and `budget_release_outbox` exist.
+- Gap (CONFIRMED): no owner-level monthly budget or per-transaction limit. Limits are per procurement (`total_budget_lkr`, `approval_threshold_lkr`) and per agent grant (`spend_limit`). Provenance, timestamp and staleness fields for FX figures exist only inside the unused rate provider.
+- Not implemented, on purpose: an owner-limits feature needs a new table and a way to configure it. `CLAUDE.md` forbids new endpoints outside the Blueprint Section 7 set, so configuring it would need either a Blueprint change or a seed-only path. That is a decision for the owner, recorded here instead of guessed. Spec is in `SEYVIXA-INNOVATION-SPECS.md` section 6 (budget extension).
+
+### Lock order (read, not tested)
+`execute`: `actions` -> `agent_grants` -> `approvals` -> `budget_reservations` -> (settlement) `actions` of the procurement. Agent revoke: `agents` -> `agent_grants`. Budget guard: `procurements` -> `budget_reservations`. Refund/release race guard: `actions` of the procurement. No cycle found by reading; no test across all paths.
+
+## 8. Branch protection command block (not run; token lacks admin)
+
+An admin runs this. It requires one approving review, the `integrity-and-tests` check, no force-push, no deletion, and `enforce_admins: false` as authorised.
+
+```bash
+for b in main development; do
+gh api -X PUT repos/CoinCeylon/SEYVIXA/branches/$b/protection --input - <<'JSON'
+{
+  "required_status_checks": { "strict": true, "contexts": ["integrity-and-tests"] },
+  "enforce_admins": false,
+  "required_pull_request_reviews": { "required_approving_review_count": 1, "dismiss_stale_reviews": true },
+  "restrictions": null,
+  "allow_force_pushes": false,
+  "allow_deletions": false
+}
+JSON
+done
+```
+Verify afterwards: `gh api repos/CoinCeylon/SEYVIXA/branches/main --jq .protected` should print `true`. Note GitHub does not let a PR author approve their own PR, which is the point. With a single shared account authoring everything, an approver must be a second account.
+
+## 9. D42 review matrix
+
+| Area | Commits / PRs | Reviewer |
 |---|---|---|
-| Repository admin | Enable branch protection or a ruleset on `main` and `development` (required review, no self-approval, required check `integrity-and-tests`, no force-push). | Re-run the read-only `gh api` calls in section 1 row 9 and paste the output here. |
-| Non-author reviewer | D42 review of PR #285 and of the self-merged PRs #265, #267-#271. | A review recorded on GitHub by that person. This tracker never records a named approval on their behalf. |
-| Wallet holder | Sign and submit the Preprod refund transaction. | Tx hash plus `T6.x` evidence file written by the signer. |
+| Self-merged earlier work | #265, #267, #268, #269, #270, #271 (all author = merger = `divejikan-yuvarajah`, 0 reviews) | unassigned |
+| Midnight verification | #285, #289 | unassigned |
+| Grants / execute concurrency | #287, #290 | unassigned |
+| Dependencies on the chain path | #291 | unassigned |
+| Escrow / refund / verifier | #292 | unassigned |
+| Earlier recorded sign-off | `3a98255` records "AR1 Packet A non-author review sign-off (Afnan)" in `docs/runbooks/d42-review-packets.md`; I did not verify it and do not extend it to anything else | n/a |
+
+## 10. Corrections to my earlier reports
+- "Branch protection: unprotected" was stated as fact in my first summary. It is `UNVERIFIABLE` (404 plus `.protected: false`, no admin visibility).
+- "No `FOR UPDATE` on grants" was wrong; `execute.ts:182` has it. I had truncated a `grep` with `head`.
+- "Network binding: not found in #285's diff" re-checked with a full count: confirmed.
+- First baseline ran under Node 24.10; the Node 26.13.1 rerun (section 2, run B) matches.
+
+## 11. Decisions I made (no one approved these)
+- Audit gate is `--audit-level=critical` only, so CI does not fail on today's tree; after #291 all severities are 0 and the gate can be tightened.
+- Legacy substring match returns Level 2 rather than failing outright, to stay useful for the demo without earning a Level 1 label.
+- Owner monthly and per-transaction limits left as spec only (conflicts with the no-new-endpoint rule).
+- Cross-path deadlock test, success-path load tests, AI module audit and adversarial extension were not started in this run.
