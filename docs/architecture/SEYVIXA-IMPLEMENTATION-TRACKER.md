@@ -113,7 +113,7 @@ The owner's uncommitted tree on `feat/refund-verifier-path` was only read and co
 | 2B | Innovation specs | SPEC-ONLY | `SEYVIXA-INNOVATION-SPECS.md` | me |
 | 2C | Adversarial scenario extension | NOT-RUN | plan in the specs file; the existing 25/15/8 suites pass | open |
 | 3 | Human-gated runbooks | PARTIAL | branch-protection block (section 8), review matrix (section 9); interview kit, pen-test scope, KMS/OIDC analysis: NOT-RUN | open |
-| 4 | Final re-run, demo script | PARTIAL | Node 26 baseline done for `3a98255` (section 2). Demo preflight script already exists (`scripts/demo-preflight.mjs`, not re-run). | open |
+| 4 | Final re-run, demo script | PARTIAL | Node 26 baseline done for `3a98255` (section 2). Existing `scripts/demo-preflight.mjs` run in a clean checkout of `609094c` (no `.env`, no services running): **`DEMO PRE-FLIGHT: NOT READY`**. Passing: receipt fingerprint, `.dockerignore`, SME evidence guard. Failing: `DATABASE_URL`, demo owner login, `BLOCKFROST_PROJECT_ID`, `RECEIPT_SIGNING_PRIVATE_KEY` not set; gateway (4000) and web (3000) not running. So every live-Preprod step of the demo is `BLOCKED` in this environment, and no demo run was performed. A new storyboard script was not written. | open |
 
 ## 6. Human-only items
 
