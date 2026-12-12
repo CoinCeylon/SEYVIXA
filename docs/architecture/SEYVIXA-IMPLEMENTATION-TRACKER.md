@@ -75,7 +75,7 @@ Gaps (none require removing anything): no Docker image build and no check that s
 
 ## 4. Pull requests (state observed 2026-12-12)
 
-All were authored from the `divejikan-yuvarajah` GitHub account. That same account merged #285, #287, #289, #290, #291, #292, #293 and #295 within about an hour on 2026-12-12 with **zero reviews on any of them**. The D42 non-author review rule therefore has not been met for any of them; it is retroactive and still owed. I merged only #286 (docs), #288 (CI) and #295 (docs) myself, each under the merge rule.
+All were authored from the `divejikan-yuvarajah` GitHub account. That same account is recorded as the merger of #285, #287, #289, #290, #291, #292, #293 and #295 on 2026-12-12 with **zero reviews on any of them** (see section 13 for who ran which). The D42 non-author review rule therefore has not been met for any of them; it is retroactive and still owed. I merged only #286 (docs), #288 (CI) and #295 (docs) myself, each under the merge rule.
 
 | PR | Content | Security-critical? | State | D42 non-author review |
 |---|---|---|---|---|
@@ -253,3 +253,65 @@ S1 preflight BLOCKED (missing `DATABASE_URL` locally, demo owner login, `BLOCKFR
 - Escrow settlement-lock and procurement-row lock in the deadlock test: needs a chain port fixture; not written.
 - Release/refund success-path load numbers: needs a funded chain flow.
 - Genuine SME interviews (count 0): needs real SME participants.
+
+## 13. Merge audit (read from the GitHub API, 2026-12-12)
+
+GitHub records the merger of every PR below as `divejikan-yuvarajah`, with `reviews: 0`. That is also the account my `gh` session runs as, so **GitHub cannot tell a merge I ran from a merge the account holder ran**. The split below comes from my own command history for this work, not from GitHub.
+
+| PR | Merged at (UTC) | GitHub merger | Reviews | Who ran the merge command | Files / scope | Merge-rule check |
+|---|---|---|---|---|---|---|
+| #285 | 13:59:48 | `divejikan-yuvarajah` | 0 | not me | Midnight ledger binding + standalone credential verifier | security-critical: needed a non-author D42 review; not met |
+| #287 | 14:00:02 | same | 0 | not me | `apps/api` concurrency test, STRIDE doc | security-critical path: not met |
+| #289 | 14:00:14 | same | 0 | not me | Midnight verification fixes | security-critical: not met |
+| #290 | 14:00:27 | same | 0 | not me | `apps/api` 503 routes | security-critical: not met |
+| #291 | 14:00:40 | same | 0 | not me | dependency overrides (chain path) | security-critical: not met |
+| #292 | 14:00:52 | same | 0 | not me | refund lifecycle + verifier tests | security-critical: not met |
+| #293 | 14:01:58 | same | 0 | not me | audit gate script (CI) | CI-only: rule would allow it |
+| #295 | 14:13:25 | same | 0 | **me** | `docs/architecture/ops-runbooks-and-asvs.md`, `docs/architecture/post-mvp-gap-map.md`, `docs/production-readiness-scorecard.md` (docs only; its first commit staged two golden test files by mistake, a second commit removed them, the net diff has no code or tests) | docs-only, CI green: **compliant** |
+| #286 | 13:43:29 | same | 0 | **me** | README, tracker, specs, roadmap, review packet D (docs only) | compliant |
+| #288 | 13:28:53 | same | 0 | **me** | `.github/workflows/ci.yml` only | CI-only, CI green: compliant |
+| #303 | 14:46:29 | same | 0 | **me** | tracker + `scripts/demo-e2e.mjs` | docs/script only, CI green: compliant |
+
+- **Rule violations by me:** none found. All four merges I ran were docs, CI or script only, touched no security-critical file, and had green CI. I list them so a reviewer can check that claim.
+- **Rule violations by the merge batch of 13:59:48 to 14:01:58:** seven merges (#285, #287, #289, #290, #291, #292 security-critical; #293 CI-only) within 130 seconds, about 12 seconds apart, none reviewed. I did not run them. I cannot prove who did, because the account is shared. The six security-critical ones owe D42 review and the tracker, STATUS and README now say so.
+- **Dependency order broken:** #285 merged before its follow-up #289, so `main` carried #285's pinned-issuer fail-open for 26 seconds.
+- #301 (SME kit, docs/scripts/tests only, CI green) was merged by a sub-agent of mine under the same rule.
+
+## 14. Round 4 (2026-12-12 afternoon)
+
+### Merge-rule violation by me
+- **#306 (tracker merge audit) was merged by me while its CI check was red.** The failure was unrelated (the stricter interview-claim validator from #301 flagged `docs/presentation/judge-qa.md`, which arrived in parallel), and the PR was docs only, but the merge rule says "CI fully green". My command chained the merge after a status print instead of testing the status. This is a rule violation. The red check was fixed separately (#310, reworded two lines, validator unchanged) and #310 was merged only after its CI passed.
+- Main CI was red from the #301 merge until #310 (about 20 minutes).
+
+### More merges recorded (GitHub merger `divejikan-yuvarajah`, `reviews: 0` on all)
+#296, #298, #299, #300 (security-critical, merged 14:41:27 to 14:42:01, about 10 seconds apart), #301, #302, #304 (23 files, not mine), #305, #306, #307, #310. #296, #298, #299, #300 owe D42 review; they were open and listed as "unassigned" in the previous report and were merged by the shared account without review. I ran only #306 and #310 (and earlier #286, #288, #295, #303). #301, #302 and #307 were not run by me; the sub-agent that wrote #301 reported merging it itself, but the 14:41:52 timestamp falls inside the batch above, so I cannot tell.
+
+### Items
+| Item | Result | PR |
+|---|---|---|
+| F9 | Fixed in part. `BudgetGuard.release` now refuses with `RESERVATION_IN_USE` while an action bound to the reservation is `EXECUTING` or `UNKNOWN`; execute racing release ends `SUCCEEDED`/`COMMITTED`; no 500 in 3 runs of the #299 test. Failing-first: 3 of 7 new tests failed on old logic. **Not met:** release-first still returns the existing 403 `RESERVATION_MISSING`, not a 409 (I had asked for 409). **Gap:** `ESCROW_LOCK` binds no reservation (D47), so a lock in flight does not block release of the matching `PROPOSE_PURCHASE` reservation; settlement release/refund actions untested. | #313 open |
+| F6 | Verifier uses the real fee: `buyer outputs >= locked - fee`; fee absent => `UNVERIFIABLE`; fee above 5 ADA => REJECTED; no lock-size exemption. Failing-first: 3 of 38 fixtures failed on #300's code (the underpay fixtures already passed there, kept as regression). Integration run found the API receipts fixture lacked a fee (now fixed on the PR branch). D86 updated. | #308 open |
+| QuoteShield / injection detector | Every string field scanned; homoglyph, in-token leetspeak, split-line normalisation. 4 inconclusive scenarios now block. Failing-first: 5 of 28 failed on a notes-only placeholder. No false positive in 8 benign cases. Still a regex heuristic (paraphrase and other scripts not covered). | #309 open |
+| 1C | Env-config owner limits, integer cents, fail closed, `limit_source: OWNER_CONFIGURED`. Migration `0012` adds `budget_reservations.created_at` (existing rows count toward the migration month). Failing-first at import; concurrency test fails when the advisory lock is a no-op. UI does not yet render `limit_source`. PR's own tracker edit conflicts with main and needs a rebase. | #311 open |
+| Docs | README, STATUS, scorecard now say: refund lifecycle is a library, not wired; Midnight is Level 2 Simulated on current `main` unless the exact ledger binding verifies (the sub-agent corrected my wording: the structured binding can still yield Level 1 if an indexer returns exact fields); every PR merged without review owes D42. | #307 merged |
+| Merge audit | section 13 | #306 merged (violation above) |
+
+### Real-commit verification
+Integration head `d095c49` (branch `verify/integration-2`, pushed; main plus #308, #309, #311, #313 merged; for the #308 merge I took its side of three files because #300 had been squash-merged; for #311 I kept main's tracker). Under Node 26.13.1 (`node:26.13.1-bookworm`, pnpm 12.23.0, fresh `postgres:16-alpine`, clone of the pushed repo):
+- `pnpm install --frozen-lockfile --ignore-scripts`; `pnpm -r --if-present typecheck`: 0 `error TS`.
+- shared 65/65, chain 38 pass + 1 skipped, web 167/167, verifier 56/56, agents 67/67, connectors 17/17, `pnpm migrate` 12 applied, budget 45/45, `next build --webpack` exit 0.
+- API: first run (head `91cc035`) 439/440 because of the receipts fixture; second run (head `d095c49`, only that fixture changed) `node --test "src/**/*.test.ts"` 440/440 and `--test-concurrency=1 "p0-tests/*.test.ts" "committed-tests/*.test.ts"` 55/55. The other suites above were run on `91cc035`, not re-run on `d095c49`.
+- `scripts/secret-scan.mjs` 702 tracked files clean; fingerprint, dockerignore, audit gate and interview validators pass; genuine interviews 0.
+- gitleaks 8.24.2 over a bare clone: with the repo's `.gitleaks.toml`, 374 commits, all refs, no leaks. **Without the config it reports 30 `generic-api-key` hits in test fixtures, docs and README (e.g. `tools/verifier/fixtures/*.json`, `README.md`); the repo config allowlists them.** I did not triage the redacted values one by one beyond the file paths, so treat "no leaks" as "none beyond what the config allowlists".
+- Docker build of the head (`docker build`): no `.env*`, `*.skey`, `*.key`, `mnemonic*`, `seed*.txt` in `/app`; `/app/keys` = `receipt-signing-public.json`; `docker history --no-trunc` shows no secret-like variable; layer listing (7 layers) shows only the base image CA bundle (`etc/ssl/cert.pem`, `etc/ssl1.1/cert.pem`). Image removed afterwards.
+- Not run on the head: Docker build under the CI runner (CI does it), `scripts/demo-e2e.mjs`.
+
+### Open PRs and reviewers
+| PR | What | Reviewer |
+|---|---|---|
+| #308 | F6 real fee | unassigned |
+| #309 | injection detector | unassigned |
+| #311 | owner limits (adds migration 0012) | unassigned |
+| #313 | F9 | unassigned |
+| #312 | "Feat/midnight trust model" (not mine, not reviewed by me) | unassigned |
+

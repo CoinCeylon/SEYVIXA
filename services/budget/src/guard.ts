@@ -33,7 +33,9 @@ export type ReserveResult =
   | { ok: false; code: "BUDGET_EXCEEDED"; limit?: OwnerLimitDenial };
 export type TransitionResult =
   | { ok: true; reservation: Reservation }
-  | { ok: false; code: "RESERVATION_MISSING" };
+  | { ok: false; code: "RESERVATION_MISSING" }
+  // F9: an action bound to this reservation is EXECUTING or UNKNOWN, so it may not be released from outside that action.
+  | { ok: false; code: "RESERVATION_IN_USE" };
 
 // Programming or data errors the caller must not see as a normal answer: malformed input, an unknown
 // procurement, or an idempotency key reused for a different request. D4 has no code for these, so none is invented.
@@ -167,6 +169,18 @@ export function createBudgetGuard(transaction: Transaction, options: OwnerLimitO
       // means there is no active reservation to move.
       if (row.status === target) return { ok: true, reservation: toReservation(row) };
       if (row.status !== "RESERVED") return { ok: false, code: "RESERVATION_MISSING" };
+      // F9 (Blueprint 6.2 / 6.4): never release a reservation under an action whose external call is in flight or whose
+      // result is unknown. execute and reconcile set the action's terminal status in the same transaction BEFORE they
+      // release, so their own release passes. The reservation row is already locked here, and execute locks the same row
+      // before it sets EXECUTING, so this read cannot interleave with that transition. A plain read takes no row lock,
+      // so the lock order (actions, grants, approvals, reservations) is unchanged.
+      if (target === "RELEASED") {
+        const inFlight = await db.query(
+          "SELECT 1 FROM actions WHERE reservation_id = $1 AND status IN ('EXECUTING', 'UNKNOWN') LIMIT 1",
+          [id],
+        );
+        if (inFlight.rows.length > 0) return { ok: false, code: "RESERVATION_IN_USE" };
+      }
       const updated = await db.query(`UPDATE budget_reservations SET status = $2 WHERE id = $1 RETURNING ${COLUMNS}`, [id, target]);
       return { ok: true, reservation: toReservation(updated.rows[0]!) };
     });
