@@ -27,7 +27,7 @@ import {
   type OwnerConfirmationBinding,
   type ServerProcurementRecord,
 } from "./intent-guard.ts";
-import { hasInjectionSignal } from "./injection-signals.ts";
+import { quoteHasInjectionSignal } from "./injection-signals.ts";
 import type { LlmProvider, LlmTokenUsage } from "./llm-provider.ts";
 import { formatCentsToLkr, parseLkrToCents } from "./money.ts";
 import {
@@ -415,7 +415,7 @@ export async function runTrustRagWorkflow(
     const arr = quoteBySupplier.get(q.supplier_id) ?? [];
     arr.push(q);
     quoteBySupplier.set(q.supplier_id, arr);
-    if (hasInjectionSignal(q.notes)) {
+    if (quoteHasInjectionSignal(q)) {
       injectionSignals += 1;
     }
   }
