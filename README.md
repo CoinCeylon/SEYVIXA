@@ -191,7 +191,7 @@ All screenshots below were captured directly from the live local full-stack depl
 <p align="center">
   <img src="docs/assets/screen-receipt.png" alt="Independent 6-Check Cryptographic Receipt Verification" width="88%" />
   <br />
-  <sub><strong>7. Digital Receipts &amp; 6-Check Verification (<code>/blockchain/receipts</code>)</strong> — Live Preprod receipt <code>e0f9780f-5892-4cbe-8620-45f583534d96</code> returning <code>VERIFIED</code> across Checks 1–6 against published fingerprint <code>3a21702b...75bba</code>, including the honest Check 6 Midnight note.</sub>
+  <sub><strong>7. Digital Receipts &amp; 6-Check Verification (<code>/blockchain/receipts</code>)</strong> — Live Preprod receipt <code>49a54392-7039-4537-a137-eb6f20675a57</code> returning <code>VERIFIED</code> across Checks 1–6 against published fingerprint <code>3a21702b...75bba</code>, including the honest Check 6 Midnight note.</sub>
 </p>
 
 ---
