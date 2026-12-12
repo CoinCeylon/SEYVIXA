@@ -345,11 +345,13 @@ function makeConfirmedChainReader(
       {
         address: ownerFix.address,
         outputIndex: 0,
-        lovelace: 5_000_000n,
+        lovelace: 4_830_000n,
         inlineDatumHex: null,
       },
     ],
     requiredSigners: [ownerFix.keyHash],
+    // The verifier now needs the real fee (F6): the buyer gets locked minus fee.
+    feeLovelace: 170_000n,
   };
 
   const confirmedStatus = { status: "confirmed" as const, confirmations: 5, blockHeight: 100 };
