@@ -1,9 +1,1 @@
-[
-  { "id": "GHSA-vrm6-8vpv-qv8q", "reason": "undici 5.29.0 via @meshsdk/core; fixed by overrides in PR #291", "expires": "2026-12-26T00:00:00Z" },
-  { "id": "GHSA-v9p9-hfj2-hcw8", "reason": "undici 5.29.0 via @meshsdk/core; fixed by overrides in PR #291", "expires": "2026-12-26T00:00:00Z" },
-  { "id": "GHSA-2m5v-pch6-74hx", "reason": "undici 5.29.0 via @meshsdk/core; fixed by overrides in PR #291", "expires": "2026-12-26T00:00:00Z" },
-  { "id": "GHSA-qrxm-fqhp-jwvm", "reason": "undici 5.29.0 via @meshsdk/core; fixed by overrides in PR #291", "expires": "2026-12-26T00:00:00Z" },
-  { "id": "GHSA-vxpw-j846-p89q", "reason": "undici 5.29.0 via @meshsdk/core; fixed by overrides in PR #291", "expires": "2026-12-26T00:00:00Z" },
-  { "id": "GHSA-mwp4-54f8-5fhr", "reason": "ip-address 9.0.5 via @cardano-sdk/core; fixed by overrides in PR #291", "expires": "2026-12-26T00:00:00Z" },
-  { "id": "GHSA-x8mw-p69m-v3mx", "reason": "@fastify/busboy 2.1.1 via undici 5; fixed by overrides in PR #291", "expires": "2026-12-26T00:00:00Z" }
-]
+[]
