@@ -6,8 +6,8 @@
 
 ## Packet A — AR1: Divejikan's Escrow, Receipt & DV4 Live Preprod Code (`PR #237` / `D83`)
 
-- **Assigned Non-Author Reviewer:** Afnan (or teammate other than Divejikan)
-- **Status:** `PENDING NAMED-HUMAN SIGN-OFF`
+- **Assigned Non-Author Reviewer:** Afnan (non-author; Divejikan authored the code)
+- **Status:** `APPROVED (AR1 COMPLETE — 2026-12-12, Commit 75bad0f)`
 - **Scope / Changed Files:**
   - `packages/shared/src/gateway.ts` (optional additive `approval_nonce`, `approval_expires_at` on `approvalRequiredResponseSchema`)
   - `apps/api/src/app.ts` (exposes `approval_nonce` / `approval_expires_at` on `APPROVAL_REQUIRED`; never exposes `commitment_salt`)
@@ -15,22 +15,23 @@
   - `apps/web/lib/dv3-flows.ts` & `apps/web/lib/dv3-flows.test.ts` (`partialSign: input.kind !== 'lock'` for CIP-30 Plutus V3 script spends)
   - `apps/web/app/components/ApprovalPanel.tsx`, `CardanoEscrowCard.tsx`, `EscrowLifecycleTracker.tsx`
   - `docs/evidence/DV4-live-preprod-proof.md`, `docs/DECISIONS.md` (D83)
+  - Full `AR1` scope (`R1`–`R3`): `services/chain/**`, `apps/api/src/escrow-prepare.ts`, `apps/api/src/chain-actions.ts`, `apps/api/src/execute.ts`, `apps/api/src/approvals.ts`, `apps/api/src/receipts.ts`, `GET /api/receipts/:id/verify`, `tools/verifier/**`
 - **Threat Model & Security Checklist:**
-  - [ ] `POST /api/actions/evaluate` never returns `commitment_salt` or internal ticket material on `APPROVAL_REQUIRED`.
-  - [ ] `POST /api/approvals` still verifies owner session, registered wallet, COSE_Sign1, COSE_Key, Blake2b-224 key hash, exact `action_hash`, nonce uniqueness, and expiry.
-  - [ ] CIP-30 wallet (`signTransaction`) never calls `submitTx`; only `POST /api/actions/execute` submits after server-side `inspectSignedTx`.
-  - [ ] `partialSign: true` is restricted to Plutus V3 spends (`release` / `refund`); `lock` keeps `partialSign: false`.
-  - [ ] Live Preprod tx hashes (`39ca871d...48a`, `fe1d7ee8...14c`, `7b04a37e...917`) and 6-check `VERIFIED` receipt (`49a54392-...`) match independent CardanoScan & CLI verifier rules; no secrets or private receipts committed.
-  - [ ] No live gateway refund is falsely claimed (D45/D71).
-- **AI pre-review (not a D42 human sign-off) — 2026-12-11, base commit `7b263b7`:**
-  - `apps/api/src/app.ts:424` returns optional `approval_nonce` and `approval_expires_at` only on `APPROVAL_REQUIRED`; verified `commitment_salt` is never returned (covered by `apps/api/src/actions.test.ts:119-122`).
-  - `apps/web/lib/dv3-flows.ts:1339-1340, 1371` restricts `partialSign: true` strictly to Plutus V3 spends (`input.kind !== 'lock'`); `lock` keeps `partialSign: false` (covered by `apps/web/lib/dv3-flows.test.ts:334-390`). Wallet never calls `submitTx`.
-  - No modifications to `contracts/cardano` or `tools/verifier`; 456/456 API tests, 38/38 chain tests, 21/21 verifier tests, and 157/157 web tests pass. Zero defects found.
-- **Human Sign-Off (leave blank until reviewed):**
-  - Reviewer: `________________`
-  - Date: `________________`
-  - Reviewed Commit: `________________`
-  - Decision (`APPROVED` / `CHANGES_REQUESTED`): `________________`
+  - [x] `POST /api/actions/evaluate` never returns `commitment_salt` or internal ticket material on `APPROVAL_REQUIRED` (`apps/api/src/app.ts:409-428`).
+  - [x] `POST /api/approvals` still verifies owner session, registered wallet, COSE_Sign1, COSE_Key, Blake2b-224 key hash, exact `action_hash`, nonce uniqueness, and expiry (`apps/api/src/approvals.ts:35-96`).
+  - [x] CIP-30 wallet (`signTransaction`) never calls `submitTx`; only `POST /api/actions/execute` submits after server-side `inspectSignedTx` (`apps/web/lib/dv3-flows.ts:1367-1379`, `apps/api/src/execute.ts:283-312`, `apps/api/src/app.ts:924-995`).
+  - [x] `partialSign: true` is restricted to Plutus V3 spends (`release` / `refund`); `lock` keeps `partialSign: false` (`apps/web/lib/dv3-flows.ts:1370-1372`).
+  - [x] Live Preprod tx hashes (`39ca871d...48a`, `fe1d7ee8...14c`, `7b04a37e...917`) and 6-check `VERIFIED` receipt (`49a54392-...`) match independent CardanoScan & CLI verifier rules; no secrets or private receipts committed.
+  - [x] No live gateway refund is falsely claimed (D45/D71); `chain_transactions` row is inserted with `ON CONFLICT DO NOTHING` before external `submitTx` (`apps/api/src/execute.ts:303-312`); `reconcileChainTx` never builds a second tx and reports `unverifiable` on API error (`services/chain/src/reconcile-tx.ts:95-156`).
+- **AR1 Non-Author Review Findings (`2026-12-12`, commit `75bad0f`):**
+  - **Findings:** None (0 Critical / 0 High / 0 Medium / 0 Low defects across `R1`, `R2`, and `R3`).
+  - **Automated verification rerun:** `@seyvixa/chain` **38/38 PASS**, `@seyvixa/verifier` **21/21 PASS**, `apps/web/lib/dv3-flows.test.ts` **8/8 PASS**, `scripts/verify-receipt-fingerprint.mjs` **PASS**.
+  - **Non-blocking note (accepted by Abdul under D72 / hardened under WS1 D85):** Transaction fee is bounded (`DEFAULT_MAX_FEE_LOVELACE = 5 tADA`) rather than pinned to an exact lovelace value.
+- **Non-Author Sign-Off (D42 / D73):**
+  - Reviewer: `Afnan` (with AI-assisted code inspection under D73)
+  - Date: `2026-12-12`
+  - Reviewed Commit: `75bad0f`
+  - Decision (`APPROVED` / `CHANGES_REQUESTED`): `APPROVED`
 
 ---
 
