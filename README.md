@@ -543,11 +543,11 @@ cp .env.example .env
 Edit `.env` locally (never commit `.env` or real keys). The services refuse to start while a required value is missing or still starts with `REPLACE_ME`.
 
 **Required (the app will not start without these):**
-- `DEMO_OWNER_LOGIN` & `DEMO_OWNER_PASSWORD` — choose your own; the password must be `>= 12` chars. You sign in to the console with these.
+- `DEMO_OWNER_LOGIN` & `DEMO_OWNER_PASSWORD` — choose your own; the password must be `>= 12` chars. You sign in to the console with these. We do not publish a shared password. Any local-only values work, for example `DEMO_OWNER_LOGIN=judge` and `DEMO_OWNER_PASSWORD=judge-demo-pass-2026` (do not reuse a real password; `.env` is never committed).
 - `PROCUREMENT_AGENT_CREDENTIAL`, `FINANCE_AGENT_CREDENTIAL`, `CONNECTOR_GATEWAY_CREDENTIAL` — each a generated 32+ char token: `node -e "console.log('sva_' + require('node:crypto').randomBytes(32).toString('base64url'))"`
 - `GRANT_INTEGRITY_KEY` — any 32+ char secret of your own.
 - `BLOCKFROST_PROJECT_ID` — a free **Cardano Preprod** project key from [blockfrost.io](https://blockfrost.io).
-- `RECEIPT_SIGNING_PRIVATE_KEY` — generate a local one with `node tools/keygen/generate-receipt-key.mjs`. A local key signs receipts for your own runs only; verify those with the fingerprint of your own key (the team's published fingerprint `3a21702b...75bba` belongs to the team's private key, and the receipts in `docs/evidence/` verify against `keys/receipt-signing-public.json`).
+- `RECEIPT_SIGNING_PRIVATE_KEY` — generate a local one with `node tools/keygen/generate-receipt-key.mjs --write-env .env --write-public ./local-receipt-public.json`. Both flags are needed: the tool refuses to run without `--write-env`, and refuses to overwrite the team's tracked `keys/receipt-signing-public.json`. It writes the private key into `.env` and prints only the public fingerprint; delete `local-receipt-public.json` afterwards if you don't need it. A local key signs receipts for your own runs only; verify those with the fingerprint of your own key (the team's published fingerprint `3a21702b...75bba` belongs to the team's private key, and the receipts in `docs/evidence/` verify against `keys/receipt-signing-public.json`).
 - `CONNECTOR_URL` — `.env.example` ships `http://connectors:4100`, which only resolves inside Docker Compose. When you run the services directly on your machine as below, set `CONNECTOR_URL=http://127.0.0.1:4100`.
 - `SESSION_COOKIE_SECURE=false` — add this line when you open the console over plain `http://localhost`; otherwise some browsers drop the `Secure` session cookie and sign-in appears to do nothing.
 
@@ -586,7 +586,12 @@ pnpm --dir frontend install
 pnpm --dir frontend dev
 ```
 
-Open **`http://localhost:3000`** for the TrustOS Console (and **`http://localhost:5173`** for the landing page) and sign in with the `DEMO_OWNER_LOGIN` / `DEMO_OWNER_PASSWORD` you set.
+Open **`http://localhost:3000`** for the TrustOS Console (and **`http://localhost:5173`** for the landing page).
+
+> **Login**
+> - **Username:** the `DEMO_OWNER_LOGIN` value in your `.env`.
+> - **Password:** the `DEMO_OWNER_PASSWORD` value in your `.env` (12+ characters).
+> - There is no default or shared account. If sign-in does nothing, check `SESSION_COOKIE_SECURE=false` (Section 15, step 1). The API reads both values from `.env` at startup, so restart the API after changing either one.
 
 ### Run the tests
 
