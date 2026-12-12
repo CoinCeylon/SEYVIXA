@@ -505,7 +505,10 @@ export function buildApp(options: AppOptions): FastifyInstance {
 
     // Allowed by policy: now the request itself must be servable. The procurement must exist and belong to the
     // owner who granted this agent. Anything else is a plain 400 and writes nothing.
-    if (options.budget === undefined) return reply.code(500).send({ error: "INTERNAL_ERROR" });
+    if (options.budget === undefined) {
+      request.log.error({ event: "budget_not_configured" }, "budget reservation needs a budget guard");
+      return reply.code(503).send({ error: "BUDGET_UNAVAILABLE", message: "Budget reservation is not configured on this server." });
+    }
     if (procurementOwner === undefined) return reply.code(400).send({ error: "INVALID_REQUEST" });
     // The grant that the policy check enforced (the live one with the latest expiry) must be this owner's. A revoked
     // or expired grant of the owner next to a live grant of someone else is not a grant from this owner.
@@ -849,7 +852,7 @@ export function buildApp(options: AppOptions): FastifyInstance {
   app.post("/api/actions/execute", async (request, reply) => {
     if (options.transaction === undefined) {
       request.log.error({ event: "execute_not_configured" }, "execute needs a transaction option");
-      return reply.code(500).send({ error: "INTERNAL_ERROR" });
+      return reply.code(503).send({ error: "EXECUTE_UNAVAILABLE", message: "Action execution is not configured on this server." });
     }
     let caller: { kind: "agent"; agentId: string } | { kind: "owner"; ownerId: string };
     if (request.headers.authorization !== undefined) {
