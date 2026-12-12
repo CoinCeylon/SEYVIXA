@@ -233,7 +233,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
       </div>
 
       {/* 5-Group Collapsible Navigation (compact + slim custom scrollbar) */}
-      <nav aria-label="Main navigation" className="sidebar-scroll min-h-0 flex-1 overflow-y-auto space-y-2 p-2">
+      <nav aria-label="Main navigation" className="sidebar-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain space-y-2 p-2">
         {visibleGroups.map((group) => {
           const isOpen = openGroups[group.id] ?? true;
           return (
@@ -330,9 +330,9 @@ export default function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="app-shell-viewport flex overflow-hidden bg-background text-foreground">
-      {/* Desktop Sidebar */}
+      {/* Desktop Sidebar (fixed to viewport height, scrolls independently) */}
       <aside
-        className={`hidden h-full shrink-0 border-r border-border bg-card lg:block transition-[width] duration-150 ${
+        className={`hidden h-full shrink-0 overflow-hidden border-r border-border bg-card lg:flex lg:flex-col transition-[width] duration-150 ${
           collapsed ? 'w-16' : 'w-56'
         }`}
       >
@@ -443,7 +443,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
         </div>
 
         {/* Scrollable main content area */}
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
           <div className="mx-auto w-full max-w-[1280px]">{children}</div>
         </div>
       </div>
