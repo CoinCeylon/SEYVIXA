@@ -71,11 +71,20 @@ export function readSessionCookie(headers: Record<string, string | string[] | un
   return found !== null && SESSION_ID_PATTERN.test(found) ? found : null;
 }
 
+export type SessionProfile = {
+  displayName: string;
+  email: string | null;
+  provider: string;
+};
+
 // Server-side sessions, in memory (decision D35): a restart ends every session. Only the SHA-256 of the
 // session id is kept, so a memory dump does not give a usable cookie. One session per owner: a new login
 // replaces the old one.
 export class SessionStore {
-  private readonly sessions = new Map<string, { ownerId: string; expiresAt: number }>();
+  private readonly sessions = new Map<
+    string,
+    { ownerId: string; expiresAt: number; profile?: SessionProfile }
+  >();
   private readonly now: () => Date;
   private readonly ttlMs: number;
 
@@ -85,14 +94,18 @@ export class SessionStore {
   }
 
   // Returns the new session id. This is the only time the id exists outside the cookie.
-  create(ownerId: string): string {
+  create(ownerId: string, profile?: SessionProfile): string {
     // Drop this owner's old session and any expired session, so the map does not grow.
     const nowMs = this.now().getTime();
     for (const [key, session] of this.sessions) {
       if (session.ownerId === ownerId || !(session.expiresAt > nowMs)) this.sessions.delete(key);
     }
     const id = randomBytes(32).toString("base64url");
-    this.sessions.set(sha256Hex(id), { ownerId, expiresAt: this.now().getTime() + this.ttlMs });
+    this.sessions.set(sha256Hex(id), {
+      ownerId,
+      expiresAt: this.now().getTime() + this.ttlMs,
+      ...(profile ? { profile } : {}),
+    });
     return id;
   }
 
@@ -107,6 +120,19 @@ export class SessionStore {
       return null;
     }
     return session.ownerId;
+  }
+
+  // Returns the display profile associated with a live session, or null.
+  profileFor(id: string | null): SessionProfile | null {
+    if (id === null || !SESSION_ID_PATTERN.test(id)) return null;
+    const key = sha256Hex(id);
+    const session = this.sessions.get(key);
+    if (session === undefined) return null;
+    if (!(session.expiresAt > this.now().getTime())) {
+      this.sessions.delete(key);
+      return null;
+    }
+    return session.profile ?? null;
   }
 }
 

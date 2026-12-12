@@ -303,14 +303,23 @@ export function buildApp(options: AppOptions): FastifyInstance {
     // Count the attempt as a failure now, before any await, so parallel requests cannot all pass the lock
     // check above before one failure is counted. A success clears the count below.
     limiter.recordFailure();
-    const owner = await db.query("SELECT id FROM users WHERE id = $1", [demoOwnerId]);
+    const owner = await db.query("SELECT id, name FROM users WHERE id = $1", [demoOwnerId]);
     const ownerExists = owner.rows.length === 1;
     if (!loginMatches(ownerLogin, body.data) || !ownerExists) {
       request.log.warn({ event: "owner_login_failed" }, "owner login failed");
       return reply.code(401).send({ error: "UNAUTHENTICATED" });
     }
     limiter.recordSuccess();
-    const sessionId = sessions.create(demoOwnerId);
+    const ownerRow = owner.rows[0] as { id: string; name?: string | null };
+    const displayName =
+      typeof ownerRow.name === "string" && ownerRow.name.trim().length > 0
+        ? ownerRow.name.trim()
+        : body.data.login;
+    const sessionId = sessions.create(demoOwnerId, {
+      displayName,
+      email: null,
+      provider: "owner",
+    });
     reply.header(
       "Set-Cookie",
       sessionCookieHeader(sessionId, { secure: secureCookie, maxAgeSeconds: SESSION_TTL_MS / 1000 }),
@@ -358,7 +367,15 @@ export function buildApp(options: AppOptions): FastifyInstance {
       return reply.code(401).send({ error: "UNAUTHENTICATED" });
     }
     limiter.recordSuccess();
-    const sessionId = sessions.create(demoOwnerId);
+    const displayName =
+      firebaseUser.name?.trim() ||
+      (firebaseUser.email ? firebaseUser.email.split("@")[0] : "") ||
+      "Owner";
+    const sessionId = sessions.create(demoOwnerId, {
+      displayName,
+      email: firebaseUser.email,
+      provider: firebaseUser.provider,
+    });
     reply.header(
       "Set-Cookie",
       sessionCookieHeader(sessionId, { secure: secureCookie, maxAgeSeconds: SESSION_TTL_MS / 1000 }),
@@ -372,9 +389,25 @@ export function buildApp(options: AppOptions): FastifyInstance {
       user: {
         uid: firebaseUser.uid,
         email: firebaseUser.email,
-        name: firebaseUser.name,
+        name: displayName,
         provider: firebaseUser.provider,
       },
+    });
+  });
+
+  // Returns the current authenticated user's display profile for the console sidebar.
+  app.get("/api/auth/me", async (request, reply) => {
+    reply.header("Cache-Control", "no-store");
+    const sessionId = readSessionCookie(request.headers);
+    const ownerId = sessions.ownerFor(sessionId);
+    if (!ownerId) return reply.code(401).send({ authenticated: false });
+    const profile = sessions.profileFor(sessionId);
+    return reply.code(200).send({
+      authenticated: true,
+      role: "owner",
+      name: profile?.displayName ?? "Owner",
+      email: profile?.email ?? null,
+      provider: profile?.provider ?? "owner",
     });
   });
 

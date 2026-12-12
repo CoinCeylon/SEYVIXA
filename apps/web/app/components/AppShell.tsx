@@ -83,6 +83,36 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const [walletAddress, setWalletAddress] = useState<string | null>(null);
   const [walletConnecting, setWalletConnecting] = useState(false);
   const [walletError, setWalletError] = useState<string | null>(null);
+  const [sessionUser, setSessionUser] = useState<{
+    name: string;
+    email: string | null;
+    role: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (pathname === '/login' || pathname.startsWith('/login/')) return;
+    let active = true;
+    fetch('/api/auth/me', { credentials: 'same-origin' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { authenticated?: boolean; name?: string; email?: string | null; role?: string } | null) => {
+        if (!active) return;
+        if (data?.authenticated && typeof data.name === 'string' && data.name.trim()) {
+          setSessionUser({
+            name: data.name.trim(),
+            email: typeof data.email === 'string' ? data.email : null,
+            role: typeof data.role === 'string' ? data.role : 'owner',
+          });
+        } else {
+          setSessionUser(null);
+        }
+      })
+      .catch(() => {
+        if (active) setSessionUser(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [pathname]);
 
   useEffect(() => {
     try {
@@ -250,30 +280,51 @@ export default function AppShell({ children }: { children: ReactNode }) {
         })}
       </nav>
 
-      {/* Footer: Owner Session */}
+      {/* Footer: Authenticated User Session */}
       <div className="shrink-0 border-t border-border p-2 space-y-1.5">
         {(!collapsed || isMobileDrawer) && (
           <div className="flex items-center justify-between rounded border border-border bg-muted px-2.5 py-1">
             <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Role</span>
-            <span className="font-mono text-[11px] font-semibold text-foreground">owner</span>
+            <span className="font-mono text-[11px] font-semibold text-foreground">
+              {sessionUser?.role ?? 'owner'}
+            </span>
           </div>
         )}
-        <Link
-          href={`/login?next=${encodeURIComponent(pathname || '/ai')}`}
-          title="Owner sign-in"
-          className="flex min-h-8 items-center justify-center gap-2 rounded-md border border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground hover:bg-muted"
-        >
-          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-tint font-mono text-[10px] font-bold text-brand-text">
-            OW
-          </span>
-          {(!collapsed || isMobileDrawer) && <span className="truncate">Owner session / Sign in</span>}
-        </Link>
+        {(() => {
+          const displayName = sessionUser?.name ?? null;
+          const initials = displayName
+            ? displayName
+                .split(/[\s._-]+/)
+                .filter(Boolean)
+                .slice(0, 2)
+                .map((part) => part[0]?.toUpperCase() ?? '')
+                .join('') || displayName.slice(0, 2).toUpperCase()
+            : 'SI';
+          return (
+            <Link
+              href={`/login?next=${encodeURIComponent(pathname || '/ai')}`}
+              title={
+                displayName
+                  ? `${displayName}${sessionUser?.email ? ` (${sessionUser.email})` : ''} — Switch account`
+                  : 'Sign in'
+              }
+              className="flex min-h-8 items-center justify-center gap-2 rounded-md border border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground hover:bg-muted"
+            >
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-tint font-mono text-[10px] font-bold text-brand-text">
+                {initials}
+              </span>
+              {(!collapsed || isMobileDrawer) && (
+                <span className="truncate">{displayName ?? 'Sign in'}</span>
+              )}
+            </Link>
+          );
+        })()}
       </div>
     </div>
   );
 
   return (
-    <div className="flex h-screen overflow-hidden bg-background text-foreground">
+    <div className="app-shell-viewport flex overflow-hidden bg-background text-foreground">
       {/* Desktop Sidebar */}
       <aside
         className={`hidden h-full shrink-0 border-r border-border bg-card lg:block transition-[width] duration-150 ${
@@ -303,13 +354,13 @@ export default function AppShell({ children }: { children: ReactNode }) {
       {/* Main Column */}
       <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden">
         {/* Top Bar (56px) */}
-        <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border bg-card px-4 sm:px-6">
-          <div className="flex items-center gap-2.5 min-w-0">
+        <header className="flex h-14 shrink-0 items-center justify-between gap-2 sm:gap-3 border-b border-border bg-card px-3 sm:px-6">
+          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
               aria-label="Open navigation menu"
-              className="inline-flex h-9 w-9 items-center justify-center rounded border border-border text-foreground hover:bg-muted lg:hidden"
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded border border-border text-foreground hover:bg-muted lg:hidden"
             >
               <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                 <path d="M4 6h16M4 12h16M4 18h16" strokeLinecap="round" />
@@ -326,7 +377,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {/* Theme Toggle (Light / Dark) */}
             <button
               type="button"
@@ -345,17 +396,17 @@ export default function AppShell({ children }: { children: ReactNode }) {
               onClick={handleWalletConnect}
               disabled={walletConnecting}
               title={walletError ?? (walletAddress ? `Connected: ${walletAddress}` : 'Connect Cardano testnet wallet (CIP-30)')}
-              className="inline-flex min-h-9 items-center justify-center gap-2 rounded-md border border-border bg-card px-3 text-xs font-medium text-foreground hover:bg-muted disabled:opacity-60"
+              className="inline-flex min-h-9 items-center justify-center gap-1.5 sm:gap-2 rounded-md border border-border bg-card px-2.5 sm:px-3 text-xs font-medium text-foreground hover:bg-muted disabled:opacity-60"
             >
               <span
-                className={`h-1.5 w-1.5 rounded-full ${walletAddress ? 'bg-ok' : 'bg-muted-foreground'}`}
+                className={`h-1.5 w-1.5 shrink-0 rounded-full ${walletAddress ? 'bg-ok' : 'bg-muted-foreground'}`}
                 aria-hidden="true"
               />
               <span>
                 {walletConnecting
                   ? 'Connecting…'
                   : walletAddress
-                    ? 'Wallet connected'
+                    ? 'Connected'
                     : 'Connect wallet'}
               </span>
               {walletAddress && (
