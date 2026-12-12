@@ -52,6 +52,18 @@
 
 > **Prototype Boundaries (Read First):** All blockchain operations run strictly on **Cardano Preprod** and **Midnight Preview** test networks. Test ADA (`5.000000 tADA` fixed demo lock) has **zero monetary value**. The **LKR budget is simulated** (not real money) and is never converted to or from ADA. Midnight supplier credentials come from a **simulated issuer** (`SEYVIXA Demo Supplier Registry (simulated)`), and the Cardano escrow is a **buyer-controlled prototype**.
 
+### Where to find what (UniHack 2026 submission checklist)
+
+| Organiser's README item | Where in this README |
+|---|---|
+| 1. Project Overview (problem and solution) | [Section 5: Problem](#5-the-real-world-problem) · [Section 6: Solution](#6-our-solution--value-proposition) |
+| 2. Key Features | [Key Features at a glance](#key-features-at-a-glance) · [Section 8: Six AI modules](#8-core-innovation--six-ai-intelligence-modules) |
+| 3. Target Audience | [Section 14: Target Customers & Buyers](#target-customers--buyers) |
+| 4. Technical Overview (technologies, how Cardano and Midnight are integrated) | [Section 9: Cardano & Midnight](#9-cardano--midnight-blockchain-architecture) · [Section 11: Architecture](#11-end-to-end-workflow--system-architecture) · [Section 16: Technology Stack](#16-technology-stack) |
+| 5. Viability & Sustainability | [Section 14: Business Model & Adoption](#14-business-model-target-users--adoption-strategy) · [Section 17: Honest Limitations](#17-implementation-status--honest-limitations) |
+| 6. Setup Instructions (install, run, test) | [Section 15: Quick-Start](#15-quick-start-installation-guide) · [Section 13: Testing](#13-testing-and-verification-results) |
+| 7. Demo Video | [Section 3](#3-demo-live-application--judge-evidence-hub) |
+
 ---
 
 <!-- ========================================================================= -->
@@ -124,6 +136,16 @@ Small and medium hospitality businesses—boutique hotels, guesthouses, and regi
 | **4. Midnight Privacy (`contracts/midnight`)** | Proves supplier eligibility without exposing secrets | Compact ZK circuit with in-circuit subject binding (`cred.subject_id == supplier_id`), allowlisted issuer check, expiry inequality, and single-use challenge nonce |
 | **5. Cardano Escrow (`contracts/cardano`)** | Holds conditional settlement on-chain | Aiken Plutus V3 validator binding `buyer`, `supplier`, `locked_amount`, `refund_deadline`, and salted `action_commitment` in an inline datum |
 | **6. Portable `receipt.v0` (`tools/verifier`)** | Independent, zero-server auditability | Ed25519-signed privacy-minimized JSON receipt verified offline & on-chain across 6 deterministic checks by anyone without calling SEYVIXA's API |
+
+### Key Features at a glance
+
+- **Out-of-model policy gateway:** agents hold no credentials; every protected action is evaluated, then executed only by the gateway with a single-use ticket.
+- **Owner wallet approval:** the owner signs the exact action (CIP-30) before escrow is locked or released.
+- **Atomic simulated budget:** concurrent agents cannot overspend (PostgreSQL row locks).
+- **Private supplier eligibility:** Midnight Compact ZK proof, bound to the supplier and a single-use challenge (simulated issuer).
+- **Conditional escrow:** Aiken Plutus V3 validator on Cardano Preprod with a salted action commitment (buyer-controlled prototype).
+- **Verifiable receipt:** Ed25519-signed `receipt.v0` that a standalone CLI checks offline and against the chain.
+- **Six AI modules:** supplier discovery, quote defence, intent parsing, action simulation, ranking, and an adversarial benchmark, all advisory or cryptographically verified.
 
 > **Core Value Proposition:** Owners offload hours of supplier research and quote auditing to AI agents while retaining **hardware/wallet-signed financial veto power**, **database-locked budget caps**, **zero-knowledge supplier screening**, and **tamper-evident settlement receipts**.
 
@@ -415,7 +437,7 @@ Counts marked **re-run 12 Dec** were executed that day on pinned **Node.js `26.1
 | Suite / Package | Command | Result | Key Coverage |
 |---|---|---|---|
 | **Gateway API (`@seyvixa/api`)** | `pnpm --filter @seyvixa/api test` | **456 / 456 PASS** (earlier run) | All 15 routes, P0-1..P0-6, P1 pack, QuoteShield (`QS-01..QS-20`), ActionTwin (`AT-01..AT-15`), Midnight Preview adapter, concurrency & committed-DB tests |
-| **Web Console (`@seyvixa/web`)** | `pnpm --filter @seyvixa/web test` | **166 / 166 PASS** (re-run 12 Dec) | Real-TSX renders, Screens 1–3 live wiring, 6-step `JourneyBar`, `ActionTwin` & `QuoteShield` UI states, honest fallback disclosures |
+| **Web Console (`@seyvixa/web`)** | `pnpm --filter @seyvixa/web test` | **167 / 167 PASS** (re-run 12 Dec, on Node 24.19) | Real-TSX renders, Screens 1–3 live wiring, 6-step `JourneyBar`, `ActionTwin` & `QuoteShield` UI states, honest fallback disclosures |
 | **Shared Contracts (`@seyvixa/shared`)** | `pnpm --filter @seyvixa/shared test` | **65 / 65 PASS** (re-run 12 Dec) | RFC 8785 canonical JSON, SHA-256 hashing, HMAC grant integrity, Zod schemas, procurement & proposal contracts |
 | **AI Agents & Benchmarks (`@seyvixa/agents`)** | `pnpm --filter @seyvixa/agents test` | **43 / 43 PASS** (re-run 12 Dec) | `IntentGuard` EN/TA/SI, `TrustRAG`, `SourceX`, `TrustArena` (25 core + 15 SourceX + 8 QuoteShield + ActionTwin), bypass & injection defenses |
 | **Cardano Chain Service (`@seyvixa/chain`)** | `pnpm --filter @seyvixa/chain test` | **38 / 38 PASS** (re-run 12 Dec) | Unsigned lock/release/refund builders, CBOR `inspectSignedTx`, `reconcileChainTx`, live Preprod Blockfrost read check |
@@ -518,11 +540,23 @@ pnpm install --frozen-lockfile
 cp .env.example .env
 ```
 
-Edit `.env` locally (never commit `.env` or real keys) to populate:
-- `DEMO_OWNER_LOGIN` & `DEMO_OWNER_PASSWORD` (`>= 12` chars, not starting with `REPLACE_ME`)
-- Generated 32+ char tokens for `PROCUREMENT_AGENT_CREDENTIAL`, `FINANCE_AGENT_CREDENTIAL`, `CONNECTOR_GATEWAY_CREDENTIAL`, and `GRANT_INTEGRITY_KEY`
-- `BLOCKFROST_PROJECT_ID` (Cardano Preprod key) and a local Ed25519 `RECEIPT_SIGNING_PRIVATE_KEY` (`node tools/keygen/generate-receipt-key.mjs` for local testing)
-- Optional live integrations: `GEMINI_API_KEY` (`gemini-3-flash-preview`), `SERPER_API_KEY` (live Sri Lankan SourceX), and `MIDNIGHT_ELIGIBILITY_CONTRACT_ADDRESS` (defaults cleanly to honest Level 2 fallback when omitted)
+Edit `.env` locally (never commit `.env` or real keys). The services refuse to start while a required value is missing or still starts with `REPLACE_ME`.
+
+**Required (the app will not start without these):**
+- `DEMO_OWNER_LOGIN` & `DEMO_OWNER_PASSWORD` — choose your own; the password must be `>= 12` chars. You sign in to the console with these.
+- `PROCUREMENT_AGENT_CREDENTIAL`, `FINANCE_AGENT_CREDENTIAL`, `CONNECTOR_GATEWAY_CREDENTIAL` — each a generated 32+ char token: `node -e "console.log('sva_' + require('node:crypto').randomBytes(32).toString('base64url'))"`
+- `GRANT_INTEGRITY_KEY` — any 32+ char secret of your own.
+- `BLOCKFROST_PROJECT_ID` — a free **Cardano Preprod** project key from [blockfrost.io](https://blockfrost.io).
+- `RECEIPT_SIGNING_PRIVATE_KEY` — generate a local one with `node tools/keygen/generate-receipt-key.mjs`. A local key signs receipts for your own runs only; verify those with the fingerprint of your own key (the team's published fingerprint `3a21702b...75bba` belongs to the team's private key, and the receipts in `docs/evidence/` verify against `keys/receipt-signing-public.json`).
+- `CONNECTOR_URL` — `.env.example` ships `http://connectors:4100`, which only resolves inside Docker Compose. When you run the services directly on your machine as below, set `CONNECTOR_URL=http://127.0.0.1:4100`.
+- `SESSION_COOKIE_SECURE=false` — add this line when you open the console over plain `http://localhost`; otherwise some browsers drop the `Secure` session cookie and sign-in appears to do nothing.
+
+**Optional (each falls back honestly and is labelled in the UI when omitted):**
+- `GEMINI_API_KEY` (`gemini-3-flash-preview`) — live advisory AI; without it TrustRAG uses its labelled deterministic fallback.
+- `SERPER_API_KEY` — live Sri Lankan SourceX discovery.
+- `MIDNIGHT_ELIGIBILITY_CONTRACT_ADDRESS` — set to the deployed Preview contract (`0845581b...ea3317`, full address in [`docs/evidence/T5.4-midnight-eligibility.md`](docs/evidence/T5.4-midnight-eligibility.md)) for a live Level 1 check; omitted, the app shows Level 2 (simulated).
+
+> **No wallet or API keys needed to explore:** sign-in, creating a procurement, quotes, policy decisions, the budget guard and the Screen 2 decision log work without a wallet. A live escrow lock/release needs a Lace or Eternl wallet on Preprod with test ADA (step 4 below).
 
 ### 2. Start PostgreSQL, Run Migrations & Seed (Fresh DB Only)
 
@@ -552,7 +586,22 @@ pnpm --dir frontend install
 pnpm --dir frontend dev
 ```
 
-Open **`http://localhost:3000`** for the TrustOS Console (and **`http://localhost:5173`** for the landing page).
+Open **`http://localhost:3000`** for the TrustOS Console (and **`http://localhost:5173`** for the landing page) and sign in with the `DEMO_OWNER_LOGIN` / `DEMO_OWNER_PASSWORD` you set.
+
+### Run the tests
+
+Run from the repository root. These need no database, wallet or API key unless noted:
+
+```bash
+pnpm --filter @seyvixa/shared test      # canonical JSON, hashing, schemas
+pnpm --filter @seyvixa/verifier test    # standalone receipt verifier
+pnpm --filter @seyvixa/web test         # console render tests
+pnpm --filter @seyvixa/agents test      # AI modules and TrustArena benchmark
+pnpm --filter @seyvixa/connectors test  # connector auth, SSRF and file boundary
+pnpm --filter @seyvixa/chain test       # Cardano builders (one live read check is skipped without a Blockfrost key)
+```
+
+The database-backed suites (`@seyvixa/api`, `@seyvixa/budget`) need PostgreSQL running (`docker compose up -d db`) and an **empty, isolated database**. They fail on a database that already holds demo data, so point `DATABASE_URL` at a fresh database for those runs. See [Section 13](#13-testing-and-verification-results) for the full matrix and which counts were re-run when.
 
 ### 4. One-Time Wallet & Supplier Setup (For Live Cardano Preprod Lock/Release)
 
