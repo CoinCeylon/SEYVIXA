@@ -89,6 +89,29 @@ export default function AppShell({ children }: { children: ReactNode }) {
     email: string | null;
     role: string;
   } | null>(null);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+
+  const handleLogout = async () => {
+    setSigningOut(true);
+    try {
+      await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+      try {
+        const { getApps, getApp } = await import('firebase/app');
+        if (getApps().length > 0) {
+          const { getAuth, signOut } = await import('firebase/auth');
+          await signOut(getAuth(getApp()));
+        }
+      } catch {
+        // Ignore if Firebase client is not initialized in this tab
+      }
+    } finally {
+      setSessionUser(null);
+      setAccountMenuOpen(false);
+      setSigningOut(false);
+      window.location.assign('/login');
+    }
+  };
 
   useEffect(() => {
     if (pathname === '/login' || pathname.startsWith('/login/')) return;
@@ -286,7 +309,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
       </nav>
 
       {/* Footer: Authenticated User Session */}
-      <div className="shrink-0 border-t border-border p-2 space-y-1.5">
+      <div className="relative shrink-0 border-t border-border p-2 space-y-1.5">
         {(!collapsed || isMobileDrawer) && (
           <div className="flex items-center justify-between rounded border border-border bg-muted px-2.5 py-1">
             <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Role</span>
@@ -305,23 +328,65 @@ export default function AppShell({ children }: { children: ReactNode }) {
                 .map((part) => part[0]?.toUpperCase() ?? '')
                 .join('') || displayName.slice(0, 2).toUpperCase()
             : 'SI';
+
+          if (!displayName) {
+            return (
+              <Link
+                href={`/login?next=${encodeURIComponent(pathname || '/ai')}`}
+                title="Sign in"
+                className="flex min-h-8 items-center justify-center gap-2 rounded-md border border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground hover:bg-muted"
+              >
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-tint font-mono text-[10px] font-bold text-brand-text">
+                  {initials}
+                </span>
+                {(!collapsed || isMobileDrawer) && <span className="truncate">Sign in</span>}
+              </Link>
+            );
+          }
+
           return (
-            <Link
-              href={`/login?next=${encodeURIComponent(pathname || '/ai')}`}
-              title={
-                displayName
-                  ? `${displayName}${sessionUser?.email ? ` (${sessionUser.email})` : ''} — Switch account`
-                  : 'Sign in'
-              }
-              className="flex min-h-8 items-center justify-center gap-2 rounded-md border border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground hover:bg-muted"
-            >
-              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-tint font-mono text-[10px] font-bold text-brand-text">
-                {initials}
-              </span>
-              {(!collapsed || isMobileDrawer) && (
-                <span className="truncate">{displayName ?? 'Sign in'}</span>
+            <div className="relative">
+              {accountMenuOpen && (
+                <div
+                  role="menu"
+                  className="absolute bottom-full left-0 right-0 mb-1.5 rounded-md border border-border bg-card p-2 shadow-lg z-30 space-y-2"
+                >
+                  {(!collapsed || isMobileDrawer) && (
+                    <div className="border-b border-border pb-1.5 px-1">
+                      <p className="truncate text-xs font-semibold text-foreground">{displayName}</p>
+                      {sessionUser?.email && (
+                        <p className="truncate text-[11px] text-muted-foreground">{sessionUser.email}</p>
+                      )}
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={signingOut}
+                    onClick={handleLogout}
+                    className="flex w-full items-center justify-center gap-1.5 rounded border border-red-500/30 bg-red-500/10 px-2 py-1.5 text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-500/20 disabled:opacity-60 cursor-pointer transition-colors"
+                  >
+                    <span>{signingOut ? 'Signing out…' : 'Log out'}</span>
+                  </button>
+                </div>
               )}
-            </Link>
+
+              <button
+                type="button"
+                aria-expanded={accountMenuOpen}
+                aria-haspopup="menu"
+                onClick={() => setAccountMenuOpen((prev) => !prev)}
+                title={`${displayName}${sessionUser?.email ? ` (${sessionUser.email})` : ''} — Account menu`}
+                className="flex w-full min-h-8 items-center justify-center gap-2 rounded-md border border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground hover:bg-muted cursor-pointer"
+              >
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-tint font-mono text-[10px] font-bold text-brand-text">
+                  {initials}
+                </span>
+                {(!collapsed || isMobileDrawer) && (
+                  <span className="truncate flex-1 text-left">{displayName}</span>
+                )}
+              </button>
+            </div>
           );
         })()}
       </div>

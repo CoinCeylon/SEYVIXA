@@ -94,6 +94,7 @@ import {
   loginMatches,
   readSessionCookie,
   sessionCookieHeader,
+  clearSessionCookieHeader,
   type OwnerLogin,
 } from "./session.ts";
 import { simulateAction, type ActionTwinExplanationEnhancer } from "./action-twin.ts";
@@ -409,6 +410,16 @@ export function buildApp(options: AppOptions): FastifyInstance {
       email: profile?.email ?? null,
       provider: profile?.provider ?? "owner",
     });
+  });
+
+  // Explicit logout: revokes the server-side session and clears the HttpOnly cookie.
+  app.post("/api/auth/logout", async (request, reply) => {
+    reply.header("Cache-Control", "no-store");
+    const sessionId = readSessionCookie(request.headers);
+    sessions.revoke(sessionId);
+    reply.header("Set-Cookie", clearSessionCookieHeader(secureCookie));
+    request.log.info({ event: "owner_logout" }, "owner logged out");
+    return reply.code(200).send({ authenticated: false });
   });
 
   // Evaluate (T1.2a, Blueprint 6.2, decisions D17 and D36). The caller comes from the credential or the session,

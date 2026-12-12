@@ -134,6 +134,12 @@ export class SessionStore {
     }
     return session.profile ?? null;
   }
+
+  // Revokes a session id immediately (used on explicit logout).
+  revoke(id: string | null): void {
+    if (id === null || !SESSION_ID_PATTERN.test(id)) return;
+    this.sessions.delete(sha256Hex(id));
+  }
 }
 
 // After LOGIN_MAX_FAILURES failed logins in a row, every login attempt gets "locked" for LOGIN_LOCK_MS,
@@ -209,5 +215,12 @@ export class SlidingWindowRateLimiter {
 export function sessionCookieHeader(id: string, options: { secure: boolean; maxAgeSeconds: number }): string {
   const parts = [`${SESSION_COOKIE}=${id}`, "HttpOnly", "SameSite=Strict", "Path=/", `Max-Age=${options.maxAgeSeconds}`];
   if (options.secure) parts.push("Secure");
+  return parts.join("; ");
+}
+
+// Clears the HttpOnly session cookie immediately on logout.
+export function clearSessionCookieHeader(secure: boolean): string {
+  const parts = [`${SESSION_COOKIE}=`, "HttpOnly", "SameSite=Strict", "Path=/", "Max-Age=0"];
+  if (secure) parts.push("Secure");
   return parts.join("; ");
 }
