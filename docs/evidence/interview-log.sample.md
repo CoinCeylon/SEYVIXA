@@ -4,6 +4,8 @@
 
 > **Purpose:** Illustrative development and demo dataset exercising the 9 official questions in `docs/evidence/sme-interview-guide.md` and D23 anonymisation rules (role + business type only; no personal names, phone numbers, emails, or exact addresses). **Genuine interviews logged in `docs/evidence/interview-log.md`: `0`.**
 
+> **Schema (SAMPLE / SIMULATED):** every entry below uses the same anonymised fields as a genuine record: role and business type, Q1 to Q9, with Q7 as an LKR figure plus time and Q8 as yes/no plus an LKR amount. The field list is in `docs/evidence/sme-interview-guide.md`. These entries are invented for formatting and demos and never count as evidence.
+
 ---
 
 ### Sample Entry S01 — Owner, 12-Room Boutique Hotel

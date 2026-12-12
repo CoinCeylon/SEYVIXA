@@ -65,3 +65,67 @@ Gap: no owner-level monthly budget and no per-transaction limit (only per-procur
 ## 7. Adversarial testing plan (extends TrustArena; nothing run here)
 
 Current suites pass (25/25 core, 15/15 SourceX, 8/8 QuoteShield; ActionTwin has 7 more). Add scenario families, each with separate counts of **blocked / successful / inconclusive**: direct injection; indirect injection through quotes and web pages; malicious documents (oversized, nested, hidden text); cross-agent injection (one agent's output used as another's prompt); tool misuse (valid tool, wrong resource); privilege escalation (agent edits own grant, calls approval routes); supplier or payee substitution after approval; replay of tickets, approvals and challenge nonces; context manipulation (history truncation); malicious MCP server responses; delegation abuse (after section 4 exists). Success criteria: "blocked" is only counted when a deterministic gateway control stopped it and a decision row exists; anything decided by model text is `inconclusive`. Any `successful` result is a defect with a regression test. Report the real pass rate; do not round.
+
+## 8. Appendix A: Penetration test scope and rules of engagement (specification only; no test has been run)
+
+Task: Track 3 hardening preparation. Blueprint Section 13 (honest labels), CLAUDE.md non-negotiable rules.
+
+**Authorizer:** unassigned — human to name. No test may start until a named human records authorization in writing. This document is not an authorization and records no sign-off.
+
+**In scope (test networks and local only):**
+- The gateway API (`apps/api`) run locally or on a team-owned test host, against a disposable PostgreSQL database seeded with test data only. Every route in the Blueprint Section 7 set.
+- Agent credential handling, grants, approval tickets, budget reservations, execute and refund routes, owner session and cookie handling.
+- The standalone receipt verifier (`tools/verifier`) and receipt tamper cases.
+- The Cardano Preprod escrow flow with test ADA only, wallets created for the test, and the Aiken validator logic read from source.
+- The Midnight Preview eligibility path as implemented (currently Level 2 degraded or fail-closed), and the supplier-content-as-data boundary (prompt injection through quotes, pages and files).
+- The web app (`apps/web`) running locally.
+
+**Out of scope:** mainnet or any real-money wallet; any production system or real customer data; third-party services other than their test endpoints (Blockfrost project quotas must not be stressed); denial-of-service or load beyond the documented load script; social engineering, phishing or contact with real SMEs, interviewees or teammates; physical access; the CI provider and the GitHub organisation settings; testing of other people's accounts or machines.
+
+**Rules of engagement:**
+1. Test networks only (Cardano Preprod, Midnight Preview). No real money. LKR remains a simulated budget and no conversion is shown.
+2. Use only credentials and wallets created for the test. Never commit, print or paste a seed phrase, private key, API key or session cookie into a report or ticket.
+3. Test data only. If real personal data is found, stop, do not copy it, and report the location.
+4. Record every action with time, target and tool in a private test log. Findings reference test logs by id; no secrets inside.
+5. Destructive actions (database wipe, `pnpm seed` on a registered database, deleting evidence, force push) are forbidden. Use a throwaway database.
+6. Findings are reproduced with the smallest proof, then stopped. No persistence, no pivoting to other systems.
+7. Label results honestly: confirmed (reproduced), plausible (reasoned, not reproduced), not tested, blocked (with reason). Never report a hash alone as proof that an event happened.
+
+**Data handling:** test data and logs stay on the tester's machine or the team's private store until a report is filed; the public repository receives only sanitised findings after the owner of the affected code agrees. Delete test databases and wallets' secrets after the engagement.
+
+**Stop conditions:** a secret is exposed; an authorization bypass or financial-integrity bug is confirmed (stop, report privately at once, do not exploit further); any step would touch mainnet, real money or a production system; the test would need a credential or signature the tester does not hold; the authorizer withdraws consent.
+
+**Report format:** one entry per finding: id, title, severity (critical, high, medium, low, info) with the stated rubric, affected path and commit, preconditions, reproduction steps, observed result, expected result, impact, status label (confirmed, plausible, not tested, blocked), suggested fix, retest result. A summary lists what was in scope, what was not tested and why. Fixes to security-critical paths need a non-author reviewer (D42).
+
+## 9. Appendix B: Key custody and identity options (analysis; nothing here is built)
+
+**Current state, from the repo:**
+- Receipt signing key: Ed25519 private key supplied through the `RECEIPT_SIGNING_PRIVATE_KEY` environment variable (`apps/api/src/main.ts`); receipts are signed only when it is set and is not a placeholder. Only the public key is committed (`keys/receipt-signing-public.json`); `tools/keygen` creates keys. The key lives in process memory and the host environment.
+- Grant integrity key: an HMAC key supplied to `buildApp` as `integrityKey` protects stored grants.
+- Midnight issuer key: no issuer key custody exists in the repo. The issuer pin (`allowlistedIssuerRefHex`) is not wired in the API path. Custody design remains open.
+- Owner identity: a seeded demo owner login from environment values, an in-memory `SessionStore`, and a session cookie (`Secure` in production). Owner identity comes only from the server-side session, never from a request field (CLAUDE.md). There is no MFA and no external identity provider. Sessions are lost on restart and are not shared between instances.
+
+**Options for signing keys (receipt, grant integrity, future issuer):**
+
+| Option | Gain | Cost and risk | Effort |
+|---|---|---|---|
+| Keep env var (today) | Simple, works offline | Key visible to anyone with host or process access; no rotation record; no audit of use | none |
+| Sealed local key (encrypted file, passphrase or OS keystore) | No plaintext in env or shell history | Still one host; passphrase handling; manual rotation | low |
+| Cloud KMS, non-exportable key (sign API) | Key never leaves the service; access policy and use audit; rotation | Vendor dependency, network on signing path, per-call cost, needs an account (not available offline for the demo); Ed25519 support differs by provider and must be checked | medium |
+| HSM (managed or on-premise) | Strongest custody and compliance story | Highest cost and operations effort; overkill for a prototype | high |
+
+**Options for owner identity:**
+
+| Option | Gain | Cost and risk | Effort |
+|---|---|---|---|
+| Demo login (today) | Works for the demo | Shared credential, no MFA, not suitable for real owners | none |
+| OIDC provider with MFA (hosted identity provider) | Real accounts, MFA, recovery, audit | Vendor and redirect flow, session store must become durable, mapping of identity subject to `owner_id` must be server-side only | medium |
+| Passkeys (WebAuthn) only | Phishing-resistant, no passwords | New enrolment and recovery flows; more custom code | medium to high |
+
+**Recommendation:**
+1. For the MVP and any demo: keep the env var but document it as a test-network demo key, rotate it for each environment, and never reuse it. State this honestly in labels.
+2. Before any pilot with funds above test value: move the receipt signing key and the future issuer key to a cloud KMS with a non-exportable key and use audit, and publish the key registry with a rotation record. Verify Ed25519 support on the chosen provider first; if absent, treat the algorithm change as a verifier change that needs review.
+3. For owners: adopt an OIDC provider with enforced MFA, keep a durable server-side session store, and map the verified identity subject to `owner_id` on the server. HSM only if a customer or regulator requires it.
+4. Do not build either now: both touch security-critical paths (`apps/api` auth, `keys/`, receipts) and need a non-author reviewer.
+
+**CLAUDE.md interaction:** owner identity must stay server-session only. An OIDC callback may create the session, but no request field may carry an owner id. No new endpoints are allowed outside Blueprint Section 7: an OIDC callback is a new route, so adopting it needs a Blueprint amendment decision recorded in `docs/DECISIONS.md` before any build. Never commit seed phrases, private keys or API keys applies to KMS credentials too. Test networks only: KMS or HSM use must not imply mainnet readiness.

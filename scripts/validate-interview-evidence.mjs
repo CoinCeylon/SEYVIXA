@@ -12,7 +12,20 @@ const REQUIRED_SAMPLE_BANNER =
 
 const EMAIL_RE = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i;
 const PHONE_RE = /(?:\+94[\s-]?\d{2}|0\d{2})[\s-]?\d{3}[\s-]?\d{4}/;
-const OVERCLAIM_RE = /\b(we interviewed|interviews conducted|validated with (?:real )?smes|we spoke to [1-9]\d* owners)\b/i;
+// Unsupported-validation claims. Any hit in a scanned file fails the build while the genuine interview count is 0.
+const OVERCLAIM_PATTERNS = [
+  /\b(we interviewed|interviews conducted|validated with (?:real )?smes|we spoke to [1-9]\d* owners)\b/i,
+  /\b(?:interviewed|surveyed|spoke (?:to|with))\s+(?:\d+|several|many|multiple|a number of|dozens of)\s+(?:\w+\s+){0,3}(?:smes?|owners?|hoteliers|businesses|managers|guesthouses|hotels)\b/i,
+  /\bvalidated\s+(?:by|with)\s+(?:real |genuine |local )?(?:smes?|customers|hotel owners|users|hoteliers)\b/i,
+  /\b(?:customer|sme|market|user)\s+validation\s+(?:is\s+)?(?:complete|completed|confirmed|done|shows?)\b/i,
+  /\b(?:sme|owner|interview(?:ee)?)\s+(?:feedback|interviews?|responses)\s+(?:confirm|confirmed|show|showed|validate|validated|prove|proved)\b/i,
+  /\b\d+(?:\.\d+)?\s*(?:%|percent)\s+of\s+(?:the\s+)?(?:smes?|owners|interviewees|respondents)\b/i,
+  /\b(?:smes?|owners|interviewees|hoteliers)\s+(?:told us|confirmed|said they would pay)\b/i,
+];
+const OVERCLAIM_RE = { test: (line) => OVERCLAIM_PATTERNS.some((re) => re.test(line)) };
+const SKIP_DIRS = new Set(["node_modules", ".git", ".next", ".claude", "dist", "coverage"]);
+// Sample / simulated evidence is labelled and checked by its own rules above, so it is not scanned for overclaims.
+const isSampleOrSimulated = (rel) => /(^|[\\/])(samples|simulated-interviews)([\\/]|$)/i.test(rel) || /(sample|simulated)/i.test(path.basename(rel));
 
 export function validateInterviewEvidence(rootDir = ROOT) {
   const issues = [];
@@ -80,40 +93,37 @@ export function validateInterviewEvidence(rootDir = ROOT) {
       issues.push("docs/evidence/sme-discovery-summary.md must not cite simulated sample totals as real findings.");
     }
 
-    const docsToAudit = [
-      path.join(rootDir, "README.md"),
-      path.join(rootDir, "docs", "pitch-deck-script.md"),
-      summaryPath,
-    ];
-    for (const filePath of docsToAudit) {
-      if (!existsSync(filePath)) continue;
-      const lines = readFileSync(filePath, "utf8").split(/\r?\n/);
-      lines.forEach((line, i) => {
-        // Skip lines explicitly instructing to omit the Blueprint §16 quote
-        if (/must be omitted|Do not cite|pending/i.test(line)) return;
-        if (OVERCLAIM_RE.test(line)) {
-          issues.push(`Honesty overclaim in ${path.relative(rootDir, filePath)}:${i + 1}: ${line.trim()}`);
+    // Every top-level markdown file (README, STATUS, ...), docs/** markdown and UI source files are scanned.
+    const scanFile = (full, rel) => {
+      readFileSync(full, "utf8")
+        .split(/\r?\n/)
+        .forEach((line, i) => {
+          // Only lines that explicitly instruct omission of a quote are exempt. "pending" and similar words are NOT an exemption.
+          if (/must be omitted|Do not cite/i.test(line)) return;
+          if (OVERCLAIM_RE.test(line)) issues.push(`Honesty overclaim in ${rel}:${i + 1}: ${line.trim()}`);
+        });
+    };
+    const scan = (dir, exts, skipTests) => {
+      if (!existsSync(dir)) return;
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        if (SKIP_DIRS.has(entry.name)) continue;
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          scan(full, exts, skipTests);
+          continue;
         }
-      });
+        const rel = path.relative(rootDir, full);
+        if (!exts.test(entry.name) || isSampleOrSimulated(rel)) continue;
+        if (skipTests && /\.test\.tsx?$/.test(entry.name)) continue;
+        scanFile(full, rel);
+      }
+    };
+    for (const entry of readdirSync(rootDir, { withFileTypes: true })) {
+      if (entry.isFile() && /\.md$/.test(entry.name) && !isSampleOrSimulated(entry.name)) scanFile(path.join(rootDir, entry.name), entry.name);
     }
-
-    // Also audit apps/web/app UI strings
-    const webAppDir = path.join(rootDir, "apps", "web", "app");
-    if (existsSync(webAppDir)) {
-      const walk = (dir) => {
-        for (const entry of readdirSync(dir, { withFileTypes: true })) {
-          const full = path.join(dir, entry.name);
-          if (entry.isDirectory()) walk(full);
-          else if (/\.(ts|tsx)$/.test(entry.name) && !entry.name.endsWith(".test.ts")) {
-            const text = readFileSync(full, "utf8");
-            if (OVERCLAIM_RE.test(text)) {
-              issues.push(`Honesty overclaim in UI file ${path.relative(rootDir, full)}`);
-            }
-          }
-        }
-      };
-      walk(webAppDir);
-    }
+    scan(path.join(rootDir, "docs"), /\.md$/, false);
+    scan(path.join(rootDir, "apps", "web"), /\.(ts|tsx|md)$/, true);
+    scan(path.join(rootDir, "frontend"), /\.(ts|tsx|md)$/, true);
   }
 
   return { ok: issues.length === 0, genuineCount, issues };
