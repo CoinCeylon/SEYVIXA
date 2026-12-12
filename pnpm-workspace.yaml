@@ -6,3 +6,7 @@ packages:
   - "contracts/*"
 allowBuilds:
   chacha-native: false
+overrides:
+  undici: ">=6.29.1 <7"
+  ip-address: ">=10.7.4 <11"
+  "@fastify/busboy": ">=3.2.2 <4"
