@@ -21,6 +21,11 @@
     border-color: var(--border-default);
   }
 
+  html,
+  body {
+    overflow-x: clip;
+  }
+
   body {
     background-color: var(--bg-primary);
     color: var(--fg-primary);
@@ -153,4 +158,52 @@
   background-image: 
     linear-gradient(to right, rgba(255, 255, 255, 0.05) 1px, transparent 1px),
     linear-gradient(to bottom, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+}
+
+/* ============================================================
+   Mobile Responsive Media Queries
+   ============================================================ */
+@media (max-width: 767px) {
+  .t-heading-xl {
+    font-size: clamp(30px, 8vw, 40px);
+    line-height: 1.12;
+  }
+
+  .t-heading-lg {
+    font-size: clamp(24px, 6.5vw, 32px);
+    line-height: 1.18;
+  }
+
+  .t-body-lead {
+    font-size: 15px;
+    line-height: 1.55;
+  }
+
+  .cube-btn-primary,
+  .cube-btn-secondary {
+    min-height: 44px;
+    padding: 10px 16px;
+  }
+}
+
+@media (max-width: 519px) {
+  .agentic-loop-card {
+    height: auto !important;
+    min-height: 430px;
+  }
+
+  .agentic-loop-stage {
+    transform: scale(0.76);
+    transform-origin: center center;
+    margin-top: -24px;
+    margin-bottom: -24px;
+  }
+}
+
+@media (max-width: 374px) {
+  .agentic-loop-stage {
+    transform: scale(0.66);
+    margin-top: -36px;
+    margin-bottom: -36px;
+  }
 }

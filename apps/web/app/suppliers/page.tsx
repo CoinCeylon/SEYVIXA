@@ -33,7 +33,7 @@ export default function SuppliersPage() {
   const prov = deriveProvenanceFromSourceXRun(latestRun);
 
   return (
-    <main className="p-6">
+    <main className="p-4 sm:p-6">
       <div className="mx-auto max-w-[1200px] space-y-6">
         <PageHeader
           title="Suppliers"

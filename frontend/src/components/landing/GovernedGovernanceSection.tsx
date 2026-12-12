@@ -73,7 +73,7 @@ export const GovernedGovernanceSection: React.FC = () => {
   ];
 
   return (
-    <section className="w-full bg-[#FFFFFF] border-b border-[#E8E8EE] py-20 lg:py-28 text-center">
+    <section className="w-full bg-[#FFFFFF] border-b border-[#E8E8EE] py-14 sm:py-20 lg:py-28 text-center">
       <div className="max-w-[1296px] mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
         
         {/* Section Heading matching Screenshot 4 */}
@@ -90,13 +90,13 @@ export const GovernedGovernanceSection: React.FC = () => {
         </div>
 
         {/* Pill Tab Switcher (Matching Cube.dev exact pill tabs) */}
-        <div className="inline-flex items-center gap-1 p-1 bg-[#F1F5F9] rounded-xl border border-[#E2E8F0] shadow-xs">
+        <div className="inline-flex flex-wrap justify-center items-center gap-1 p-1 bg-[#F1F5F9] rounded-xl border border-[#E2E8F0] shadow-xs max-w-full">
           {tabs.map((tab) => (
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id as any)}
               className={`
-                px-5 py-2 text-xs font-semibold rounded-lg transition-all
+                px-3.5 sm:px-5 py-2 text-xs font-semibold rounded-lg transition-all
                 ${activeTab === tab.id
                   ? 'bg-white text-[#111118] shadow-sm'
                   : 'text-[#707074] hover:text-[#111118]'
