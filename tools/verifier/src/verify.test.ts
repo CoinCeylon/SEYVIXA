@@ -262,11 +262,12 @@ async function makeFixture(options: {
       {
         address: buyerEnterpriseAddr,
         outputIndex: 0,
-        lovelace: locked,
+        lovelace: locked - 170_000n,
         inlineDatumHex: null,
       },
     ],
     requiredSigners: [datumBuyer],
+    feeLovelace: 170_000n,
   };
 
   const txMap = new Map<string, ChainTxLookupResult>([
@@ -1136,71 +1137,97 @@ describe("WS1B — refund receipt verification: lifecycle and tamper cases", () 
   });
 
   // F6 (Blueprint 6.8 Check 5, D85): the validator only requires a positive payment to the buyer on Refund, so the
-  // verifier must bound the amount itself. Required: buyer-key-hash outputs sum >= locked - fee allowance, where the
-  // allowance is the reported tx fee (when the reader supplies it and it is within the 5 ADA D85 cap) else the cap.
-  describe("F6 — refund amount bound", () => {
+  // verifier bounds the amount itself with the REAL fee of the refund tx: buyer-key-hash outputs must sum to at least
+  // locked_lovelace - actual_fee. No fee from the indexer => UNVERIFIABLE (fail closed). A fee above the 5 ADA D85 cap
+  // is a sanity failure. There is no exemption for small locks: a 5 ADA lock that underpays fails.
+  describe("F6 — refund amount bound (real fee)", () => {
     const LOCKED = 50_000_000n;
+    const FIVE_ADA = 5_000_000n;
     const buyerAddr = (fx: Fx) => encodeTestnetEnterpriseAddress(fx.datum.buyer);
-    const withRefund = (fx: Fx, outputs: { address: string; lovelace: bigint }[], feeLovelace?: bigint | null) =>
+    const withRefund = (fx: Fx, outputs: { address: string; lovelace: bigint }[], fee: bigint | null | "absent") => {
+      const { feeLovelace: _omit, ...base } = fx.refundDetails;
+      void _omit;
       fx.txMap.set(REFUND_TX_ID, {
         kind: "ok",
         status: { status: "confirmed", confirmations: 4, blockHeight: 102 },
         details: {
-          ...fx.refundDetails,
+          ...base,
           outputs: outputs.map((o, i) => ({ address: o.address, outputIndex: i, lovelace: o.lovelace, inlineDatumHex: null })),
-          ...(feeLovelace === undefined ? {} : { feeLovelace }),
+          ...(fee === "absent" ? {} : { feeLovelace: fee }),
         },
       });
+    };
 
-    it("buyer receives locked minus the reported fee: VERIFIED", async () => {
-      const fx = await makeFixture({ outcome: "refunded", lockedLovelace: LOCKED });
-      withRefund(fx, [{ address: buyerAddr(fx), lovelace: LOCKED - 180_000n }], 180_000n);
+    it("5 ADA lock: buyer receives locked minus the real fee exactly: VERIFIED", async () => {
+      const fx = await makeFixture({ outcome: "refunded" });
+      withRefund(fx, [{ address: buyerAddr(fx), lovelace: FIVE_ADA - 170_000n }], 170_000n);
       const report = await verifyRefund(fx);
       assert.equal(report.verdict, "VERIFIED", JSON.stringify(report.checks[4]));
     });
 
-    it("buyer receives 1 lovelace and the rest goes to someone else: REJECTED (validator alone would accept this)", async () => {
-      const fx = await makeFixture({ outcome: "refunded", lockedLovelace: LOCKED });
-      withRefund(fx, [{ address: buyerAddr(fx), lovelace: 1n }, { address: FAKE_OTHER_ADDR, lovelace: LOCKED - 200_000n }], 200_000n);
+    it("5 ADA lock: buyer receives 1 lovelace, rest to someone else, real fee 170000: REJECTED", async () => {
+      const fx = await makeFixture({ outcome: "refunded" });
+      withRefund(fx, [{ address: buyerAddr(fx), lovelace: 1n }, { address: FAKE_OTHER_ADDR, lovelace: FIVE_ADA - 170_001n }], 170_000n);
       const report = await verifyRefund(fx);
       assert.equal(report.verdict, "REJECTED");
       assert.equal(report.checks[4].status, "fail");
       assert.match(report.checks[4].message, /less than locked_lovelace minus/);
     });
 
-    it("buyer short by more than the reported fee: REJECTED", async () => {
-      const fx = await makeFixture({ outcome: "refunded", lockedLovelace: LOCKED });
-      withRefund(fx, [{ address: buyerAddr(fx), lovelace: LOCKED - 180_001n }], 180_000n);
+    it("5 ADA lock: buyer short by exactly 1 lovelace below locked minus fee: REJECTED", async () => {
+      const fx = await makeFixture({ outcome: "refunded" });
+      withRefund(fx, [{ address: buyerAddr(fx), lovelace: FIVE_ADA - 170_000n - 1n }], 170_000n);
       assert.equal((await verifyRefund(fx)).verdict, "REJECTED");
     });
 
-    it("amount is summed across several buyer outputs", async () => {
-      const fx = await makeFixture({ outcome: "refunded", lockedLovelace: LOCKED });
-      withRefund(fx, [{ address: buyerAddr(fx), lovelace: 30_000_000n }, { address: buyerAddr(fx), lovelace: 19_900_000n }], 100_000n);
+    it("5 ADA lock: amount is summed across several buyer outputs", async () => {
+      const fx = await makeFixture({ outcome: "refunded" });
+      withRefund(fx, [{ address: buyerAddr(fx), lovelace: 3_000_000n }, { address: buyerAddr(fx), lovelace: FIVE_ADA - 3_000_000n - 170_000n }], 170_000n);
       assert.equal((await verifyRefund(fx)).verdict, "VERIFIED");
     });
 
-    it("fee unknown: the 5 ADA D85 cap is the allowance (45 ADA passes, 44.99 ADA fails)", async () => {
-      const ok = await makeFixture({ outcome: "refunded", lockedLovelace: LOCKED });
-      withRefund(ok, [{ address: buyerAddr(ok), lovelace: 45_000_000n }]);
-      assert.equal((await verifyRefund(ok)).verdict, "VERIFIED");
-      const bad = await makeFixture({ outcome: "refunded", lockedLovelace: LOCKED });
-      withRefund(bad, [{ address: buyerAddr(bad), lovelace: 44_999_999n }]);
-      assert.equal((await verifyRefund(bad)).verdict, "REJECTED");
-    });
-
-    it("a reported fee above the 5 ADA cap does not widen the allowance", async () => {
-      const fx = await makeFixture({ outcome: "refunded", lockedLovelace: LOCKED });
-      withRefund(fx, [{ address: buyerAddr(fx), lovelace: 10_000_000n }], 40_000_000n);
+    it("5 ADA lock: only buyer-key-hash outputs count (an output to another address does not add up)", async () => {
+      const fx = await makeFixture({ outcome: "refunded" });
+      withRefund(fx, [{ address: buyerAddr(fx), lovelace: 1_000_000n }, { address: FAKE_OTHER_ADDR, lovelace: 3_830_000n }], 170_000n);
       assert.equal((await verifyRefund(fx)).verdict, "REJECTED");
     });
 
-    it("lock at or below the fee cap (the 5 ADA demo escrow): required amount floors at 0 and a positive buyer payment still passes", async () => {
+    it("fee not reported (null): UNVERIFIABLE, never VERIFIED, even when the buyer is paid in full", async () => {
       const fx = await makeFixture({ outcome: "refunded" });
+      withRefund(fx, [{ address: buyerAddr(fx), lovelace: FIVE_ADA }], null);
       const report = await verifyRefund(fx);
-      assert.equal(report.verdict, "VERIFIED");
-      assert.match(report.checks[4].message, /Refund tx confirmed/);
+      assert.equal(report.verdict, "UNVERIFIABLE");
+      assert.equal(report.checks[4].status, "unverifiable");
+    });
+
+    it("fee field absent: UNVERIFIABLE", async () => {
+      const fx = await makeFixture({ outcome: "refunded" });
+      withRefund(fx, [{ address: buyerAddr(fx), lovelace: FIVE_ADA }], "absent");
+      assert.equal((await verifyRefund(fx)).verdict, "UNVERIFIABLE");
+    });
+
+    it("fee above the 5 ADA D85 cap: REJECTED (sanity bound), not a bigger allowance", async () => {
+      const fx = await makeFixture({ outcome: "refunded", lockedLovelace: LOCKED });
+      withRefund(fx, [{ address: buyerAddr(fx), lovelace: LOCKED - 5_000_000n }], 6_000_000n);
+      assert.equal((await verifyRefund(fx)).verdict, "REJECTED");
+      const small = await makeFixture({ outcome: "refunded" });
+      withRefund(small, [{ address: buyerAddr(small), lovelace: 1n }], 6_000_000n);
+      assert.equal((await verifyRefund(small)).verdict, "REJECTED");
+    });
+
+    it("50 ADA lock: locked minus real fee VERIFIED; one lovelace less REJECTED", async () => {
+      const ok = await makeFixture({ outcome: "refunded", lockedLovelace: LOCKED });
+      withRefund(ok, [{ address: buyerAddr(ok), lovelace: LOCKED - 180_000n }], 180_000n);
+      assert.equal((await verifyRefund(ok)).verdict, "VERIFIED");
+      const bad = await makeFixture({ outcome: "refunded", lockedLovelace: LOCKED });
+      withRefund(bad, [{ address: buyerAddr(bad), lovelace: LOCKED - 180_001n }], 180_000n);
+      assert.equal((await verifyRefund(bad)).verdict, "REJECTED");
+    });
+
+    it("50 ADA lock: buyer receives 1 lovelace, real fee 200000: REJECTED", async () => {
+      const fx = await makeFixture({ outcome: "refunded", lockedLovelace: LOCKED });
+      withRefund(fx, [{ address: buyerAddr(fx), lovelace: 1n }, { address: FAKE_OTHER_ADDR, lovelace: LOCKED - 200_001n }], 200_000n);
+      assert.equal((await verifyRefund(fx)).verdict, "REJECTED");
     });
   });
 });
-
