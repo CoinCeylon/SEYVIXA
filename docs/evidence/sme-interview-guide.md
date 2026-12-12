@@ -33,6 +33,9 @@
 > *"If you share a helpful comment, may I include an anonymised quote in our university project summary (with no personal or business name attached)?"*
 > *(Record `Yes` or `No`. Only record a direct quote if `Yes`.)*
 
+> **Consent and data-handling note (read or hand over before notes start):**
+> Taking part is voluntary and the person may stop or skip any question at any time, and may withdraw their answers later by asking. Do not audio-record, photograph or take screen captures. Do not write names, phone numbers, emails, business names or addresses (Decision D23). Answers are used only for a university project and may appear anonymised in the public repository. Payment, discounts or promises about the product must not be offered. If the person gives no answer or no number, write `not given`. Never estimate, round or invent an answer, a number or a quote.
+
 ---
 
 ## 3. Anonymised Interview Recording Template (Decision D23)
@@ -71,3 +74,20 @@ Copy one block per genuine interview into a private local scratchpad first, veri
 #### Direct Quote (ONLY if Permission to quote = Yes; otherwise write `not permitted`)
 > 
 ```
+
+### Anonymised log schema (what the analysis script reads)
+
+Each genuine interview becomes one filled row in the table of `docs/evidence/interview-log.md` and one `## Interview <id>` section below it with these fields. Only these fields are allowed; free text must pass D23.
+
+| Field | Allowed values |
+|---|---|
+| `Task ID` | I1, I2, I3 or T10.2 |
+| `Date` | YYYY-MM-DD |
+| `**Role & Business Type:**` | role and business type only, for example `Guesthouse Owner, Small Hotel` |
+| `Permission to take notes` / `Permission to quote` | `Yes` or `No` |
+| `**Q1**` to `**Q9**` | the answer in the person's own meaning, or `not given` |
+| `**Q7**` | exact LKR figure (`LKR 18,500`) and resolution time, or `not given` |
+| `**Q8**` | `Yes`, `No` or `not given`, with an exact monthly LKR amount or `not given` |
+| `Quote` | verbatim anonymised quote only if permission to quote is `Yes`, else `not permitted` |
+
+`scripts/analyze-interviews.mjs` computes figures only from these genuine sections, refuses sample or simulated files, and reports `LOG_INCONSISTENT` if a filled table row has no section. `scripts/validate-interview-evidence.mjs` fails the build if any document or UI source claims interviews or validation while the genuine count is 0.

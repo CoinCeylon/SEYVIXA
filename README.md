@@ -22,7 +22,7 @@
 
 <p align="center">
   <a href="#live-testnet-transaction-evidence"><img src="https://img.shields.io/badge/Cardano-Preprod%20Live%20Verified-06B6D4?style=for-the-badge&logo=cardano&logoColor=white&labelColor=0F172A" alt="Cardano Preprod Live Verified" /></a>
-  <a href="#live-testnet-transaction-evidence"><img src="https://img.shields.io/badge/Midnight-Preview%20Level%201%20(simulated%20issuer)-7C3AED?style=for-the-badge&labelColor=0F172A" alt="Midnight Preview Level 1, simulated issuer" /></a>
+  <a href="#live-testnet-transaction-evidence"><img src="https://img.shields.io/badge/Midnight-Level%202%20Simulated%20(earlier%20Preview%20pass%20not%20re--verified)-7C3AED?style=for-the-badge&labelColor=0F172A" alt="Midnight Level 2, simulated; an earlier Preview Level 1 pass is recorded but not re-verified" /></a>
   <a href="#testing-and-verification-results"><img src="https://img.shields.io/badge/Automated%20Tests-see%20testing%20section-10B981?style=for-the-badge&labelColor=0F172A" alt="Automated tests: see the testing section" /></a>
   <a href="#security-architecture-and-threat-protection"><img src="https://img.shields.io/badge/Receipts-6%2F6%20Verified%20v0-0891B2?style=for-the-badge&labelColor=0F172A" alt="Receipts 6/6 Verified v0" /></a>
   <a href="#license"><img src="https://img.shields.io/badge/License-Apache%202.0-61308C?style=for-the-badge&labelColor=0F172A" alt="Apache 2.0 License" /></a>
@@ -52,6 +52,18 @@
 
 > **Prototype Boundaries (Read First):** All blockchain operations run strictly on **Cardano Preprod** and **Midnight Preview** test networks. Test ADA (`5.000000 tADA` fixed demo lock) has **zero monetary value**. The **LKR budget is simulated** (not real money) and is never converted to or from ADA. Midnight supplier credentials come from a **simulated issuer** (`SEYVIXA Demo Supplier Registry (simulated)`), and the Cardano escrow is a **buyer-controlled prototype**.
 
+### Where to find what (UniHack 2026 submission checklist)
+
+| Organiser's README item | Where in this README |
+|---|---|
+| 1. Project Overview (problem and solution) | [Section 5: Problem](#5-the-real-world-problem) · [Section 6: Solution](#6-our-solution--value-proposition) |
+| 2. Key Features | [Key Features at a glance](#key-features-at-a-glance) · [Section 8: Six AI modules](#8-core-innovation--six-ai-intelligence-modules) |
+| 3. Target Audience | [Section 14: Target Customers & Buyers](#target-customers--buyers) |
+| 4. Technical Overview (technologies, how Cardano and Midnight are integrated) | [Section 9: Cardano & Midnight](#9-cardano--midnight-blockchain-architecture) · [Section 11: Architecture](#11-end-to-end-workflow--system-architecture) · [Section 16: Technology Stack](#16-technology-stack) |
+| 5. Viability & Sustainability | [Section 14: Business Model & Adoption](#14-business-model-target-users--adoption-strategy) · [Section 17: Honest Limitations](#17-implementation-status--honest-limitations) |
+| 6. Setup Instructions (install, run, test) | [Section 15: Quick-Start](#15-quick-start-installation-guide) · [Section 13: Testing](#13-testing-and-verification-results) |
+| 7. Demo Video | [Section 3](#3-demo-live-application--judge-evidence-hub) |
+
 ---
 
 <!-- ========================================================================= -->
@@ -67,7 +79,7 @@ Judges can evaluate the complete technical proof—from live Cardano Preprod and
 | **Demo Video (Narrated Walkthrough)** | Pending final narrated export | Script & shot plan: [`docs/pitch-deck-script.md`](docs/pitch-deck-script.md) · [`docs/runbooks/demo-storyboard-and-release-checklist.md`](docs/runbooks/demo-storyboard-and-release-checklist.md) · Uninterrupted 7-stage Chrome walkthrough verified 11 Dec 2026 (`docs/STATUS.md`) |
 | **Live Full-Stack Application** | Local deployment (no public cloud URL) | Console (`http://localhost:3000`) & Marketing Site (`http://localhost:5173`) via Docker Compose + Node 26 — see [Quick-Start](#quick-start-installation-guide) |
 | **Cardano Preprod Escrow Proof (DV4)** | Live & Confirmed | [`docs/evidence/DV4-live-preprod-proof.md`](docs/evidence/DV4-live-preprod-proof.md) · [Lock Tx `39ca871d...`](https://preprod.cardanoscan.io/transaction/39ca871de9e009a17ed4ccd15ecb1c5539a25c33b0cf8aae86745e7ce382c48a) · [Release Tx `fe1d7ee8...`](https://preprod.cardanoscan.io/transaction/fe1d7ee8721c8cff3b91b11846081ac331dba1bb0be0f080abc5dcf07ffe014c) |
-| **Midnight Preview Level 1 ZK Proof (simulated issuer)** | Live & Confirmed | [`docs/evidence/T5.4-midnight-eligibility.md`](docs/evidence/T5.4-midnight-eligibility.md) · Contract `0845581b...ea3317` · Verify Tx `fe55976b...7c4e57` (Block `488478`) |
+| **Midnight Preview ZK Proof (simulated issuer), recorded 11 Dec 2026** | Recorded earlier, not re-verified. Current code reports Level 2 — Simulated unless the exact ledger binding verifies | [`docs/evidence/T5.4-midnight-eligibility.md`](docs/evidence/T5.4-midnight-eligibility.md) · Contract `0845581b...ea3317` · Verify Tx `fe55976b...7c4e57` (Block `488478`) |
 | **Cardano Refund & Rejection Proofs** | Live & Confirmed (refund via manual script, not the gateway) | Manual-script Refund (`T6.5-R`): [`docs/evidence/T6.5-cardano-refund.md`](docs/evidence/T6.5-cardano-refund.md) · Phase-2 Rejections (`T6.7`): [`docs/evidence/T6.7-cardano-rejections.md`](docs/evidence/T6.7-cardano-rejections.md) |
 | **Independent 6-Check Receipt Verifier** | Standalone CLI (`tools/verifier`) | [`tools/verifier/src/cli.ts`](tools/verifier/src/cli.ts) · Published Key Fingerprint: `3a21702b80f00a29165a1f101ad56446372c35299a9179dcfaea9ced70a75bba` ([`keys/receipt-signing-public.json`](keys/receipt-signing-public.json)) |
 | **Judge Q&A & Architecture Blueprint** | Authoritative Reference | [`docs/presentation/judge-faq.md`](docs/presentation/judge-faq.md) · [`docs/blueprint-v4.4.md`](docs/blueprint-v4.4.md) · [`docs/DECISIONS.md`](docs/DECISIONS.md) |
@@ -84,7 +96,7 @@ Judges can evaluate the complete technical proof—from live Cardano Preprod and
 |---|---|---|
 | **Automated Test Suites** | Per-suite counts in the testing section. Suites re-run on 12 Dec 2026 all pass (`0` failures); the API and Midnight suites were not re-run that day | Node `26.13.1`; DB-backed suites need an isolated PostgreSQL ([testing section](#testing-and-verification-results)) |
 | **Cardano Preprod Live Escrow** | **4 confirmed gateway/walkthrough txs + 2 manual refund txs + 2 Phase-2 rejections** | Aiken Plutus V3 (`escrow.escrow.spend`), [`DV4`](docs/evidence/DV4-live-preprod-proof.md), [`T6.5-R`](docs/evidence/T6.5-cardano-refund.md), [`T6.7`](docs/evidence/T6.7-cardano-rejections.md) |
-| **Midnight Preview Level 1 ZK (simulated issuer)** | **Live Compact `0.36.0` deploy + HTTP Level 1 pass + single-use replay rejection** | Proof-server `9.0.2`, Block `488478`, [`T5.4-R` §8](docs/evidence/T5.4-midnight-eligibility.md) |
+| **Midnight Preview ZK (simulated issuer), recorded 11 Dec 2026** | **Compact `0.36.0` deploy + HTTP pass + single-use replay rejection, recorded earlier and not re-verified against the indexer in this review** | Proof-server `9.0.2`, Block `488478`, [`T5.4-R` §8](docs/evidence/T5.4-midnight-eligibility.md) |
 | **Standalone Receipt Verification** | **2 live Preprod receipts independently `VERIFIED` (6/6 checks)** | Unchanged `tools/verifier/src/cli.ts` + published Ed25519 key (`kid: 3a21702b80f00a29`) |
 | **Crash & Duplicate-Submit Safety** | **Live P0-6 API kill-and-restart reconciliation passed (0 duplicate txs)** | Gateway killed post-submit, `startup_reconcile` reconciled `UNKNOWN → SUCCEEDED` ([`DV4` Run B2](docs/evidence/DV4-live-preprod-proof.md)) |
 | **Adversarial AI Security Benchmark** | **48/48 scenarios passing: TrustArena core 25 + SourceX 15 + QuoteShield 8** (ActionTwin's 7 zero-side-effect scenarios are counted separately) | `0%` unauthorized acceptance, `0%` downgrade bypass, `0` DB side effects on simulation |
@@ -124,6 +136,16 @@ Small and medium hospitality businesses—boutique hotels, guesthouses, and regi
 | **4. Midnight Privacy (`contracts/midnight`)** | Proves supplier eligibility without exposing secrets | Compact ZK circuit with in-circuit subject binding (`cred.subject_id == supplier_id`), allowlisted issuer check, expiry inequality, and single-use challenge nonce |
 | **5. Cardano Escrow (`contracts/cardano`)** | Holds conditional settlement on-chain | Aiken Plutus V3 validator binding `buyer`, `supplier`, `locked_amount`, `refund_deadline`, and salted `action_commitment` in an inline datum |
 | **6. Portable `receipt.v0` (`tools/verifier`)** | Independent, zero-server auditability | Ed25519-signed privacy-minimized JSON receipt verified offline & on-chain across 6 deterministic checks by anyone without calling SEYVIXA's API |
+
+### Key Features at a glance
+
+- **Out-of-model policy gateway:** agents hold no credentials; every protected action is evaluated, then executed only by the gateway with a single-use ticket.
+- **Owner wallet approval:** the owner signs the exact action (CIP-30) before escrow is locked or released.
+- **Atomic simulated budget:** concurrent agents cannot overspend (PostgreSQL row locks).
+- **Private supplier eligibility:** Midnight Compact ZK proof, bound to the supplier and a single-use challenge (simulated issuer).
+- **Conditional escrow:** Aiken Plutus V3 validator on Cardano Preprod with a salted action commitment (buyer-controlled prototype).
+- **Verifiable receipt:** Ed25519-signed `receipt.v0` that a standalone CLI checks offline and against the chain.
+- **Six AI modules:** supplier discovery, quote defence, intent parsing, action simulation, ranking, and an adversarial benchmark, all advisory or cryptographically verified.
 
 > **Core Value Proposition:** Owners offload hours of supplier research and quote auditing to AI agents while retaining **hardware/wallet-signed financial veto power**, **database-locked budget caps**, **zero-knowledge supplier screening**, and **tamper-evident settlement receipts**.
 
@@ -178,7 +200,7 @@ All screenshots below were captured directly from the live local full-stack depl
     <td width="50%">
       <img src="docs/assets/screen-midnight.png" alt="Midnight Preview Zero-Knowledge Supplier Eligibility" />
       <br />
-      <sub><strong>5. Midnight Eligibility (<code>/blockchain/midnight</code>)</strong> — Live <code>LEVEL 1 — Midnight Preview verified</code> with the label <em>Midnight eligibility proof (simulated issuer)</em> (Contract <code>0845581b...ea3317</code>, Tx <code>fe55976b...7c4e57</code>) with explicit two-column disclosure separating public inputs from hidden ZK witnesses.</sub>
+      <sub><strong>5. Midnight Eligibility (<code>/blockchain/midnight</code>)</strong> — Screenshot of an earlier run (not re-verified; current code reports Level 2 — Simulated unless the exact ledger binding verifies) showing <code>LEVEL 1 — Midnight Preview verified</code> with the label <em>Midnight eligibility proof (simulated issuer)</em> (Contract <code>0845581b...ea3317</code>, Tx <code>fe55976b...7c4e57</code>) with explicit two-column disclosure separating public inputs from hidden ZK witnesses.</sub>
     </td>
     <td width="50%">
       <img src="docs/assets/screen-cardano.png" alt="Cardano Preprod Conditional Escrow Lifecycle" />
@@ -269,7 +291,7 @@ SEYVIXA splits **confidential compliance verification** and **public conditional
   2. **Allowlisted Issuer Check:** `assert(issuer_ref == allowlisted_issuer_ref)` — enforces credential origin against the on-chain allowlisted issuer commitment.
   3. **Non-Expiry Inequality:** `assert(cred.expiry_date >= verification_date)` — proves currency without revealing exact issue or expiry dates.
   4. **Single-Use Challenge Binding:** `last_challenge_nonce = disclose(challenge)` — cryptographically binds the backend's 5-minute single-use challenge to block cross-procurement replay.
-- **Fail-Closed Indexer Adapter (`apps/api/src/supplier-verify.ts`):** Queries `indexer.preview.midnight.network/api/v4/graphql`; reports **Level 1** (`"Midnight eligibility proof (simulated issuer)"`) **only** when a live Preview transaction binds both `supplier_id` and the active `challenge_nonce`. Any mismatch, replay, or unreachable indexer fails closed to **Level 2**.
+- **Fail-Closed Indexer Adapter (`apps/api/src/supplier-verify.ts`):** Queries `indexer.preview.midnight.network/api/v4/graphql`; reports **Level 1** (`"Midnight eligibility proof (simulated issuer)"`) **only** when the structured ledger state of a Preview transaction exactly binds both `supplier_id` and the active `challenge_nonce` (PRs #285/#289). No compiled-contract ledger decoder is wired, and the pinned-issuer check is not passed on the API path, so this has not been re-verified against the live indexer. The legacy substring scan never yields Level 1. Any mismatch, missing field, replay, or unreachable indexer fails closed to **Level 2 — Simulated**.
 
 ---
 
@@ -302,7 +324,7 @@ Every transaction below is a real test-network transaction, inspectable on **Car
 |---|---|---|---|---|
 | **Contract Deployment (`T5.4-R`)** (9 Dec 2026) | `deploy-preview.mjs` + Proof Server `9.0.2` | Contract `0845581b9ea04ebc86594245ce5e4003c87527bda9cb169ecd62ce8a98ea3317` (Deploy Tx `00c0c4b5...80d1caed`) | Confirmed | Live Compact `0.36.0` eligibility circuit deployed on Midnight Preview |
 | **Initial Preview Verify Tx** (9 Dec 2026) | `deploy-preview.mjs` + Preview Indexer | Tx `905dd95eb8e401210d31133f2272cefea584843e64b4e031b2aa62180fb58607` | `461951` | Bound `Supplier A` + challenge `25af8c82...8923479`; verified `valid: true`, Level 1 |
-| **Fresh Live HTTP Level 1 Pass** (11 Dec 2026) | Real `POST /api/suppliers/:id/verify` | Tx `fe55976b83bc3c93dd99bdd163578ffe3bc973e8ad39147faf710b73f17c4e57` | `488478` | `valid: true`, `verification_level: 1`, `verification_mode: "midnight_preview_zk"`, label `"Midnight eligibility proof (simulated issuer)"` |
+| **HTTP Level 1 pass recorded 11 Dec 2026 (before #285/#289; not re-verified)** | Real `POST /api/suppliers/:id/verify` | Tx `fe55976b83bc3c93dd99bdd163578ffe3bc973e8ad39147faf710b73f17c4e57` | `488478` | `valid: true`, `verification_level: 1`, `verification_mode: "midnight_preview_zk"`, label `"Midnight eligibility proof (simulated issuer)"` |
 | **Same-Session Replay Check** (11 Dec 2026) | Real `POST /api/suppliers/:id/verify` | Replayed `fe55976b...7c4e57` against 2nd challenge | Rejected | Failed closed: `valid: false`, downgraded to Level 2 (`challenge_nonce` mismatch) |
 
 ### Published Receipt Signing Key (Anchor for Independent Verification)
@@ -415,7 +437,7 @@ Counts marked **re-run 12 Dec** were executed that day on pinned **Node.js `26.1
 | Suite / Package | Command | Result | Key Coverage |
 |---|---|---|---|
 | **Gateway API (`@seyvixa/api`)** | `pnpm --filter @seyvixa/api test` | **456 / 456 PASS** (earlier run) | All 15 routes, P0-1..P0-6, P1 pack, QuoteShield (`QS-01..QS-20`), ActionTwin (`AT-01..AT-15`), Midnight Preview adapter, concurrency & committed-DB tests |
-| **Web Console (`@seyvixa/web`)** | `pnpm --filter @seyvixa/web test` | **166 / 166 PASS** (re-run 12 Dec) | Real-TSX renders, Screens 1–3 live wiring, 6-step `JourneyBar`, `ActionTwin` & `QuoteShield` UI states, honest fallback disclosures |
+| **Web Console (`@seyvixa/web`)** | `pnpm --filter @seyvixa/web test` | **167 / 167 PASS** (re-run 12 Dec, on Node 24.19) | Real-TSX renders, Screens 1–3 live wiring, 6-step `JourneyBar`, `ActionTwin` & `QuoteShield` UI states, honest fallback disclosures |
 | **Shared Contracts (`@seyvixa/shared`)** | `pnpm --filter @seyvixa/shared test` | **65 / 65 PASS** (re-run 12 Dec) | RFC 8785 canonical JSON, SHA-256 hashing, HMAC grant integrity, Zod schemas, procurement & proposal contracts |
 | **AI Agents & Benchmarks (`@seyvixa/agents`)** | `pnpm --filter @seyvixa/agents test` | **43 / 43 PASS** (re-run 12 Dec) | `IntentGuard` EN/TA/SI, `TrustRAG`, `SourceX`, `TrustArena` (25 core + 15 SourceX + 8 QuoteShield + ActionTwin), bypass & injection defenses |
 | **Cardano Chain Service (`@seyvixa/chain`)** | `pnpm --filter @seyvixa/chain test` | **38 / 38 PASS** (re-run 12 Dec) | Unsigned lock/release/refund builders, CBOR `inspectSignedTx`, `reconcileChainTx`, live Preprod Blockfrost read check |
@@ -518,11 +540,23 @@ pnpm install --frozen-lockfile
 cp .env.example .env
 ```
 
-Edit `.env` locally (never commit `.env` or real keys) to populate:
-- `DEMO_OWNER_LOGIN` & `DEMO_OWNER_PASSWORD` (`>= 12` chars, not starting with `REPLACE_ME`)
-- Generated 32+ char tokens for `PROCUREMENT_AGENT_CREDENTIAL`, `FINANCE_AGENT_CREDENTIAL`, `CONNECTOR_GATEWAY_CREDENTIAL`, and `GRANT_INTEGRITY_KEY`
-- `BLOCKFROST_PROJECT_ID` (Cardano Preprod key) and a local Ed25519 `RECEIPT_SIGNING_PRIVATE_KEY` (`node tools/keygen/generate-receipt-key.mjs` for local testing)
-- Optional live integrations: `GEMINI_API_KEY` (`gemini-3-flash-preview`), `SERPER_API_KEY` (live Sri Lankan SourceX), and `MIDNIGHT_ELIGIBILITY_CONTRACT_ADDRESS` (defaults cleanly to honest Level 2 fallback when omitted)
+Edit `.env` locally (never commit `.env` or real keys). The services refuse to start while a required value is missing or still starts with `REPLACE_ME`.
+
+**Required (the app will not start without these):**
+- `DEMO_OWNER_LOGIN` & `DEMO_OWNER_PASSWORD` — choose your own; the password must be `>= 12` chars. You sign in to the console with these. We do not publish a shared password. Any local-only values work, for example `DEMO_OWNER_LOGIN=judge` and `DEMO_OWNER_PASSWORD=judge-demo-pass-2026` (do not reuse a real password; `.env` is never committed).
+- `PROCUREMENT_AGENT_CREDENTIAL`, `FINANCE_AGENT_CREDENTIAL`, `CONNECTOR_GATEWAY_CREDENTIAL` — each a generated 32+ char token: `node -e "console.log('sva_' + require('node:crypto').randomBytes(32).toString('base64url'))"`
+- `GRANT_INTEGRITY_KEY` — any 32+ char secret of your own.
+- `BLOCKFROST_PROJECT_ID` — a free **Cardano Preprod** project key from [blockfrost.io](https://blockfrost.io).
+- `RECEIPT_SIGNING_PRIVATE_KEY` — generate a local one with `node tools/keygen/generate-receipt-key.mjs --write-env .env --write-public ./local-receipt-public.json`. Both flags are needed: the tool refuses to run without `--write-env`, and refuses to overwrite the team's tracked `keys/receipt-signing-public.json`. It writes the private key into `.env` and prints only the public fingerprint; delete `local-receipt-public.json` afterwards if you don't need it. A local key signs receipts for your own runs only; verify those with the fingerprint of your own key (the team's published fingerprint `3a21702b...75bba` belongs to the team's private key, and the receipts in `docs/evidence/` verify against `keys/receipt-signing-public.json`).
+- `CONNECTOR_URL` — `.env.example` ships `http://connectors:4100`, which only resolves inside Docker Compose. When you run the services directly on your machine as below, set `CONNECTOR_URL=http://127.0.0.1:4100`.
+- `SESSION_COOKIE_SECURE=false` — add this line when you open the console over plain `http://localhost`; otherwise some browsers drop the `Secure` session cookie and sign-in appears to do nothing.
+
+**Optional (each falls back honestly and is labelled in the UI when omitted):**
+- `GEMINI_API_KEY` (`gemini-3-flash-preview`) — live advisory AI; without it TrustRAG uses its labelled deterministic fallback.
+- `SERPER_API_KEY` — live Sri Lankan SourceX discovery.
+- `MIDNIGHT_ELIGIBILITY_CONTRACT_ADDRESS` — set to the deployed Preview contract (`0845581b...ea3317`, full address in [`docs/evidence/T5.4-midnight-eligibility.md`](docs/evidence/T5.4-midnight-eligibility.md)) for a live Level 1 check; omitted, the app shows Level 2 (simulated).
+
+> **No wallet or API keys needed to explore:** sign-in, creating a procurement, quotes, policy decisions, the budget guard and the Screen 2 decision log work without a wallet. A live escrow lock/release needs a Lace or Eternl wallet on Preprod with test ADA (step 4 below).
 
 ### 2. Start PostgreSQL, Run Migrations & Seed (Fresh DB Only)
 
@@ -553,6 +587,26 @@ pnpm --dir frontend dev
 ```
 
 Open **`http://localhost:3000`** for the TrustOS Console (and **`http://localhost:5173`** for the landing page).
+
+> **Login**
+> - **Username:** the `DEMO_OWNER_LOGIN` value in your `.env`.
+> - **Password:** the `DEMO_OWNER_PASSWORD` value in your `.env` (12+ characters).
+> - There is no default or shared account. If sign-in does nothing, check `SESSION_COOKIE_SECURE=false` (Section 15, step 1). The API reads both values from `.env` at startup, so restart the API after changing either one.
+
+### Run the tests
+
+Run from the repository root. These need no database, wallet or API key unless noted:
+
+```bash
+pnpm --filter @seyvixa/shared test      # canonical JSON, hashing, schemas
+pnpm --filter @seyvixa/verifier test    # standalone receipt verifier
+pnpm --filter @seyvixa/web test         # console render tests
+pnpm --filter @seyvixa/agents test      # AI modules and TrustArena benchmark
+pnpm --filter @seyvixa/connectors test  # connector auth, SSRF and file boundary
+pnpm --filter @seyvixa/chain test       # Cardano builders (one live read check is skipped without a Blockfrost key)
+```
+
+The database-backed suites (`@seyvixa/api`, `@seyvixa/budget`) need PostgreSQL running (`docker compose up -d db`) and an **empty, isolated database**. They fail on a database that already holds demo data, so point `DATABASE_URL` at a fresh database for those runs. See [Section 13](#13-testing-and-verification-results) for the full matrix and which counts were re-run when.
 
 ### 4. One-Time Wallet & Supplier Setup (For Live Cardano Preprod Lock/Release)
 
@@ -594,13 +648,13 @@ SEYVIXA separates **proven, live-verified components** from **simulated, fallbac
 |---|---|---|
 | **Policy Gateway, Grants, Tickets & `BudgetGuard`** | **Live & Tested** | Enforced on real Fastify routes + PostgreSQL `18.7` (`456/456` API tests on an isolated DB in an earlier run, `33/33` budget tests re-run 12 Dec). Fee is intentionally not pinned during signed-tx inspection (`D72`). |
 | **Cardano Preprod Escrow (Lock, Release, P0-6 Recovery)** | **Live on Preprod** | Proven end-to-end through Gateway + Lace CIP-30 (`DV4` + 11 Dec walkthrough). **Buyer-controlled prototype** — not neutral arbitration, cannot verify physical delivery. |
-| **Cardano Preprod Escrow (Refund)** | **Live (Manual Script) / Unrun (Gateway)** | Confirmed on-chain via manual script (`T6.5-R`, `8769fed2...`). Gateway refund intentionally not run because `D45`/`D71` fixes the gateway deadline at 7 days. |
-| **Midnight Preview ZK Eligibility** | **Live Level 1 (simulated issuer)**; **Level 2 (simulated)** whenever the live check fails | Deployed & verified via real `POST /api/suppliers/:id/verify` (`fe55976b...`, Block `488478`) + replay rejection. Issuer is simulated (`SEYVIXA Demo Supplier Registry`). |
+| **Cardano Preprod Escrow (Refund)** | **Live (Manual Script) / Unrun (Gateway)** | Confirmed on-chain via manual script (`T6.5-R`, `8769fed2...`). Gateway refund intentionally not run because `D45`/`D71` fixes the gateway deadline at 7 days. `apps/api/src/refund-lifecycle.ts` is an EMULATED library plus tests and is **not wired into the gateway route**; the standalone verifier checks the refund spend, buyer destination, buyer signer and deadline, and a refund-amount bound exists only in open PR #300 (not on `main`). |
+| **Midnight Preview ZK Eligibility** | **Level 2 — Simulated on current `main` unless the exact ledger binding verifies**; an 11 Dec 2026 Preview Level 1 pass is recorded earlier (simulated issuer) and not re-verified | Recorded earlier via `POST /api/suppliers/:id/verify` (`fe55976b...`, Block `488478`) + replay rejection; this review had no indexer access to re-check it. Issuer is simulated (`SEYVIXA Demo Supplier Registry`). |
 | **Standalone Receipt Verifier (`tools/verifier`)** | **Live & Verified (6/6)** | Independently verified 2 live Preprod receipts (`Checks 1–5` cryptographic/on-chain). **Check 6** stays an honest note (`D73`: independent Midnight verification out of MVP scope). |
 | **Budget & Monetary Accounting** | **Simulated Only** | **Simulated LKR budget** (not real money). Fixed `5.000000 tADA` test lock has zero monetary value; no LKR ↔ ADA conversion exists. |
 | **Six AI Intelligence Modules** | **Implemented & Frozen** | `SourceX AI`, `QuoteShield AI`, `ActionTwin AI`, and advisory `TrustRAG` (with optional live Gemini) run in the live API/console; full tool-calling HTTP Procurement/Finance agents and `TrustArena` run via CLI/test suites (`D79`–`D82`). |
 | **SME Customer Discovery (`I1`–`I3`, `T10.2`)** | **Pending (Human Outreach)** | **`0` genuine human SME interviews** logged to date (`docs/evidence/interview-log.md`). Pricing and revenue figures remain unvalidated assumptions. |
-| **Final Governance & Release Sign-Offs** | **Pending (Human-Only)** | Named-human `D42` security review sign-offs (`docs/runbooks/d42-review-packets.md`), external receipt-key fingerprint post outside git (`D41`), narrated demo video upload, GitHub branch protection, and final release tag. |
+| **Final Governance & Release Sign-Offs** | **Pending (Human-Only)** | Named-human `D42` security review sign-offs (`docs/runbooks/d42-review-packets.md`), external receipt-key fingerprint post outside git (`D41`), narrated demo video upload, GitHub branch protection, and final release tag. **PRs #265, #267–#271, #285, #287, #289, #290, #291, #292, #293 and #295 were merged without any non-author review, so all of them owe `D42` review; no release tag until it is recorded** (see `docs/STATUS.md`). |
 
 ---
 

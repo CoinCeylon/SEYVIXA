@@ -38,6 +38,23 @@ export function analyzeGenuineInterviewLog(markdown, filePath = DEFAULT_LOG_PATH
     });
   }
 
+  // Cross-check: filled summary-table rows must be backed by detailed `## Interview` sections, never the reverse.
+  const tableRows = genuineRegion
+    .split(/\r?\n/)
+    .filter((l) => /^\|\s*\d+\s*\|/.test(l))
+    .map((l) => l.split("|").slice(1, -1).map((c) => c.trim()))
+    .filter((cells) => cells.slice(1).some((c) => c.length > 0)).length;
+  if (tableRows > genuineEntries.length) {
+    return {
+      status: "LOG_INCONSISTENT",
+      genuine_count: genuineEntries.length,
+      table_rows: tableRows,
+      avg_incident_cost_lkr: null,
+      avg_wtp_monthly_lkr: null,
+      note: `Summary table has ${tableRows} filled row(s) but ${genuineEntries.length} detailed '## Interview' section(s). No statistics are computed until every table row has a detailed section.`,
+    };
+  }
+
   if (genuineEntries.length === 0) {
     return {
       status: "NO_GENUINE_INTERVIEWS_YET",
