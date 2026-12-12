@@ -9,6 +9,20 @@ on:
 jobs:
   integrity-and-tests:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: seyvixa
+          POSTGRES_PASSWORD: seyvixa_ci_ephemeral
+          POSTGRES_DB: seyvixa_ci_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U seyvixa -d seyvixa_ci_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -45,7 +59,17 @@ jobs:
       - name: Run non-DB unit test suites
         run: |
           pnpm --filter @seyvixa/shared test
+          pnpm --filter @seyvixa/chain test
           pnpm --filter @seyvixa/web test
           pnpm --filter @seyvixa/verifier test
           pnpm --filter @seyvixa/agents test
           pnpm --filter @seyvixa/connectors test
+      - name: Run PostgreSQL migrations, API tests (src + p0-tests + committed-tests), and budget tests
+        env:
+          DATABASE_URL: postgresql://seyvixa:seyvixa_ci_ephemeral@127.0.0.1:5432/seyvixa_ci_test
+        run: |
+          pnpm migrate
+          pnpm --filter @seyvixa/api test
+          pnpm --filter @seyvixa/budget test
+      - name: Build web application (next build --webpack)
+        run: pnpm --filter @seyvixa/web exec next build --webpack

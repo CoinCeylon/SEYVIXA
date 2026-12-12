@@ -177,7 +177,75 @@ export function convertMoney<From extends CurrencyCode, To extends CurrencyCode>
   return money(toCurrency, divideBigInt(num, den, roundingMode));
 }
 
-export const DEFAULT_MAX_RATE_AGE_MS = 15 * 60 * 1000; // 15 minutes
+export type FxPlan = "free" | "pro" | "business";
+
+/**
+ * ExchangeRate-API v6 upstream update intervals and matching default staleness thresholds.
+ * Verified against https://www.exchangerate-api.com/docs/overview and https://www.exchangerate-api.com/terms.
+ * Note: Free tier is strictly demo-only (24h updates, no LTS SLA).
+ */
+export const FX_PLAN_CADENCE_MS: Readonly<
+  Record<
+    FxPlan,
+    { readonly updateIntervalMs: number; readonly defaultMaxAgeMs: number; readonly demoOnly: boolean }
+  >
+> = {
+  free: {
+    updateIntervalMs: 24 * 60 * 60 * 1000, // 24 hours
+    defaultMaxAgeMs: 25 * 60 * 60 * 1000, // 25 hours (24h + 1h buffer)
+    demoOnly: true,
+  },
+  pro: {
+    updateIntervalMs: 60 * 60 * 1000, // 60 minutes
+    defaultMaxAgeMs: 90 * 60 * 1000, // 90 minutes (60m + 30m buffer)
+    demoOnly: false,
+  },
+  business: {
+    updateIntervalMs: 5 * 60 * 1000, // 5 minutes
+    defaultMaxAgeMs: 15 * 60 * 1000, // 15 minutes (5m + 10m buffer)
+    demoOnly: false,
+  },
+};
+
+export const DEFAULT_FX_PLAN: FxPlan = "business";
+export const DEFAULT_MAX_RATE_AGE_MS = FX_PLAN_CADENCE_MS[DEFAULT_FX_PLAN].defaultMaxAgeMs; // 15 minutes
+
+/**
+ * Resolves the effective FX staleness threshold from the configured plan and explicit maxAgeMs,
+ * emitting startup warnings when the configured plan and threshold are inconsistent or when
+ * a demo-only free-tier plan is selected.
+ */
+export function resolveFxStalenessConfig(config: {
+  readonly plan?: FxPlan;
+  readonly maxAgeMs?: number;
+  readonly onWarning?: (message: string) => void;
+}): { readonly plan: FxPlan; readonly maxAgeMs: number; readonly warnings: readonly string[] } {
+  const plan: FxPlan = config.plan ?? DEFAULT_FX_PLAN;
+  const spec = FX_PLAN_CADENCE_MS[plan];
+  const maxAgeMs = config.maxAgeMs ?? spec.defaultMaxAgeMs;
+  const warnings: string[] = [];
+
+  if (spec.demoOnly) {
+    warnings.push(
+      `[SEYVIXA FX] Configured plan "free" is DEMO-ONLY (updates every 24h, no LTS SLA). Do not use a free-tier FX key for production spend authorization.`,
+    );
+  }
+  if (config.maxAgeMs !== undefined && config.maxAgeMs < spec.updateIntervalMs) {
+    warnings.push(
+      `[SEYVIXA FX] Inconsistent config: maxAgeMs (${config.maxAgeMs}ms) is shorter than plan "${plan}" upstream update interval (${spec.updateIntervalMs}ms); valid rates will be falsely rejected as RATE_STALE.`,
+    );
+  } else if (config.maxAgeMs !== undefined && config.maxAgeMs > spec.defaultMaxAgeMs * 2) {
+    warnings.push(
+      `[SEYVIXA FX] Inconsistent config: maxAgeMs (${config.maxAgeMs}ms) is more than 2x the recommended threshold (${spec.defaultMaxAgeMs}ms) for plan "${plan}"; stale rates may be accepted.`,
+    );
+  }
+
+  const warnFn = config.onWarning ?? ((msg: string) => console.warn(msg));
+  for (const w of warnings) {
+    warnFn(w);
+  }
+  return { plan, maxAgeMs, warnings };
+}
 
 /**
  * Live FX API RateProvider (e.g. ExchangeRate-API v6 / CBSL JSON mirror).
@@ -188,13 +256,19 @@ export const DEFAULT_MAX_RATE_AGE_MS = 15 * 60 * 1000; // 15 minutes
  */
 export function createLiveFxRateProvider(config: {
   readonly apiKey?: string;
+  readonly plan?: FxPlan;
   readonly baseUrl?: string;
   readonly sourceName?: string;
   readonly maxAgeMs?: number;
   readonly timeoutMs?: number;
+  readonly onWarning?: (message: string) => void;
   readonly fetch?: typeof globalThis.fetch;
 }): RateProvider {
-  const maxAgeMs = config.maxAgeMs ?? DEFAULT_MAX_RATE_AGE_MS;
+  const { maxAgeMs } = resolveFxStalenessConfig({
+    plan: config.plan,
+    maxAgeMs: config.maxAgeMs,
+    onWarning: config.onWarning,
+  });
   const timeoutMs = config.timeoutMs ?? 5_000;
   const fetchFn = config.fetch ?? globalThis.fetch;
   const sourceName = config.sourceName ?? "ExchangeRate-API v6 (Official Spot)";

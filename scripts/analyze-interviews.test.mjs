@@ -45,4 +45,42 @@ describe("WS5 — Genuine-Only SME Interview Analyzer", () => {
     assert.equal(report.avg_incident_cost_lkr, 10000);
     assert.equal(report.avg_wtp_monthly_lkr, 2500);
   });
+
+  it("never counts a sample-bannered entry placed inside docs/evidence/interview-log.md as genuine", () => {
+    // Pad header past 15 lines (matching the real official docs/evidence/interview-log.md preamble)
+    // so we specifically exercise per-entry filtering inside the genuine region.
+    const preamble = [
+      "# Official SME Discovery Interview Log",
+      "",
+      "Record only genuine anonymised interviews below.",
+      ...Array.from({ length: 14 }, (_, i) => `Rule ${i + 1}: keep participant identities anonymous.`),
+      "",
+    ].join("\n");
+
+    const logWithSampleEntries = `${preamble}
+## Interview SAMPLE-01
+> **SIMULATED DATA — NOT A REAL INTERVIEW.**
+**Role & Business Type:** Owner, 10-room guesthouse
+**Q7.** Cost LKR 18,000
+**Q8.** Would pay LKR 3,000 per month
+
+## Interview SAMPLE-02
+> **SAMPLE / SIMULATED — NOT REAL INTERVIEW EVIDENCE.**
+**Role & Business Type:** Manager, boutique hotel
+**Q7.** Cost LKR 25,000
+**Q8.** Would pay LKR 5,000 per month
+
+## Simulated sample data (do not count)
+
+## Interview SAMPLE-03
+**Role & Business Type:** Accountant, restaurant
+**Q7.** Cost LKR 9,000
+**Q8.** Would pay LKR 2,000 per month
+`;
+    const report = analyzeGenuineInterviewLog(logWithSampleEntries, "docs/evidence/interview-log.md");
+    assert.equal(report.genuine_count, 0);
+    assert.equal(report.status, "NO_GENUINE_INTERVIEWS_YET");
+    assert.equal(report.avg_incident_cost_lkr, null);
+    assert.equal(report.avg_wtp_monthly_lkr, null);
+  });
 });

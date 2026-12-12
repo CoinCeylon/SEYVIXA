@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  FX_PLAN_CADENCE_MS,
   addMoney,
   authorizeSpendWithRate,
   convertMoney,
@@ -11,6 +12,7 @@ import {
   money,
   parseDecimalRate,
   parseDecimalToMinorUnits,
+  resolveFxStalenessConfig,
   subMoney,
   sumReservationTotals,
 } from "./rate-provider.ts";
@@ -163,5 +165,38 @@ describe("WS4 — RateProvider Provenance & Fail-Closed Spend Authorization", ()
     });
     assert.equal(over.ok, false);
     if (!over.ok) assert.equal(over.status, "BUDGET_EXCEEDED");
+  });
+
+  it("derives default staleness from configured FX plan and emits startup warnings on inconsistency or demo-only free tier", async () => {
+    const proWarnings: string[] = [];
+    const proCfg = resolveFxStalenessConfig({ plan: "pro", onWarning: (w) => proWarnings.push(w) });
+    assert.equal(proCfg.maxAgeMs, FX_PLAN_CADENCE_MS.pro.defaultMaxAgeMs);
+    assert.equal(proWarnings.length, 0);
+
+    const freeWarnings: string[] = [];
+    const freeCfg = resolveFxStalenessConfig({ plan: "free", onWarning: (w) => freeWarnings.push(w) });
+    assert.equal(freeCfg.maxAgeMs, FX_PLAN_CADENCE_MS.free.defaultMaxAgeMs);
+    assert.equal(freeWarnings.length, 1);
+    assert.match(freeWarnings[0]!, /DEMO-ONLY/i);
+
+    const tooTightWarnings: string[] = [];
+    createLiveFxRateProvider({
+      apiKey: "test-key",
+      plan: "pro",
+      maxAgeMs: 15 * 60 * 1000,
+      onWarning: (w) => tooTightWarnings.push(w),
+    });
+    assert.equal(tooTightWarnings.length, 1);
+    assert.match(tooTightWarnings[0]!, /Inconsistent config.*shorter than plan "pro"/i);
+
+    const tooLooseWarnings: string[] = [];
+    createLiveFxRateProvider({
+      apiKey: "test-key",
+      plan: "business",
+      maxAgeMs: 60 * 60 * 1000,
+      onWarning: (w) => tooLooseWarnings.push(w),
+    });
+    assert.equal(tooLooseWarnings.length, 1);
+    assert.match(tooLooseWarnings[0]!, /Inconsistent config.*more than 2x/i);
   });
 });

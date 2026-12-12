@@ -184,7 +184,7 @@ try {
     await runEndpoint({
       method: "POST",
       path: "/api/escrows",
-      label: "/api/escrows (rejection path — unknown action_id)",
+      label: "/api/escrows (rejection path — escrowPrepare unconfigured, 503 fail-closed)",
       pathType: "rejection_path",
       auth: true,
       body: { action_id: missingId },
@@ -196,6 +196,10 @@ try {
       {
         executed_at: new Date().toISOString(),
         environment: "local single-node Windows + Docker PostgreSQL (not a production capacity claim)",
+        not_measured: [
+          "POST /api/approvals (success path — COSE_Sign1 + DB commit): not measured",
+          "POST /api/escrows (success path — unsigned Cardano tx build): not measured",
+        ],
         results,
       },
       null,
