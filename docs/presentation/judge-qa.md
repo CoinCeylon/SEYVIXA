@@ -361,7 +361,7 @@ Hypothesis: the business owner pays a subscription per workflow or connected age
 No. Zero paying customers and zero genuine interviews logged. We have a discovery kit, an interview guide and a plan for a shadow-mode pilot, but have not run it. The sample dataset is simulated and labelled so.
 
 **Q89. Why would an SME care about Cardano or Midnight?**
-They shouldn't need to. The owner sees approvals and receipts. The chains give counterparties (suppliers, auditors) independent verification. If SME interviews show nobody wants that, we would simplify.
+They shouldn't need to. The owner sees approvals and receipts. The chains give counterparties (suppliers, auditors) independent verification. No SME interviews have been run yet (genuine count 0), so whether SMEs want that is untested; if interviews show they do not, we would simplify.
 
 **Q90. Who are the competitors?**
 Procurement/spend-management tools and AI-agent guardrail products. Our difference is the combination of owner-signed exact approval, on-chain escrow and an independently verifiable receipt. We have not done a rigorous competitive analysis; don't claim one.
@@ -458,7 +458,7 @@ Say these before a judge finds them:
 - "Blockchain makes the AI safe." (The gateway does.)
 - "Real payments", any LKR ↔ ADA conversion.
 - "Fully autonomous agents" or "agents that spend".
-- "Validated by SMEs" or any traction number.
+- Any claim that SMEs have validated the product, or any traction number (no genuine interviews exist).
 - "Receipt hash proves the payment happened."
 - Anything in `docs/presentation/judge-faq.md` or the pitch that is stricter or looser than `docs/STATUS.md`.
 

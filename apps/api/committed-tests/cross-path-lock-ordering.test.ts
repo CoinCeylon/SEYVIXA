@@ -163,12 +163,9 @@ describe("cross-path lock ordering (real pg.Pool)", () => {
       const rejected = results.filter((r) => r.status === "rejected");
       assert.equal(rejected.length, 0, "no operation may reject");
       const fivexx = results.filter((r) => r.status === "fulfilled" && typeof (r.value as { statusCode?: number }).statusCode === "number" && (r.value as { statusCode: number }).statusCode >= 500).length;
-      // Known, fail-closed race (tracker finding): execute loses to a concurrent budget release, throws "reservation could
-      // not move", rolls back and answers 500 INTERNAL_ERROR instead of a 4xx denial. Anything else is a failure.
-      const unexpected = txErrors.filter((e) => e.message !== "reservation could not move");
-      assert.deepEqual(unexpected, [], "only the known 'reservation could not move' race may throw inside a transaction (no 40P01 deadlock_detected)");
-      assert.ok(txErrors.every((e) => e.code !== "40P01"));
-      assert.equal(fivexx, txErrors.length, "every 5xx must be explained by a recorded, rolled-back transaction error");
+      // F9 is fixed: release is refused while the action is EXECUTING/UNKNOWN, so no 5xx and no thrown transaction error.
+      assert.equal(fivexx, 0, "no 5xx: execute vs budget release must not surface INTERNAL_ERROR");
+      assert.deepEqual(txErrors, [], "no error may be thrown inside a transaction (no 40P01, no 'reservation could not move')");
       knownRace500 += fivexx;
       txErrors.length = 0;
       for (const f of fixtures) {
@@ -177,10 +174,11 @@ describe("cross-path lock ordering (real pg.Pool)", () => {
         // An executed purchase must have committed its reservation; a released reservation must not back an executed one.
         if (action === "SUCCEEDED") assert.equal(res, "COMMITTED", "SUCCEEDED action must have a COMMITTED reservation");
         if (res === "RELEASED") assert.notEqual(action, "SUCCEEDED", "a RELEASED reservation cannot back a SUCCEEDED action");
+        if (res === "RELEASED") assert.notEqual(action, "EXECUTING", "no action may be left EXECUTING under a RELEASED reservation");
         assert.ok(["APPROVED", "EXECUTING", "SUCCEEDED", "FAILED", "UNKNOWN"].includes(action), `unexpected action status ${action}`);
         tally[`${action}/${res}`] = (tally[`${action}/${res}`] ?? 0) + 1;
       }
     }
-    console.log(`end states (action/reservation): ${JSON.stringify(tally)}; known-race 500s: ${knownRace500}`);
+    console.log(`end states (action/reservation): ${JSON.stringify(tally)}; 5xx: ${knownRace500}`);
   });
 });

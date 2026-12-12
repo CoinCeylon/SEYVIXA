@@ -1,0 +1,13 @@
+# Dedicated Docker image for the Next.js 16 TrustOS Console (apps/web) on Render.
+# Pins exact Node 26.13.1 + pnpm 12.23.0 matching docs/VERSIONS.md. No secrets copied (.dockerignore).
+FROM node:26.13.1-alpine
+RUN npm install --global pnpm@12.23.0
+WORKDIR /app
+COPY . .
+RUN pnpm install --frozen-lockfile --filter "@seyvixa/web..."
+ARG GATEWAY_URL=https://seyvixa-api.onrender.com
+ENV GATEWAY_URL=$GATEWAY_URL
+RUN pnpm --filter @seyvixa/web build
+ENV NODE_ENV=production
+EXPOSE 10000
+CMD ["sh", "-c", "cd /app/apps/web && ./node_modules/.bin/next start -H 0.0.0.0 -p ${PORT:-10000}"]

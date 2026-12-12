@@ -122,7 +122,16 @@ function compareFields(
       reason: "last_challenge_nonce does not equal the active single-use challenge nonce.",
     };
   }
-  if (expected.allowlistedIssuerRef !== undefined && fields.allowlisted_issuer_ref !== undefined) {
+  if (expected.allowlistedIssuerRef !== undefined) {
+    // A pinned issuer reference with no such field in the decoded state fails closed (never skipped).
+    if (fields.allowlisted_issuer_ref === undefined) {
+      return {
+        ok: false,
+        outcome: "PROOF_INVALID",
+        code: "FIELD_MISSING",
+        reason: "An issuer reference is pinned but the ledger state has no allowlisted_issuer_ref.",
+      };
+    }
     const gotIssuer = normaliseField(fields.allowlisted_issuer_ref);
     if (gotIssuer !== expected.allowlistedIssuerRef.toLowerCase()) {
       return {
