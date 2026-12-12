@@ -1,29 +1,60 @@
 #!/usr/bin/env node
 // Workstream 9 — Local HTTP Load Benchmark (apps/api/scripts/load-benchmark.mjs)
-// Measures real p50/p95/p99 latency and throughput against the REAL SEYVIXA `buildApp`
-// Fastify server backed by PostgreSQL (`seyvixa_hardening_test`) across:
-//   - GET  /healthz
-//   - GET  /readyz
-//   - POST /api/approvals          (authenticated owner approval route)
-//   - POST /api/escrows            (authenticated owner escrow prepare route)
-//   - GET  /api/receipts/:id/verify (authenticated owner receipt verification route)
-// NOTE: Local single-node measurements only — never presented as production capacity claims.
+// Measures real status-code distributions, throughput, and p50/p95/p99 latency over >= 1,000
+// requests per route against the REAL SEYVIXA `buildApp` Fastify server backed by PostgreSQL.
+//
+// Strict honesty rules:
+// - Every route reports its exact HTTP status-code distribution (`status_counts`).
+// - Routes returning 4xx / early exits are explicitly labelled `path_type: "rejection_path"`
+//   and NEVER presented as full flow performance.
+// - Routes returning 200 OK on seeded valid fixtures are labelled `path_type: "success_path"`.
+// - p95 and p99 are reported ONLY when `requests >= 1000`.
+// - Local single-node Windows + Docker PostgreSQL measurements only — NOT production capacity claims.
 
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { buildApp } from "../src/app.ts";
 import { poolTransaction } from "../src/pool-transaction.ts";
 
-const TOTAL_REQUESTS = Number(process.env.LOAD_REQUESTS || 120);
-const CONCURRENCY = Number(process.env.LOAD_CONCURRENCY || 15);
-const TRUSTED_FP = "3a21702b80f00a29165a1f101ad56446372c35299a9179dcfaea9ced70a75bba";
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(__dirname, "../../..");
+
+const TOTAL_REQUESTS = Math.max(1000, Number(process.env.LOAD_REQUESTS || 1000));
+const CONCURRENCY = Number(process.env.LOAD_CONCURRENCY || 20);
+
+const pubKeyDoc = JSON.parse(
+  readFileSync(path.join(REPO_ROOT, "tools/verifier/fixtures/simulated-demo-public-key.json"), "utf8"),
+);
+const sampleReceipt = JSON.parse(
+  readFileSync(path.join(REPO_ROOT, "tools/verifier/fixtures/simulated-receipt-full.json"), "utf8"),
+);
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
 const ownerId = randomUUID();
+const procId = randomUUID();
+const receiptId = randomUUID();
 const loginUser = `load-owner-${ownerId.slice(0, 8)}`;
 const loginPass = `load-pass-${ownerId}`;
 
 await pool.query(`INSERT INTO users (id, name, role) VALUES ($1, 'Load Benchmark Owner', 'owner')`, [ownerId]);
+await pool.query(
+  `INSERT INTO procurements (id, owner_id, description, budget, status) VALUES ($1, $2, 'Load benchmark procurement', 120000.00, 'OPEN')`,
+  [procId, ownerId],
+);
+await pool.query(
+  `INSERT INTO receipts (id, procurement_id, view, payload, signature, key_id)
+   VALUES ($1, $2, 'verification', $3, $4, $5)`,
+  [
+    receiptId,
+    procId,
+    JSON.stringify({ ...sampleReceipt, receipt_id: receiptId, procurement_id: procId }),
+    String(sampleReceipt.signature ?? "sig"),
+    String(pubKeyDoc.kid ?? "kid"),
+  ],
+);
 
 const app = buildApp({
   db: pool,
@@ -32,7 +63,18 @@ const app = buildApp({
   secureCookie: false,
   integrityKey: "0".repeat(64),
   transaction: poolTransaction(pool),
-  receiptVerify: { trustedFingerprint: TRUSTED_FP },
+  receiptVerify: {
+    trustedFingerprint: String(pubKeyDoc.fingerprint),
+    verifyDeps: {
+      publicKeyDoc: pubKeyDoc,
+      verifyOwnerApproval: () => true,
+      chainReader: {
+        async getTransaction() {
+          return { kind: "not_found" };
+        },
+      },
+    },
+  },
   logger: false,
 });
 
@@ -41,7 +83,6 @@ const addr = app.server.address();
 const port = typeof addr === "object" && addr ? addr.port : 0;
 const baseUrl = `http://127.0.0.1:${port}`;
 
-// Sign in as owner to obtain real session cookie
 const loginRes = await fetch(`${baseUrl}/api/auth/login`, {
   method: "POST",
   headers: { "Content-Type": "application/json" },
@@ -50,12 +91,11 @@ const loginRes = await fetch(`${baseUrl}/api/auth/login`, {
 if (!loginRes.ok) {
   throw new Error(`Owner login failed: HTTP ${loginRes.status}`);
 }
-const rawCookie = loginRes.headers.get("set-cookie") ?? "";
-const sessionCookie = rawCookie.split(";")[0] ?? "";
+const sessionCookie = (loginRes.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
 
 async function runEndpoint(spec) {
   const latencies = [];
-  let unexpectedStatus = 0;
+  const statusCounts = {};
   let cursor = 0;
   const t0 = performance.now();
 
@@ -73,10 +113,11 @@ async function runEndpoint(spec) {
           },
           ...(spec.body ? { body: JSON.stringify(spec.body) } : {}),
         });
-        if (!spec.expectedStatuses.includes(res.status)) unexpectedStatus += 1;
+        const code = String(res.status);
+        statusCounts[code] = (statusCounts[code] ?? 0) + 1;
         await res.text();
       } catch {
-        unexpectedStatus += 1;
+        statusCounts.network_error = (statusCounts.network_error ?? 0) + 1;
       }
       latencies.push(performance.now() - reqStart);
     }
@@ -90,9 +131,10 @@ async function runEndpoint(spec) {
 
   return {
     endpoint: `${spec.method} ${spec.label}`,
+    path_type: spec.pathType,
     requests: TOTAL_REQUESTS,
     concurrency: CONCURRENCY,
-    unexpected_status_count: unexpectedStatus,
+    status_counts: statusCounts,
     rps: Number(((TOTAL_REQUESTS / totalMs) * 1000).toFixed(1)),
     p50_ms: pct(0.5),
     p95_ms: pct(0.95),
@@ -103,30 +145,49 @@ async function runEndpoint(spec) {
 try {
   const missingId = randomUUID();
   const results = [
-    await runEndpoint({ method: "GET", path: "/healthz", label: "/healthz", auth: false, expectedStatuses: [200] }),
-    await runEndpoint({ method: "GET", path: "/readyz", label: "/readyz", auth: false, expectedStatuses: [200] }),
+    await runEndpoint({
+      method: "GET",
+      path: "/healthz",
+      label: "/healthz",
+      pathType: "success_path",
+      auth: false,
+    }),
+    await runEndpoint({
+      method: "GET",
+      path: "/readyz",
+      label: "/readyz",
+      pathType: "success_path",
+      auth: false,
+    }),
+    await runEndpoint({
+      method: "GET",
+      path: `/api/procurements/${procId}`,
+      label: "/api/procurements/:id (seeded valid procurement)",
+      pathType: "success_path",
+      auth: true,
+    }),
+    await runEndpoint({
+      method: "GET",
+      path: `/api/receipts/${receiptId}/verify`,
+      label: "/api/receipts/:id/verify (seeded receipt + local verifier)",
+      pathType: "success_path",
+      auth: true,
+    }),
     await runEndpoint({
       method: "POST",
       path: "/api/approvals",
-      label: "/api/approvals (auth + validation/DB path)",
+      label: "/api/approvals (rejection path — unknown action_id)",
+      pathType: "rejection_path",
       auth: true,
       body: { action_id: missingId, signature: "aa", key: "bb" },
-      expectedStatuses: [400, 404],
     }),
     await runEndpoint({
       method: "POST",
       path: "/api/escrows",
-      label: "/api/escrows (auth + prepare/DB path)",
+      label: "/api/escrows (rejection path — unknown action_id)",
+      pathType: "rejection_path",
       auth: true,
       body: { action_id: missingId },
-      expectedStatuses: [400, 404, 500],
-    }),
-    await runEndpoint({
-      method: "GET",
-      path: `/api/receipts/${missingId}/verify`,
-      label: "/api/receipts/:id/verify (auth + DB lookup path)",
-      auth: true,
-      expectedStatuses: [404],
     }),
   ];
 
@@ -143,6 +204,8 @@ try {
   );
 } finally {
   await app.close();
+  await pool.query("DELETE FROM receipts WHERE id = $1", [receiptId]);
+  await pool.query("DELETE FROM procurements WHERE id = $1", [procId]);
   await pool.query("DELETE FROM users WHERE id = $1", [ownerId]);
   await pool.end();
 }

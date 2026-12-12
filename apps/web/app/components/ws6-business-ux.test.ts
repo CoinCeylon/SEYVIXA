@@ -95,4 +95,31 @@ describe("WS6 — Business-User Experience Components", () => {
     assert.match(html, /test ADA has no monetary value/);
     assert.doesNotMatch(html, /1 ADA =|exchange rate|converted to ADA/i);
   });
+
+  it("page-level route wiring: /trust renders PlainLanguageApprovalSummary without altering ApprovalPanel approve/reject props, and /security/events renders SecurityNotificationCenter", () => {
+    const trustPageSrc = readFileSync(
+      fileURLToPath(new URL("../trust/page.tsx", import.meta.url)),
+      "utf8",
+    );
+    const eventsPageSrc = readFileSync(
+      fileURLToPath(new URL("../security/events/page.tsx", import.meta.url)),
+      "utf8",
+    );
+    const summarySrc = readFileSync(
+      fileURLToPath(new URL("./PlainLanguageApprovalSummary.tsx", import.meta.url)),
+      "utf8",
+    );
+
+    // 1. Both routes import and render the WS6 components
+    assert.match(trustPageSrc, /import PlainLanguageApprovalSummary from '\.\.\/components\/PlainLanguageApprovalSummary'/);
+    assert.match(trustPageSrc, /<PlainLanguageApprovalSummary\b/);
+    assert.match(eventsPageSrc, /import SecurityNotificationCenter from '\.\.\/\.\/components\/SecurityNotificationCenter'|import SecurityNotificationCenter from '\.\.\/\.\.\/components\/SecurityNotificationCenter'/);
+    assert.match(eventsPageSrc, /<SecurityNotificationCenter\b/);
+
+    // 2. ApprovalPanel in /trust retains all approve/reject & evaluation wiring untouched
+    assert.match(trustPageSrc, /<ApprovalPanel[\s\S]*onSelectQuoteId=\{setSelectedQuoteId\}[\s\S]*onEvaluatedActionId=\{setEvaluatedActionId\}/);
+
+    // 3. PlainLanguageApprovalSummary is strictly read-only display: zero fetch/API calls, zero approval/reject/execute mutations
+    assert.doesNotMatch(summarySrc, /\bfetch\s*\(|\/api\/approvals|\/api\/actions\/execute|signMessage|signTransaction/);
+  });
 });
