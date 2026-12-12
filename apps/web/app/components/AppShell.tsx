@@ -10,6 +10,7 @@ import {
   type NavGroupId,
 } from '../../lib/navigation';
 import { connectWallet, getAddress, WalletError } from '../../lib/wallet';
+import { getLandingUrl } from '../../lib/landing';
 import JourneyBar from './JourneyBar';
 import PersistentLabels from './PersistentLabels';
 
@@ -194,9 +195,13 @@ export default function AppShell({ children }: { children: ReactNode }) {
 
   const sidebarContent = (isMobileDrawer: boolean) => (
     <div className="flex h-full flex-col justify-between">
-      {/* Brand Header (pinned at top) */}
+      {/* Brand Header (pinned at top) — navigates back to landing page */}
       <div className="flex h-14 shrink-0 items-center justify-between border-b border-border px-3">
-        <Link href="/ai" className="flex items-center gap-2.5 min-w-0" title="SEYVIXA TrustOS">
+        <a
+          href={getLandingUrl()}
+          className="flex items-center gap-2.5 min-w-0"
+          title="SEYVIXA — Back to Home"
+        >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/logo.png" alt="" aria-hidden="true" className="h-7 w-7 shrink-0 rounded-md" />
           {(!collapsed || isMobileDrawer) && (
@@ -204,7 +209,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
               SEYVIXA <span className="font-semibold text-brand-text">TrustOS</span>
             </span>
           )}
-        </Link>
+        </a>
         {isMobileDrawer ? (
           <button
             type="button"
