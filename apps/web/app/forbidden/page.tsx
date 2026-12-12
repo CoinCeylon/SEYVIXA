@@ -2,7 +2,7 @@ import Link from 'next/link';
 
 export default function ForbiddenPage() {
   return (
-    <main className="p-6">
+    <main className="p-4 sm:p-6">
       <div className="mx-auto max-w-lg rounded-xl border border-rose-600/35 bg-card p-8 text-center space-y-4">
         <p className="font-mono text-xs font-semibold uppercase tracking-wider text-bad">403 — Forbidden</p>
         <h1 className="text-2xl font-bold text-foreground">Access restricted</h1>

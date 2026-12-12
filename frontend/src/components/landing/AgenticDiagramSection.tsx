@@ -3,7 +3,7 @@ import { Logo } from '../common/Logo';
 
 export const AgenticDiagramSection: React.FC = () => {
   return (
-    <section id="diagram" className="w-full bg-[#FFFFFF] border-b border-[#E8E8EE] py-20 lg:py-28 relative text-center">
+    <section id="diagram" className="w-full bg-[#FFFFFF] border-b border-[#E8E8EE] py-14 sm:py-20 lg:py-28 relative text-center">
       
       {/* Embedded CSS for the animated dash connectors & loop ring mask */}
       <style>{`
@@ -121,7 +121,7 @@ export const AgenticDiagramSection: React.FC = () => {
           </div>
 
           {/* COLUMN 3: THE DARK AUTONOMOUS LOOP PANEL (540px wide, 520px high) */}
-          <div className="w-full h-[520px] bg-[#111118] text-white rounded-[24px] border border-[#2B2B3E] shadow-2xl flex flex-col items-center justify-between overflow-hidden relative">
+          <div className="agentic-loop-card w-full h-[520px] bg-[#111118] text-white rounded-[24px] border border-[#2B2B3E] shadow-2xl flex flex-col items-center justify-between overflow-hidden relative">
             
             {/* Top Badge Plate (Exact SVG Cutout from Cube.dev) */}
             <div className="relative flex-none w-[186px] h-[46px] -mt-px">
@@ -134,8 +134,8 @@ export const AgenticDiagramSection: React.FC = () => {
             </div>
 
             {/* Loop Area: 454px by 318px stage */}
-            <div className="relative flex flex-1 items-center justify-center w-full min-h-0">
-              <div className="relative w-[454px] h-[318px]">
+            <div className="relative flex flex-1 items-center justify-center w-full min-h-0 overflow-hidden">
+              <div className="agentic-loop-stage relative w-[454px] h-[318px] shrink-0">
                 
                 {/* 1. Loop Ring with Conic Gradient & Radial Mask */}
                 <div className="cube-loop-ring" />
@@ -213,14 +213,14 @@ export const AgenticDiagramSection: React.FC = () => {
             </div>
 
             {/* Bottom 3 White Pills: Semantic model | Business context | Governance + permissions */}
-            <div className="w-full flex gap-2 px-5 pb-5 flex-none">
-              <span className="flex-1 flex items-center justify-center py-2.5 px-2 bg-white text-[#111118] text-xs font-semibold rounded-xl text-center leading-tight shadow-xs">
+            <div className="w-full flex gap-1.5 sm:gap-2 px-3 sm:px-5 pb-4 sm:pb-5 flex-none">
+              <span className="flex-1 flex items-center justify-center py-2 sm:py-2.5 px-1.5 sm:px-2 bg-white text-[#111118] text-[11px] sm:text-xs font-semibold rounded-xl text-center leading-tight shadow-xs">
                 Semantic model
               </span>
-              <span className="flex-1 flex items-center justify-center py-2.5 px-2 bg-white text-[#111118] text-xs font-semibold rounded-xl text-center leading-tight shadow-xs">
+              <span className="flex-1 flex items-center justify-center py-2 sm:py-2.5 px-1.5 sm:px-2 bg-white text-[#111118] text-[11px] sm:text-xs font-semibold rounded-xl text-center leading-tight shadow-xs">
                 Business context
               </span>
-              <span className="flex-1 flex items-center justify-center py-2.5 px-2 bg-white text-[#111118] text-xs font-semibold rounded-xl text-center leading-tight shadow-xs">
+              <span className="flex-1 flex items-center justify-center py-2 sm:py-2.5 px-1.5 sm:px-2 bg-white text-[#111118] text-[11px] sm:text-xs font-semibold rounded-xl text-center leading-tight shadow-xs">
                 Governance + permissions
               </span>
             </div>

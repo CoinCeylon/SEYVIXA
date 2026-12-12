@@ -100,7 +100,7 @@ function WorkspacePageInner() {
   };
 
   return (
-    <main className="p-6">
+    <main className="p-4 sm:p-6">
       <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-6">
         {/* a) Stitch Header Row */}
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">

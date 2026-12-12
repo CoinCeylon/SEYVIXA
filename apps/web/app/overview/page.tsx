@@ -36,7 +36,7 @@ export default function OverviewPage() {
   const settlements = detail?.settlements.length ?? 0;
 
   return (
-    <main className="p-6">
+    <main className="p-4 sm:p-6">
       <div className="mx-auto max-w-[1200px] space-y-6">
         <PageHeader
           title="Executive Overview"
