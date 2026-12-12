@@ -22,6 +22,7 @@ interface NavItem {
 export const PublicLayout: React.FC = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
+  const [mobileOpenGroup, setMobileOpenGroup] = useState<string | null>(null);
 
   const navItems: NavItem[] = [
     {
@@ -72,11 +73,11 @@ export const PublicLayout: React.FC = () => {
   return (
     <div className="min-h-screen bg-white text-[#111118] flex flex-col font-sans selection:bg-[#F4EEFA] selection:text-[#61308C]">
       {/* Top Announcement Bar (Cube.dev Style) */}
-      <div className="bg-[#111118] text-white text-xs py-2 px-4 border-b border-[#23232F] text-center flex items-center justify-center gap-2">
-        <span className="inline-block w-2 h-2 rounded-full bg-[#27976B] animate-pulse" />
+      <div className="bg-[#111118] text-white text-[11px] sm:text-xs py-2 px-3 sm:px-4 border-b border-[#23232F] text-center flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
+        <span className="inline-block w-2 h-2 rounded-full bg-[#27976B] animate-pulse shrink-0" />
         <span className="text-[#9E9EA4]">UniHack 2026:</span>
         <span className="font-medium text-white">Universal AI Agent Trust Infrastructure is Live.</span>
-        <a href={consoleUrl("/workspace")} className="text-[#9B8CFF] hover:underline font-semibold ml-2 inline-flex items-center gap-1">
+        <a href={consoleUrl("/workspace")} className="text-[#9B8CFF] hover:underline font-semibold inline-flex items-center gap-1 whitespace-nowrap">
           Launch Console <ArrowRight className="w-3 h-3" />
         </a>
       </div>
@@ -159,8 +160,11 @@ export const PublicLayout: React.FC = () => {
           {/* Mobile Menu Button */}
           <div className="flex md:hidden items-center gap-2">
             <button
+              type="button"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="p-2 rounded-lg text-[#707074] hover:text-[#111118] hover:bg-[#F8F8FC]"
+              aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+              aria-expanded={mobileMenuOpen}
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-[#707074] hover:text-[#111118] hover:bg-[#F8F8FC]"
             >
               {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
@@ -169,38 +173,56 @@ export const PublicLayout: React.FC = () => {
 
         {/* Mobile Dropdown Menu Drawer */}
         {mobileMenuOpen && (
-          <div className="md:hidden border-b border-[#E8E8EE] bg-white px-4 pt-3 pb-6 space-y-4 shadow-lg text-left">
-            <div className="space-y-1">
+          <div className="md:hidden max-h-[calc(100vh-4rem)] overflow-y-auto border-b border-[#E8E8EE] bg-white px-4 pt-2 pb-5 space-y-3 shadow-lg text-left">
+            <nav className="divide-y divide-[#F0F0F5]">
               {navItems.map((item) => (
-                <div key={item.title} className="py-2 border-b border-[#F0F0F5]">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-[#61308C]">
-                    {item.title}
-                  </p>
+                <div key={item.title} className="py-2">
                   {item.dropdown ? (
-                    <div className="mt-2 pl-2 space-y-2">
-                      {item.dropdown.map((sub) => (
-                        <a
-                          key={sub.name}
-                          href={sub.href}
-                          onClick={() => setMobileMenuOpen(false)}
-                          className="block text-sm text-[#111118] hover:text-[#61308C]"
-                        >
-                          {sub.name}
-                        </a>
-                      ))}
-                    </div>
+                    <>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setMobileOpenGroup((prev) => (prev === item.title ? null : item.title))
+                        }
+                        className="w-full flex items-center justify-between text-sm font-medium text-[#111118] hover:text-[#61308C] py-1"
+                      >
+                        <span>{item.title}</span>
+                        <ChevronDown
+                          className={`w-4 h-4 text-[#707074] transition-transform duration-150 ${
+                            mobileOpenGroup === item.title ? 'rotate-180 text-[#61308C]' : ''
+                          }`}
+                        />
+                      </button>
+                      {mobileOpenGroup === item.title && (
+                        <div className="mt-1.5 pl-3 space-y-2 pb-1">
+                          {item.dropdown.map((sub) => (
+                            <a
+                              key={sub.name}
+                              href={sub.href}
+                              onClick={() => {
+                                setMobileMenuOpen(false);
+                                setMobileOpenGroup(null);
+                              }}
+                              className="block text-sm text-[#555562] hover:text-[#61308C]"
+                            >
+                              {sub.name}
+                            </a>
+                          ))}
+                        </div>
+                      )}
+                    </>
                   ) : (
                     <a
                       href={item.href}
                       onClick={() => setMobileMenuOpen(false)}
-                      className="block text-sm text-[#111118] hover:text-[#61308C] mt-1"
+                      className="block text-sm font-medium text-[#111118] hover:text-[#61308C] py-1"
                     >
                       {item.title}
                     </a>
                   )}
                 </div>
               ))}
-            </div>
+            </nav>
 
             <div className="flex flex-col gap-2 pt-2">
               <a href={consoleUrl("/login")} onClick={() => setMobileMenuOpen(false)} className="cube-btn-secondary w-full text-center">
@@ -290,9 +312,9 @@ export const PublicLayout: React.FC = () => {
           </div>
 
           {/* Bottom copyright row */}
-          <div className="pt-8 flex flex-col sm:flex-row items-center justify-between text-xs text-[#707074] gap-4">
+          <div className="pt-8 flex flex-col sm:flex-row items-center justify-between text-xs text-[#707074] gap-4 text-center sm:text-left">
             <p>© 2026 SEYVIXA Infrastructure by AgniX. All rights reserved.</p>
-            <div className="flex items-center gap-6">
+            <div className="flex flex-wrap items-center justify-center sm:justify-end gap-x-6 gap-y-2">
               <button 
                 type="button"
                 onClick={() => {
