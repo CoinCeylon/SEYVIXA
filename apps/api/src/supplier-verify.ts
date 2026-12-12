@@ -14,6 +14,12 @@ import {
 } from "@seyvixa/shared";
 import type { Queryable } from "./agent-auth.ts";
 import {
+  checkEligibilityLedgerBinding,
+  type EligibilityLedgerDecoder,
+  type LedgerDecoding,
+  type MidnightVerificationOutcome,
+} from "./midnight-ledger-state.ts";
+import {
   consumeMidnightChallenge,
   findMidnightChallenge,
   getOwnedProcurement,
@@ -46,6 +52,10 @@ export interface MidnightProofVerifyOutput {
   /** Verified Midnight Preview contract address when verified at Level 1. */
   readonly contractAddress?: string;
   readonly reason?: string;
+  /** Distinct verification outcome (additive). `PROOF_VERIFIED` only when `valid` is true. */
+  readonly outcome?: MidnightVerificationOutcome;
+  /** How the on-chain ledger state was read (additive). Absent when verification stopped before reading state. */
+  readonly decoding?: LedgerDecoding;
 }
 
 export interface MidnightProofVerifier {
@@ -64,6 +74,10 @@ export function createMidnightPreviewVerifier(config: {
   readonly allowlistedIssuerRef?: string;
   readonly timeoutMs?: number;
   readonly fetch?: typeof globalThis.fetch;
+  /** Decoder built from the compiled contract (`ledger()`); required to read opaque serialized state exactly. */
+  readonly ledgerDecoder?: EligibilityLedgerDecoder;
+  /** Explicit degraded opt-in to the pre-hardening substring scan of opaque state. Default: false (fail closed). */
+  readonly allowLegacyOpaqueSubstringScan?: boolean;
 }): MidnightProofVerifier {
   const fetchFn = config.fetch ?? globalThis.fetch;
   const endpoint = config.indexerUrl.trim();
@@ -79,6 +93,7 @@ export function createMidnightPreviewVerifier(config: {
           valid: false,
           level: 1,
           contractAddress: expectedContract,
+          outcome: "PROOF_INVALID",
           reason: "Midnight Preview verification requires a valid 64-hex tx_hash in proof (boolean verified=true is never trusted).",
         };
       }
@@ -90,6 +105,7 @@ export function createMidnightPreviewVerifier(config: {
           valid: false,
           level: 1,
           contractAddress: expectedContract,
+          outcome: "ISSUER_UNTRUSTED",
           reason: `Issuer mismatch: credential issued by '${String(suppliedIssuer)}', expected allowlisted registry '${expectedIssuer}'.`,
         };
       }
@@ -100,6 +116,7 @@ export function createMidnightPreviewVerifier(config: {
             valid: false,
             level: 1,
             contractAddress: expectedContract,
+            outcome: "CREDENTIAL_EXPIRED",
             reason: `Credential expired or invalid expiry_date (${String(input.proof.expiry_date)}).`,
           };
         }
@@ -130,6 +147,7 @@ export function createMidnightPreviewVerifier(config: {
             valid: false,
             level: 1,
             contractAddress: expectedContract,
+            outcome: "VERIFICATION_INCOMPLETE",
             reason: `Midnight Preview indexer returned HTTP ${String(res.status)}.`,
           };
         }
@@ -140,6 +158,7 @@ export function createMidnightPreviewVerifier(config: {
           valid: false,
           level: 1,
           contractAddress: expectedContract,
+          outcome: "VERIFICATION_INCOMPLETE",
           reason: isAbort
             ? `Midnight Preview indexer timed out after ${timeoutMs}ms (fail closed).`
             : "Midnight Preview indexer unreachable (fail closed).",
@@ -154,6 +173,7 @@ export function createMidnightPreviewVerifier(config: {
           valid: false,
           level: 1,
           contractAddress: expectedContract,
+          outcome: "VERIFICATION_INCOMPLETE",
           reason: "Transaction not found on Midnight Preview indexer.",
         };
       }
@@ -166,28 +186,27 @@ export function createMidnightPreviewVerifier(config: {
           valid: false,
           level: 1,
           contractAddress: expectedContract,
+          outcome: "PROOF_INVALID",
           reason: "Midnight Preview transaction does not target the configured eligibility contract.",
         };
       }
 
-      const stateStr =
-        typeof matchingAction.state === "string"
-          ? matchingAction.state.toLowerCase()
-          : JSON.stringify(matchingAction.state ?? "").toLowerCase();
-      const supplierHex = Buffer.from(input.supplierId, "utf8").toString("hex");
-      const supplierUuidHex = input.supplierId.replace(/-/g, "").toLowerCase();
-      const hasSupplier =
-        stateStr.includes(input.supplierId.toLowerCase()) ||
-        stateStr.includes(supplierHex) ||
-        (supplierUuidHex.length === 32 && stateStr.includes(supplierUuidHex));
-      const hasNonce = stateStr.includes(input.challengeNonce.toLowerCase());
-
-      if (!hasSupplier || !hasNonce) {
+      // Exact structured binding of the public ledger fields (no substring matching over serialized text).
+      const binding = checkEligibilityLedgerBinding(
+        matchingAction.state,
+        { supplierId: input.supplierId, challengeNonce: input.challengeNonce },
+        {
+          ...(config.ledgerDecoder ? { decoder: config.ledgerDecoder } : {}),
+          ...(config.allowLegacyOpaqueSubstringScan ? { allowLegacyOpaqueSubstringScan: true } : {}),
+        },
+      );
+      if (!binding.ok) {
         return {
           valid: false,
           level: 1,
           contractAddress: expectedContract,
-          reason: "Midnight Preview contract state does not bind both supplier_id and single-use challenge_nonce.",
+          outcome: binding.outcome,
+          reason: `Midnight Preview contract state does not bind both supplier_id and single-use challenge_nonce (${binding.code}): ${binding.reason}`,
         };
       }
 
@@ -196,6 +215,8 @@ export function createMidnightPreviewVerifier(config: {
         level: 1,
         txHash: rawTxHash,
         contractAddress: expectedContract,
+        outcome: "PROOF_VERIFIED",
+        decoding: binding.decoding,
       };
     },
   };

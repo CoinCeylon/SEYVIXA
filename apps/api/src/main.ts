@@ -59,11 +59,18 @@ const onSettlementSucceeded: SettlementSucceededHook | undefined = hasReceiptSig
 const midnightIndexerUrl = process.env.MIDNIGHT_INDEXER_URL?.trim() ?? "";
 const midnightContractAddress = process.env.MIDNIGHT_ELIGIBILITY_CONTRACT_ADDRESS?.trim() ?? "";
 const midnightRequireLivePreview = process.env.MIDNIGHT_REQUIRE_LIVE_PREVIEW?.trim() === "true";
+// Degraded, explicit opt-in to the pre-hardening substring scan of opaque Midnight contract state.
+// Default OFF: without a compiled-contract ledger decoder the Preview verifier fails closed (Level 2).
+const midnightAllowLegacyOpaqueScan = process.env.MIDNIGHT_ALLOW_LEGACY_OPAQUE_STATE_SCAN?.trim() === "true";
+if (midnightAllowLegacyOpaqueScan) {
+  console.warn("[seyvixa] MIDNIGHT_ALLOW_LEGACY_OPAQUE_STATE_SCAN=true: Midnight state is matched by substring (DEGRADED, not exact decoding).");
+}
 const midnightVerifier =
   midnightIndexerUrl.length > 0 && midnightContractAddress.length > 0
     ? createMidnightPreviewVerifier({
         indexerUrl: midnightIndexerUrl,
         contractAddress: midnightContractAddress,
+        allowLegacyOpaqueSubstringScan: midnightAllowLegacyOpaqueScan,
       })
     : undefined;
 
