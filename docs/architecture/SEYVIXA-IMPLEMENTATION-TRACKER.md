@@ -109,7 +109,7 @@ The owner's uncommitted tree on `feat/refund-verifier-path` was only read and co
 | 1D-c | Success-path load tests, 1,000+ requests | NOT-RUN | not measured. Approvals need a valid wallet-signed approval per request and escrow needs a tx per request; only the existing `scripts/load-benchmark.mjs` (rejection/health paths) exists. No p95/p99 is claimed. | open |
 | 1D-d | Deadlock test across all lock paths | NOT-RUN | lock order read, not tested (section 7) | open |
 | 1D-e | Dependency audit, SBOM, gitleaks in CI | DONE-VERIFIED | #288 (gitleaks was already in CI) and #291 | me |
-| 2A | Six AI module audit | NOT-RUN | | open |
+| 2A | Six AI module audit | PARTIAL | One static boundary check done on `609094c`: `grep -i` for `llm`, `extractor`, `ai-`, `trust-rag`, `intent-guard`, `action-twin` over `policy.ts`, `execute.ts`, `tickets.ts`, `approvals.ts`, `grants.ts` returned no matches, so none of the authorization files imports an AI module. That shows no import path, not that no data flows (a route could pass AI output as a parameter). Input validation, output reliability, injection resistance per module: NOT-RUN. | open |
 | 2B | Innovation specs | SPEC-ONLY | `SEYVIXA-INNOVATION-SPECS.md` | me |
 | 2C | Adversarial scenario extension | NOT-RUN | plan in the specs file; the existing 25/15/8 suites pass | open |
 | 3 | Human-gated runbooks | PARTIAL | branch-protection block (section 8), review matrix (section 9); interview kit, pen-test scope, KMS/OIDC analysis: NOT-RUN | open |
