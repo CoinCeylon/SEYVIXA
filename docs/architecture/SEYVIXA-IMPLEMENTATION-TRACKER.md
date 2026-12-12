@@ -175,7 +175,7 @@ Verify afterwards: `gh api repos/CoinCeylon/SEYVIXA/branches/main --jq .protecte
 
 | Area | Commits / PRs | Reviewer |
 |---|---|---|
-| Self-merged earlier work | #265, #267, #268, #269, #270, #271 (all author = merger = `divejikan-yuvarajah`, 0 reviews) | unassigned |
+| Self-merged earlier work | #265, #267, #268, #269, #270, #271 (all author = merger = `divejikan-yuvarajah`, 0 reviews) | assigned in `docs/runbooks/d42-review-packets.md` Packet C (Afnan for WS1/WS2, Abdul for WS4/D85); status in that file is `PENDING NAMED-HUMAN SIGN-OFF`. I did not verify any sign-off. |
 | Midnight verification | #285, #289 | unassigned |
 | Grants / execute concurrency | #287, #290 | unassigned |
 | Dependencies on the chain path | #291 | unassigned |
