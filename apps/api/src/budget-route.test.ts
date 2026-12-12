@@ -250,10 +250,10 @@ describe("refusals", () => {
     assert.equal((await events()).length, 0);
   });
 
-  test("without a budget guard configured the answer is 500 and nothing is written", async () => {
+  test("without a budget guard configured the answer is a clear 503 (was a generic 500) and nothing is written", async () => {
     const response = await reserve(app({ budget: undefined }), body());
-    assert.equal(response.statusCode, 500);
-    assert.deepEqual(response.json(), { error: "INTERNAL_ERROR" });
+    assert.equal(response.statusCode, 503);
+    assert.equal(response.json().error, "BUDGET_UNAVAILABLE");
     assert.equal((await reservations()).length, 0);
     assert.equal((await events()).length, 0);
   });

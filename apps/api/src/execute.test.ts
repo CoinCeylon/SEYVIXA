@@ -330,10 +330,12 @@ describe("execute a purchase proposal (agent)", () => {
     assert.equal((await execute(throwing, asAgent(), { action_id: c.actionId, ticket: c.ticket })).json().error, "TICKET_USED");
   });
 
-  test("without a transaction option the route answers 500 and changes nothing", async () => {
+  test("without a transaction option the route answers a clear 503 (was a generic 500) and changes nothing", async () => {
     const server = app({ transaction: undefined });
     const { actionId, ticket } = await propose(server);
-    assert.equal((await execute(server, asAgent(), { action_id: actionId, ticket })).statusCode, 500);
+    const unconfigured = await execute(server, asAgent(), { action_id: actionId, ticket });
+    assert.equal(unconfigured.statusCode, 503);
+    assert.equal(unconfigured.json().error, "EXECUTE_UNAVAILABLE");
     assert.equal((await row(actionId)).status, "APPROVED");
   });
 });
