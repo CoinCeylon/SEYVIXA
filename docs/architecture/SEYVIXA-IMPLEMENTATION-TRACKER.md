@@ -83,7 +83,7 @@ All were authored from the `divejikan-yuvarajah` GitHub account. That same accou
 | #286 | this tracker, specs, roadmap, README 48/48, packet D | no (docs) | MERGED by me | not required |
 | #287 | grant-revocation vs execute two-connection test, STRIDE row fix | yes (`apps/api`) | MERGED, 0 reviews | owed, unassigned |
 | #288 | CI: audit, SBOM, Docker build + secret inspection | no (CI only) | MERGED by me | not required |
-| #289 | follow-up to #285 (pinned-issuer fail-open, legacy substring Level 2, refuse legacy flag in production) | yes | MERGED, 0 reviews. Note: #285 merged without waiting for it, so the fail-open fix reached main only through this PR | owed, unassigned |
+| #289 | follow-up to #285 (pinned-issuer fail-open, legacy substring Level 2, refuse legacy flag in production) | yes | MERGED into `feat/midnight-trust-model` (not `main`), 0 reviews. Its content reached `main` only as #312 at 15:26:35Z | owed, unassigned |
 | #290 | 503 for unconfigured `execute` / `budget` routes | yes | MERGED, 0 reviews | owed, unassigned |
 | #291 | pnpm overrides (24 advisories to 0) | yes (chain dependency path) | MERGED, 0 reviews. My golden tx test was NOT in it (see #296) | owed, unassigned |
 | #292 | 1B owner's destination pin, 8 refund verifier tamper tests, runbook note | yes | MERGED, 0 reviews | owed, unassigned |
@@ -173,6 +173,16 @@ Severity here is my own judgement. "Remediation" says what exists in a PR, not w
 - **Config path and CLAUDE.md.** This stays inside the rules: no new endpoint (Blueprint Section 7 set unchanged) and no new module. CLAUDE.md does NOT need to change for the env path. A per-owner table (`owner_budget_limits`) editable by the owner would need either a Blueprint Section 7 amendment (new endpoint, so CLAUDE.md's endpoint rule must change) or a seed-only path; I recommend that only after a pilot shows the need. The two decisions are the owners', not mine.
 - **Tests that would be required:** exactly-at-cap passes, one cent over fails, month boundary in Asia/Colombo, concurrent reserves cannot exceed the monthly cap (two-connection test like #287), unset values change nothing, malformed value refuses to start.
 - **Not built** because it changes budget enforcement, a security-critical path that needs a non-author reviewer, and the owners have not chosen between the env and table paths.
+### 1A canonical path (read-only comparison of #312 against #285/#289, `origin/main` `bcd21f1`)
+- **Finding F11 (correction + process gap, not a code regression):** #312 is the same change as #289 (identical changed lines, same head commit `f8350a2`). #289 was stacked on `feat/midnight-trust-model`, so when #285 merged to `main` first, #289's fixes stayed off `main` until #312 merged at 15:26:35Z. `main` ran #285's fail-open (pinned issuer ref with a missing field passed; legacy substring match could earn Level 1) from 13:59:48Z to 15:26:35Z, about 87 minutes. No regression remains: the six Midnight API/verifier files on `main` equal the #289 merge commit `82c300b`, and `midnight-ledger-state.test.ts` + `supplier-verify.test.ts` (28) and `midnight-credential.test.ts` (12) pass locally under Node 24.10.0. Severity: low now (latent: the pin is not passed on the API path), but it shows a stacked-PR hazard. Rule to add: retarget a stacked PR to `main` before its base merges.
+- **Canonical design (one path):** keep #285 (structured ledger-state binding, `checkEligibilityLedgerBinding`, six distinct outcomes, standalone `tools/verifier/src/midnight-credential.ts` with registry pinning, rotation and signed revocation) plus #289/#312 (fail closed on a pinned issuer ref with a missing field; legacy substring match is Level 2 with no tx hash and no `PROOF_VERIFIED`; refuse the legacy flag in production). There is no competing design to choose between; drop nothing.
+- **Ordered steps still needed, each its own small PR, each security-critical (non-author D42 review):**
+  1. Wire `allowlistedIssuerRefHex` from a startup env value into `supplier-verify.ts` (no endpoint); fail to start if the value is malformed.
+  2. Decoder for the compiled `supplier_eligibility.compact` state, injected through `LedgerBindingOptions.decoder`. **BLOCKED:** no `managed/` compiled output in the repo, no Compact toolchain here, no `@midnight-ntwrk/compact-runtime` dependency in `apps/api`, no Preview indexer access.
+  3. Call the standalone credential verifier from the API verify route, or document why the API keeps its own check (today `midnight-credential.ts` is not imported by the API path).
+  4. Issuer key custody (see the KMS/HSM appendix in `SEYVIXA-INNOVATION-SPECS.md`), published issuer registry, and a supplier-verification audit row in `policy_events` (no migration).
+  5. Live Preview issue, prove and verify run with the real issuer. **BLOCKED:** Preview wallet and credentials, `MIDNIGHT_INDEXER_URL`, contract address, proof server.
+- **Until steps 2 and 5 are done** the honest label stays Level 2 Simulated.
 
 ### Lock order (read; race-tested for execute, revoke, suspend, budget release in #299)
 `execute`: `actions` -> `agent_grants` -> `approvals` -> `budget_reservations` -> (settlement) `actions` of the procurement. Agent revoke: `agents` -> `agent_grants`. Budget guard: `procurements` -> `budget_reservations`. Refund/release race guard: `actions` of the procurement. No cycle found by reading; no test across all paths.
@@ -274,7 +284,7 @@ GitHub records the merger of every PR below as `divejikan-yuvarajah`, with `revi
 
 - **Rule violations by me:** none found. All four merges I ran were docs, CI or script only, touched no security-critical file, and had green CI. I list them so a reviewer can check that claim.
 - **Rule violations by the merge batch of 13:59:48 to 14:01:58:** seven merges (#285, #287, #289, #290, #291, #292 security-critical; #293 CI-only) within 130 seconds, about 12 seconds apart, none reviewed. I did not run them. I cannot prove who did, because the account is shared. The six security-critical ones owe D42 review and the tracker, STATUS and README now say so.
-- **Dependency order broken:** #285 merged before its follow-up #289, so `main` carried #285's pinned-issuer fail-open for 26 seconds.
+- **Dependency order broken:** #285 merged to `main` at 13:59:48Z before its follow-up #289, and #289 had base `feat/midnight-trust-model`, not `main`, so it merged into the feature branch at 14:00:14Z and its fixes did NOT reach `main`. They reached `main` only through #312 (identical content, same commit `f8350a2`) at 15:26:35Z. `main` carried #285's pinned-issuer fail-open and legacy-substring Level 1 path for about 87 minutes. (Corrected: an earlier version of this line said 26 seconds.)
 - #301 (SME kit, docs/scripts/tests only, CI green) was merged by a sub-agent of mine under the same rule.
 
 ## 14. Round 4 (2026-12-12 afternoon)
