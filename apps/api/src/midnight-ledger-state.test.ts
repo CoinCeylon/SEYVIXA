@@ -135,6 +135,33 @@ describe("Midnight ledger-state binding (exact structured decoding, no substring
   });
 });
 
+describe("pinned issuer reference fails closed (review of PR #285)", () => {
+  const ISSUER = "11".repeat(32);
+
+  it("a pinned allowlisted_issuer_ref with a decoded state that lacks the field is FIELD_MISSING, not a pass", () => {
+    const r = checkEligibilityLedgerBinding(
+      { last_verified_supplier: SUPPLIER, last_challenge_nonce: NONCE },
+      { supplierId: SUPPLIER, challengeNonce: NONCE },
+      { allowlistedIssuerRefHex: ISSUER },
+    );
+    assert.equal(r.ok, false);
+    if (!r.ok) {
+      assert.equal(r.outcome, "PROOF_INVALID");
+      assert.equal(r.code, "FIELD_MISSING");
+    }
+  });
+
+  it("a pinned ref that matches passes, a different ref is ISSUER_REF_MISMATCH, and no pin keeps the old behaviour", () => {
+    const base = { last_verified_supplier: SUPPLIER, last_challenge_nonce: NONCE };
+    const exp = { supplierId: SUPPLIER, challengeNonce: NONCE };
+    assert.equal(checkEligibilityLedgerBinding({ ...base, allowlisted_issuer_ref: ISSUER }, exp, { allowlistedIssuerRefHex: ISSUER }).ok, true);
+    const wrong = checkEligibilityLedgerBinding({ ...base, allowlisted_issuer_ref: "22".repeat(32) }, exp, { allowlistedIssuerRefHex: ISSUER });
+    assert.equal(wrong.ok, false);
+    if (!wrong.ok) assert.equal(wrong.code, "ISSUER_REF_MISMATCH");
+    assert.equal(checkEligibilityLedgerBinding(base, exp).ok, true);
+  });
+});
+
 describe("createMidnightPreviewVerifier — outcomes and decoding mode", () => {
   const indexerResponse = (state: unknown) => async () =>
     new Response(JSON.stringify({ data: { transactions: [{ hash: TX, contractActions: [{ address: CONTRACT, state }] }] } }), {
@@ -157,6 +184,19 @@ describe("createMidnightPreviewVerifier — outcomes and decoding mode", () => {
     const r = await v.verify(input);
     assert.equal(r.valid, false);
     assert.equal(r.outcome, "VERIFICATION_INCOMPLETE");
+  });
+
+  it("legacy substring opt-in never yields Level 1 and is labelled degraded", async () => {
+    const v = createMidnightPreviewVerifier({
+      ...base,
+      allowLegacyOpaqueSubstringScan: true,
+      fetch: indexerResponse(`${PADDED}${NONCE}`),
+    });
+    const r = await v.verify(input);
+    assert.equal(r.decoding, "legacy_opaque_substring");
+    assert.equal(r.level, 2, "a substring match must not earn the Level 1 label");
+    assert.notEqual(r.outcome, "PROOF_VERIFIED");
+    assert.equal(r.txHash, undefined, "no Level 1 evidence hash is recorded for a degraded match");
   });
 
   it("PROOF_VERIFIED via injected decoder reports sdk_decoder", async () => {

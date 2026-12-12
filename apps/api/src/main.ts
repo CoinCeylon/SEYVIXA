@@ -62,6 +62,9 @@ const midnightRequireLivePreview = process.env.MIDNIGHT_REQUIRE_LIVE_PREVIEW?.tr
 // Degraded, explicit opt-in to the pre-hardening substring scan of opaque Midnight contract state.
 // Default OFF: without a compiled-contract ledger decoder the Preview verifier fails closed (Level 2).
 const midnightAllowLegacyOpaqueScan = process.env.MIDNIGHT_ALLOW_LEGACY_OPAQUE_STATE_SCAN?.trim() === "true";
+if (midnightAllowLegacyOpaqueScan && process.env.NODE_ENV === "production") {
+  throw new Error("MIDNIGHT_ALLOW_LEGACY_OPAQUE_STATE_SCAN=true is refused when NODE_ENV=production (substring matching is not exact decoding).");
+}
 if (midnightAllowLegacyOpaqueScan) {
   console.warn("[seyvixa] MIDNIGHT_ALLOW_LEGACY_OPAQUE_STATE_SCAN=true: Midnight state is matched by substring (DEGRADED, not exact decoding).");
 }

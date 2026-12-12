@@ -704,8 +704,10 @@ describe("T5.5 — Midnight Supplier Verification Service & Replay Protection", 
       });
       assert.equal(res.kind, "VERIFIED");
       assert.equal(res.data.valid, true);
-      assert.equal(res.data.verification_level, 1);
-      assert.equal(res.data.midnight_tx_hash, txHash);
+      // Changed from `verification_level === 1` and `midnight_tx_hash === txHash`: a legacy substring match over
+      // opaque state is degraded and must not earn the Level 1 label or an evidence hash (review of PR #285).
+      assert.equal(res.data.verification_level, 2);
+      assert.notEqual(res.data.midnight_tx_hash, txHash);
     });
   });
 });
