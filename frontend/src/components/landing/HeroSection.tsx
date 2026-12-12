@@ -61,7 +61,7 @@ export const HeroSection: React.FC = () => {
         >
           <video
             className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.01]"
-            src="https://static.cube.dev/videos/Cube_preview_v4.mp4"
+            src="/videos/seyvixa-hero.mp4"
             autoPlay
             muted
             loop
@@ -75,7 +75,7 @@ export const HeroSection: React.FC = () => {
         </button>
       </div>
 
-      {/* Video Modal (Plays Cube_v9_2_sfx.mp4) */}
+      {/* Video Modal (Plays SEYVIXA TrustOS showcase video) */}
       {isModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/85 backdrop-blur-md">
           <div className="relative w-full max-w-5xl bg-[#111118] rounded-2xl overflow-hidden border border-[#2B2B3E] shadow-2xl">
@@ -88,7 +88,7 @@ export const HeroSection: React.FC = () => {
             </button>
             <div className="aspect-video w-full bg-black">
               <video
-                src="https://static.cube.dev/videos/Cube_v9_2_sfx.mp4"
+                src="/videos/seyvixa-hero.mp4"
                 controls
                 autoPlay
                 className="w-full h-full object-contain"
