@@ -72,16 +72,6 @@ export const PublicLayout: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-white text-[#111118] flex flex-col font-sans selection:bg-[#F4EEFA] selection:text-[#61308C]">
-      {/* Top Announcement Bar (Cube.dev Style) */}
-      <div className="bg-[#111118] text-white text-[11px] sm:text-xs py-2 px-3 sm:px-4 border-b border-[#23232F] text-center flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
-        <span className="inline-block w-2 h-2 rounded-full bg-[#27976B] animate-pulse shrink-0" />
-        <span className="text-[#9E9EA4]">UniHack 2026:</span>
-        <span className="font-medium text-white">Universal AI Agent Trust Infrastructure is Live.</span>
-        <a href={consoleUrl("/workspace")} className="text-[#9B8CFF] hover:underline font-semibold inline-flex items-center gap-1 whitespace-nowrap">
-          Launch Console <ArrowRight className="w-3 h-3" />
-        </a>
-      </div>
-
       {/* Main Header (Exact Cube.dev 64px Header) */}
       <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-[#E8E8EE] transition-all">
         <div className="max-w-[1296px] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
