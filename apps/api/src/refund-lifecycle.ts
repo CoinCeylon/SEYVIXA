@@ -84,6 +84,8 @@ export interface RefundLifecycleState {
   readonly refundDeadlineIso: string;
   readonly requiredConfirmations: number;
   readonly maxFeeLovelace: bigint;
+  /** Optional pinned buyer payment key hash (56-hex); when set, TX_BUILT/SIGNED fail closed on destination mismatch. */
+  readonly expectedBuyerKeyHash: string | null;
   readonly unsignedTxCbor: string | null;
   readonly signedTxCbor: string | null;
   readonly txHash: string | null;
@@ -110,6 +112,7 @@ export function createInitialRefundState(input: {
   readonly provenance: RefundProvenance;
   readonly requiredConfirmations?: number;
   readonly maxFeeLovelace?: bigint;
+  readonly expectedBuyerKeyHash?: string;
   readonly now?: Date;
 }): RefundLifecycleState {
   const now = input.now ?? new Date();
@@ -128,6 +131,7 @@ export function createInitialRefundState(input: {
     refundDeadlineIso: input.refundDeadlineIso,
     requiredConfirmations: input.requiredConfirmations ?? DEFAULT_REQUIRED_CONFIRMATIONS,
     maxFeeLovelace: input.maxFeeLovelace ?? MAX_ESCROW_TX_FEE_LOVELACE,
+    expectedBuyerKeyHash: input.expectedBuyerKeyHash ? input.expectedBuyerKeyHash.trim().toLowerCase() : null,
     unsignedTxCbor: null,
     signedTxCbor: null,
     txHash: null,
@@ -166,6 +170,7 @@ export function advanceRefundState(
     readonly txHash?: string;
     readonly validUntilIso?: string;
     readonly feeLovelace?: bigint;
+    readonly destinationKeyHash?: string;
     readonly confirmations?: number;
     readonly blockHeight?: number;
     readonly receiptId?: string;
@@ -222,6 +227,16 @@ export function advanceRefundState(
         message: `Refund fee (${String(input.feeLovelace ?? 0n)} lovelace) exceeds pinned ceiling (${String(state.maxFeeLovelace)} lovelace).`,
       };
     }
+    if (
+      state.expectedBuyerKeyHash !== null &&
+      input.destinationKeyHash?.trim().toLowerCase() !== state.expectedBuyerKeyHash
+    ) {
+      return {
+        ok: false,
+        code: "WRONG_DESTINATION",
+        message: "Refund destination key hash does not match the escrow buyer key hash (fail closed).",
+      };
+    }
   }
 
   // Guard: SIGNED requires signedTxCbor and 64-hex txHash.
@@ -235,6 +250,17 @@ export function advanceRefundState(
         ok: false,
         code: "FEE_EXCEEDS_CAP",
         message: `Signed refund fee (${String(input.feeLovelace)} lovelace) exceeds pinned ceiling (${String(state.maxFeeLovelace)} lovelace).`,
+      };
+    }
+    if (
+      state.expectedBuyerKeyHash !== null &&
+      input.destinationKeyHash !== undefined &&
+      input.destinationKeyHash.trim().toLowerCase() !== state.expectedBuyerKeyHash
+    ) {
+      return {
+        ok: false,
+        code: "WRONG_DESTINATION",
+        message: "Signed refund destination key hash does not match the escrow buyer key hash (fail closed).",
       };
     }
   }

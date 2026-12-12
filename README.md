@@ -87,7 +87,7 @@ Judges can evaluate the complete technical proof—from live Cardano Preprod and
 | **Midnight Preview Level 1 ZK (simulated issuer)** | **Live Compact `0.36.0` deploy + HTTP Level 1 pass + single-use replay rejection** | Proof-server `9.0.2`, Block `488478`, [`T5.4-R` §8](docs/evidence/T5.4-midnight-eligibility.md) |
 | **Standalone Receipt Verification** | **2 live Preprod receipts independently `VERIFIED` (6/6 checks)** | Unchanged `tools/verifier/src/cli.ts` + published Ed25519 key (`kid: 3a21702b80f00a29`) |
 | **Crash & Duplicate-Submit Safety** | **Live P0-6 API kill-and-restart reconciliation passed (0 duplicate txs)** | Gateway killed post-submit, `startup_reconcile` reconciled `UNKNOWN → SUCCEEDED` ([`DV4` Run B2](docs/evidence/DV4-live-preprod-proof.md)) |
-| **Adversarial AI Security Benchmark** | **48/48 TrustArena + SourceX + QuoteShield + ActionTwin scenarios passing** | `0%` unauthorized acceptance, `0%` downgrade bypass, `0` DB side effects on simulation |
+| **Adversarial AI Security Benchmark** | **48/48 scenarios passing: TrustArena core 25 + SourceX 15 + QuoteShield 8** (ActionTwin's 7 zero-side-effect scenarios are counted separately) | `0%` unauthorized acceptance, `0%` downgrade bypass, `0` DB side effects on simulation |
 | **Live External AI & Search** | **Gemini `gemini-3-flash-preview` advisory + Serper live Sri Lankan supplier hits** | Verified 11 Dec 2026 (`cached: false`, budgets stripped) — [`live-ai-integrations-audit.md`](docs/evidence/live-ai-integrations-audit.md) |
 | **CI Integrity Guards** | **4/4 deterministic scripts passing** | Receipt key fingerprint, `.dockerignore` secret guard, interview honesty guard, `I2` schema validator |
 
@@ -191,7 +191,7 @@ All screenshots below were captured directly from the live local full-stack depl
 <p align="center">
   <img src="docs/assets/screen-receipt.png" alt="Independent 6-Check Cryptographic Receipt Verification" width="88%" />
   <br />
-  <sub><strong>7. Digital Receipts &amp; 6-Check Verification (<code>/blockchain/receipts</code>)</strong> — Live Preprod receipt <code>e0f9780f-5892-4cbe-8620-45f583534d96</code> returning <code>VERIFIED</code> across Checks 1–6 against published fingerprint <code>3a21702b...75bba</code>, including the honest Check 6 Midnight note.</sub>
+  <sub><strong>7. Digital Receipts &amp; 6-Check Verification (<code>/blockchain/receipts</code>)</strong> — Live Preprod receipt <code>49a54392-7039-4537-a137-eb6f20675a57</code> returning <code>VERIFIED</code> across Checks 1–6 against published fingerprint <code>3a21702b...75bba</code>, including the honest Check 6 Midnight note.</sub>
 </p>
 
 ---
@@ -211,7 +211,7 @@ Most AI-agent platforms embed guardrails *inside the prompt*—where a single pr
 | **3. `SourceX AI`** | Live Sri Lankan supplier web discovery | Gateway-routed Serper search (`country: "lk"`) with **DNS-pinned HTTPS fetching**, SSRF defense (private IP / redirect blocking), deduplication, escaped plain-text evidence inspection, and private budget stripping. | `apps/api/src/sourcex-live.ts` · `services/connectors/src/serper-search.ts` · `/ai/sourcex` |
 | **4. `QuoteShield AI`** | Cryptographic quote authenticity & fraud defense | Zero-dependency **Ed25519 supplier signatures** (`tools/enroll-supplier-key.mjs`), append-only `quote_revisions` DB trigger, `(quote_id, quote_revision, quote_hash)` binding, downgrade-to-unsigned blocking, and TOCTOU re-checks at `execute`. | `apps/api/src/quote-shield.ts` · `migrations/0003_quoteshield_ai.sql` · `/ai/quoteshield` |
 | **5. `ActionTwin AI`** | Read-only pre-execution transaction digital twin | Runs pure `SELECT`-only PostgreSQL dry runs (zero row locks, zero writes, zero nonces consumed) reusing live `checkPolicy` & `BudgetGuard` logic, with 120s snapshot freshness, what-if simulator, and non-overriding EN/TA/SI explainer. | `apps/api/src/action-twin.ts` · `POST /api/actions/simulate` · `/ai/actiontwin` |
-| **6. `TrustArena`** | Automated adversarial security benchmark | Deterministic red-team harness running **48 scenarios** across Core (25), SourceX SSRF/injection (15), QuoteShield forgery/downgrade (8), and ActionTwin zero-side-effect tests. | `services/agents/src/trust-arena/` · `/ai/trustarena` |
+| **6. `TrustArena`** | Automated adversarial security benchmark | Deterministic red-team harness running **48 scenarios** across Core (25), SourceX SSRF/injection (15) and QuoteShield forgery/downgrade (8). ActionTwin's 7 zero-side-effect scenarios are separate and not part of the 48. | `services/agents/src/trust-arena/` · `/ai/trustarena` |
 
 ---
 

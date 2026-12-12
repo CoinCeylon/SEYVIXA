@@ -1015,3 +1015,94 @@ describe("T8.3d — Stored real Lace Preprod CIP-30 signData fixture (offline)",
     );
   });
 });
+
+// Workstream 1B: refund-specific verification and tamper cases (Blueprint 6.8 Check 5, "refunded" outcome).
+// Reuses makeFixture (real CIP-30 signature, receipt.v0 schema, Preprod-shaped chain details). Offline, no API or DB.
+describe("WS1B — refund receipt verification: lifecycle and tamper cases", () => {
+  type Fx = Awaited<ReturnType<typeof makeFixture>>;
+  const verifyRefund = (fx: Fx, receipt: Record<string, unknown> = fx.receipt) =>
+    verifyReceipt(receipt, fx.receiptKey.fingerprint, { publicKeyDoc: fx.receiptKey.publicKeyDoc, chainReader: fx.chainReader });
+
+  it("a genuine refunded receipt is VERIFIED with Check 5 passing", async () => {
+    const fx = await makeFixture({ outcome: "refunded" });
+    const report = await verifyRefund(fx);
+    assert.equal(report.verdict, "VERIFIED");
+    assert.equal(report.checks[4].status, "pass");
+    assert.match(report.checks[4].message, /Refund tx confirmed/);
+  });
+
+  it("a refund below the required confirmation depth is UNVERIFIABLE, never VERIFIED", async () => {
+    const fx = await makeFixture({ outcome: "refunded" });
+    fx.txMap.set(REFUND_TX_ID, { kind: "not_confirmed_depth", status: { status: "pending" } as never });
+    const report = await verifyRefund(fx);
+    assert.equal(report.verdict, "UNVERIFIABLE");
+    assert.equal(report.checks[4].status, "unverifiable");
+  });
+
+  it("a refund tx that is not found on Preprod is REJECTED", async () => {
+    const fx = await makeFixture({ outcome: "refunded" });
+    fx.txMap.delete(REFUND_TX_ID);
+    const report = await verifyRefund(fx);
+    assert.equal(report.verdict, "REJECTED");
+    assert.match(report.checks[4].message, /not found on Preprod/);
+  });
+
+  it("a refund tx whose contract execution was invalid is REJECTED with the reader's reason", async () => {
+    const fx = await makeFixture({ outcome: "refunded" });
+    fx.txMap.set(REFUND_TX_ID, { kind: "invalid_contract", reason: "Refund transaction failed script validation." });
+    const report = await verifyRefund(fx);
+    assert.equal(report.verdict, "REJECTED");
+    assert.match(report.checks[4].message, /failed script validation/);
+  });
+
+  it("an indexer that cannot answer makes the refund UNVERIFIABLE (fail closed, not VERIFIED)", async () => {
+    const fx = await makeFixture({ outcome: "refunded" });
+    fx.txMap.set(REFUND_TX_ID, { kind: "unverifiable", reason: "Chain indexer unavailable." });
+    const report = await verifyRefund(fx);
+    assert.equal(report.verdict, "UNVERIFIABLE");
+  });
+
+  it("swapping refund_tx_id after signing is caught at Check 1 and later checks never run", async () => {
+    const fx = await makeFixture({ outcome: "refunded" });
+    const tampered = structuredClone(fx.receipt) as { chain: Record<string, unknown> };
+    tampered.chain.refund_tx_id = "ab".repeat(32);
+    const report = await verifyRefund(fx, tampered as unknown as Record<string, unknown>);
+    assert.equal(report.verdict, "REJECTED");
+    assert.equal(report.checks[0].status, "fail");
+    assert.equal(report.checks.length, 1);
+  });
+
+  it("outcome 'refunded' with a release_tx_id instead of refund_tx_id is rejected even when re-signed", async () => {
+    const fx = await makeFixture({ outcome: "refunded" });
+    const chain = { ...(fx.unsignedReceipt.chain as Record<string, unknown>) };
+    delete chain.refund_tx_id;
+    chain.release_tx_id = RELEASE_TX_ID;
+    const resigned = fx.signReceipt({ ...fx.unsignedReceipt, chain });
+    const report = await verifyRefund(fx, resigned);
+    assert.equal(report.verdict, "REJECTED");
+  });
+
+  it("a refund that spends a different escrow UTxO than the receipt names is REJECTED", async () => {
+    const fx = await makeFixture({ outcome: "refunded" });
+    fx.txMap.set(REFUND_TX_ID, {
+      kind: "ok",
+      status: { status: "confirmed", confirmations: 4, blockHeight: 102 },
+      details: { ...fx.refundDetails, inputs: [{ txHash: "77".repeat(32), outputIndex: 0, isSpendInput: true }] },
+    });
+    const report = await verifyRefund(fx);
+    assert.equal(report.verdict, "REJECTED");
+    assert.match(report.checks[4].message, /does not spend escrow UTxO/);
+  });
+
+  it("a refund paid to the supplier key instead of the buyer is REJECTED (wrong destination)", async () => {
+    const fx = await makeFixture({ outcome: "refunded" });
+    fx.txMap.set(REFUND_TX_ID, {
+      kind: "ok",
+      status: { status: "confirmed", confirmations: 4, blockHeight: 102 },
+      details: { ...fx.refundDetails, outputs: [{ address: FAKE_SUPPLIER_ADDR, outputIndex: 0, lovelace: 5_000_000n, inlineDatumHex: null }] },
+    });
+    const report = await verifyRefund(fx);
+    assert.equal(report.verdict, "REJECTED");
+    assert.match(report.checks[4].message, /no output paying the buyer key hash/);
+  });
+});

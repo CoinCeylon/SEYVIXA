@@ -676,6 +676,7 @@ describe("T5.5 — Midnight Supplier Verification Service & Replay Protection", 
       const verifier = createMidnightPreviewVerifier({
         indexerUrl: "https://indexer.preview.midnight.network/api/v4/graphql",
         contractAddress: contractAddr,
+        allowLegacyOpaqueSubstringScan: true, // explicit degraded opt-in: opaque state, no compiled-contract decoder
         fetch: async () =>
           new Response(
             JSON.stringify({
