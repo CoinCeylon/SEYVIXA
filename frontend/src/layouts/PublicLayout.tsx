@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { consoleUrl } from '../lib/console';
 import { Outlet, Link, useLocation } from 'react-router-dom';
 import { Logo } from '../components/common/Logo';
@@ -23,6 +23,20 @@ export const PublicLayout: React.FC = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
   const [mobileOpenGroup, setMobileOpenGroup] = useState<string | null>(null);
+
+  // Silently wake up hosted Render backend/console services while visitors browse the landing page.
+  useEffect(() => {
+    const host = window.location.hostname;
+    if (host === 'localhost' || host === '127.0.0.1') return;
+    const targets = [
+      consoleUrl('/login'),
+      'https://seyvixa-api.onrender.com/healthz',
+      'https://seyvixa-connectors.onrender.com',
+    ];
+    for (const url of targets) {
+      fetch(url, { mode: 'no-cors', cache: 'no-store' }).catch(() => undefined);
+    }
+  }, []);
 
   const navItems: NavItem[] = [
     {

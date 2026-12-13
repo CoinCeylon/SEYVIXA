@@ -19,9 +19,12 @@ export const UserStoriesSection: React.FC = () => {
             </div>
 
             <div className="flex items-center gap-3 pt-2">
-              <div className="w-10 h-10 rounded-full bg-[#F4EEFA] border border-[#E8E8EE] flex items-center justify-center text-xs font-bold text-[#61308C] shrink-0">
-                HO
-              </div>
+              <img
+                src="/avatars/avatar-ops.jpg"
+                alt="Hotel Operations Lead"
+                className="w-10 h-10 rounded-full object-cover border border-[#E8E8EE] shrink-0"
+                loading="lazy"
+              />
               <div>
                 <h4 className="text-sm font-bold text-[#111118]">Hotel Operations Lead</h4>
                 <p className="text-xs text-[#707074]">Hospitality Procurement Scenario</p>
@@ -61,9 +64,12 @@ export const UserStoriesSection: React.FC = () => {
             </div>
 
             <div className="flex items-center gap-3 pt-4 border-t border-[#F1F5F9]">
-              <div className="w-9 h-9 rounded-full bg-[#F4EEFA] border border-[#E8E8EE] flex items-center justify-center text-[11px] font-bold text-[#61308C] shrink-0">
-                SA
-              </div>
+              <img
+                src="/avatars/avatar-security.jpg"
+                alt="Security Architect"
+                className="w-9 h-9 rounded-full object-cover border border-[#E8E8EE] shrink-0"
+                loading="lazy"
+              />
               <div>
                 <h4 className="text-xs font-bold text-[#111118]">Security Architect</h4>
                 <p className="text-[11px] text-[#707074]">Zero-Trust Agent Governance</p>
@@ -83,9 +89,12 @@ export const UserStoriesSection: React.FC = () => {
             </div>
 
             <div className="flex items-center gap-3 pt-4 border-t border-[#F1F5F9]">
-              <div className="w-9 h-9 rounded-full bg-[#F4EEFA] border border-[#E8E8EE] flex items-center justify-center text-[11px] font-bold text-[#61308C] shrink-0">
-                CO
-              </div>
+              <img
+                src="/avatars/avatar-compliance.jpg"
+                alt="Compliance Officer"
+                className="w-9 h-9 rounded-full object-cover border border-[#E8E8EE] shrink-0"
+                loading="lazy"
+              />
               <div>
                 <h4 className="text-xs font-bold text-[#111118]">Compliance Officer</h4>
                 <p className="text-[11px] text-[#707074]">Privacy-Preserving Verification</p>
@@ -105,9 +114,12 @@ export const UserStoriesSection: React.FC = () => {
             </div>
 
             <div className="flex items-center gap-3 pt-4 border-t border-[#F1F5F9]">
-              <div className="w-9 h-9 rounded-full bg-[#F4EEFA] border border-[#E8E8EE] flex items-center justify-center text-[11px] font-bold text-[#61308C] shrink-0">
-                FC
-              </div>
+              <img
+                src="/avatars/avatar-finance.jpg"
+                alt="Finance Controller"
+                className="w-9 h-9 rounded-full object-cover border border-[#E8E8EE] shrink-0"
+                loading="lazy"
+              />
               <div>
                 <h4 className="text-xs font-bold text-[#111118]">Finance Controller</h4>
                 <p className="text-[11px] text-[#707074]">On-Chain Settlement & Audit</p>

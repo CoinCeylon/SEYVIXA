@@ -123,9 +123,6 @@ export const AiCapabilitiesSection: React.FC = () => {
     >
       <div className="max-w-[1296px] mx-auto px-4 sm:px-6 lg:px-8">
         <div className="text-center max-w-3xl mx-auto mb-16 space-y-4">
-          <Badge variant="lavender" size="sm">
-            SIX-LAYER AI SECURITY ARCHITECTURE
-          </Badge>
           <h2
             id="ai-capabilities-heading"
             className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[#111118]"
