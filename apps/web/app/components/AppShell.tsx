@@ -16,6 +16,15 @@ import PersistentLabels from './PersistentLabels';
 
 const SIDEBAR_GROUPS_KEY = 'seyvixa-sidebar-groups-v2';
 const SIDEBAR_COLLAPSED_KEY = 'seyvixa-sidebar-collapsed';
+const GUIDED_DEMO_KEY = 'seyvixa-guided-demo';
+
+const GUIDED_DEMO_STEPS = [
+  { num: 1, label: 'Quotes', href: '/quotations' },
+  { num: 2, label: 'Supplier check', href: '/blockchain/midnight' },
+  { num: 3, label: 'Approve', href: '/approvals' },
+  { num: 4, label: 'Escrow', href: '/settlement' },
+  { num: 5, label: 'Receipt', href: '/blockchain/receipts' },
+] as const;
 
 function truncateAddress(address: string): string {
   if (address.length <= 16) return address;
@@ -104,6 +113,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
   });
 
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
+  const [guidedDemo, setGuidedDemo] = useState<boolean>(false);
   const [walletAddress, setWalletAddress] = useState<string | null>(null);
   const [walletConnecting, setWalletConnecting] = useState(false);
   const [walletError, setWalletError] = useState<string | null>(null);
@@ -181,6 +191,9 @@ export default function AppShell({ children }: { children: ReactNode }) {
       if (localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === 'true') {
         setCollapsed(true);
       }
+      if (localStorage.getItem(GUIDED_DEMO_KEY) === 'true') {
+        setGuidedDemo(true);
+      }
     } catch {
       // Ignore storage errors
     }
@@ -241,6 +254,18 @@ export default function AppShell({ children }: { children: ReactNode }) {
     } catch {
       // ignore
     }
+  };
+
+  const toggleGuidedDemo = () => {
+    setGuidedDemo((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(GUIDED_DEMO_KEY, String(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
   };
 
   const handleWalletConnect = async () => {
@@ -347,7 +372,9 @@ export default function AppShell({ children }: { children: ReactNode }) {
                           } ${
                             active
                               ? 'bg-brand-tint text-brand-text font-semibold'
-                              : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                              : guidedDemo && item.happyPath
+                                ? 'border border-brand/35 bg-brand-tint/30 text-foreground hover:bg-brand-tint/60'
+                                : 'text-muted-foreground hover:bg-muted hover:text-foreground'
                           }`}
                         >
                           <GroupIcon groupId={group.id} itemId={item.id} />
@@ -512,6 +539,26 @@ export default function AppShell({ children }: { children: ReactNode }) {
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {/* Client-side Guided Demo Toggle (highlights happy path, zero extra endpoints) */}
+            <button
+              type="button"
+              onClick={toggleGuidedDemo}
+              aria-pressed={guidedDemo}
+              title="Highlight the 5-step happy path for demos (client-side only)"
+              className={`inline-flex min-h-9 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
+                guidedDemo
+                  ? 'border-brand bg-brand-tint text-brand-text font-semibold'
+                  : 'border-border bg-card text-foreground hover:bg-muted'
+              }`}
+            >
+              <span
+                className={`h-1.5 w-1.5 shrink-0 rounded-full ${guidedDemo ? 'bg-brand' : 'bg-muted-foreground'}`}
+                aria-hidden="true"
+              />
+              <span className="hidden md:inline">Guided demo</span>
+              <span className="md:hidden">Demo</span>
+            </button>
+
             {/* Theme Toggle (Light / Dark) */}
             <button
               type="button"
@@ -565,6 +612,53 @@ export default function AppShell({ children }: { children: ReactNode }) {
         <div className="shrink-0">
           <PersistentLabels />
         </div>
+
+        {/* Optional client-side Guided Demo happy-path strip */}
+        {guidedDemo && (
+          <div
+            role="region"
+            aria-label="Guided demo happy path"
+            className="shrink-0 border-b border-brand/30 bg-brand-tint/40 px-3 sm:px-6 py-2"
+          >
+            <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-brand-text mr-1">
+                  Guided demo:
+                </span>
+                {GUIDED_DEMO_STEPS.map((step, idx) => {
+                  const isCurrent = pathname === step.href || pathname.startsWith(`${step.href}/`);
+                  return (
+                    <span key={step.href} className="inline-flex items-center gap-1">
+                      {idx > 0 && (
+                        <span className="text-muted-foreground" aria-hidden="true">
+                          →
+                        </span>
+                      )}
+                      <Link
+                        href={step.href}
+                        aria-current={isCurrent ? 'step' : undefined}
+                        className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
+                          isCurrent
+                            ? 'border-brand bg-brand text-brand-on font-semibold'
+                            : 'border-border bg-card text-foreground hover:border-brand/60'
+                        }`}
+                      >
+                        {step.num}. {step.label}
+                      </Link>
+                    </span>
+                  );
+                })}
+              </div>
+              <button
+                type="button"
+                onClick={toggleGuidedDemo}
+                className="text-[11px] font-medium text-muted-foreground hover:text-foreground underline"
+              >
+                Hide
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Preserved 3-screen workflow journey bar on /workspace, /trust, /settlement */}
         <div className="shrink-0">
