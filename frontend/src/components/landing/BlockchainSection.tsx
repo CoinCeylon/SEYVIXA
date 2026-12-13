@@ -37,29 +37,29 @@ export const BlockchainSection: React.FC = () => {
                   </div>
                   <div>
                     <h3 className="text-xl font-bold tracking-tight text-[#111118]">CARDANO</h3>
-                    <p className="text-xs font-mono text-[#707074] font-medium">Financial Trust Layer</p>
+                    <p className="text-sm text-[#707074] font-medium">Holds the payment</p>
                   </div>
                 </div>
                 <span className="text-[10px] font-mono font-bold uppercase tracking-wider px-2.5 py-1 rounded-md bg-[#F1F5F9] text-[#111118] border border-[#E2E8F0]">
-                  PLUTUS SMART CONTRACTS
+                  TESTNET ESCROW
                 </span>
               </div>
 
               {/* Description */}
-              <p className="text-sm text-[#55555C] leading-relaxed">
-                AI agents should never hold your money. A Cardano Preprod smart contract locks test ADA for an approved purchase, and release or refund follows the rules in the contract. This is a buyer-controlled prototype escrow, not a neutral or trustless one.
+              <p className="text-[15px] text-[#3F3F46] leading-relaxed">
+                Agents never hold the money. A Cardano smart contract holds test ADA for the purchase you approved, then releases it when you accept, or refunds it. It is a buyer-controlled prototype, not a neutral escrow.
               </p>
 
               {/* Core Capabilities */}
-              <ul className="space-y-3 pt-2">
+              <ul className="space-y-4 pt-2">
                 <li className="flex items-start gap-3">
                   <div className="w-5 h-5 rounded-full bg-[#111118] text-white flex items-center justify-center text-[10px] shrink-0 mt-0.5">
                     ✓
                   </div>
                   <div>
-                    <h4 className="text-xs font-bold text-[#111118]">Smart Contract Escrow</h4>
-                    <p className="text-xs text-[#707074] leading-relaxed mt-0.5">
-                      Test ADA sits at a script address. Agents have no key to it.
+                    <h4 className="text-sm font-bold text-[#111118]">Agents have no key</h4>
+                    <p className="text-[13px] text-[#55555C] leading-relaxed mt-0.5">
+                      Test ADA sits at a contract address that only your approved action can move.
                     </p>
                   </div>
                 </li>
@@ -69,9 +69,9 @@ export const BlockchainSection: React.FC = () => {
                     ✓
                   </div>
                   <div>
-                    <h4 className="text-xs font-bold text-[#111118]">Conditional Payment Release</h4>
-                    <p className="text-xs text-[#707074] leading-relaxed mt-0.5">
-                      The escrow datum commits to the exact action the owner approved.
+                    <h4 className="text-sm font-bold text-[#111118]">Tied to what you approved</h4>
+                    <p className="text-[13px] text-[#55555C] leading-relaxed mt-0.5">
+                      The escrow records the exact purchase you signed.
                     </p>
                   </div>
                 </li>
@@ -81,9 +81,9 @@ export const BlockchainSection: React.FC = () => {
                     ✓
                   </div>
                   <div>
-                    <h4 className="text-xs font-bold text-[#111118]">Immutable Transaction Records</h4>
-                    <p className="text-xs text-[#707074] leading-relaxed mt-0.5">
-                      Lock and release are Cardano Preprod transactions you can look up. The signed receipt records the result.
+                    <h4 className="text-sm font-bold text-[#111118]">Checkable on the ledger</h4>
+                    <p className="text-[13px] text-[#55555C] leading-relaxed mt-0.5">
+                      Lock and release are public testnet transactions. A signed receipt records the result.
                     </p>
                   </div>
                 </li>
@@ -93,15 +93,15 @@ export const BlockchainSection: React.FC = () => {
 
             {/* Footer Action */}
             <div className="pt-5 border-t border-[#E8E8EE] flex items-center justify-between">
-              <span className="text-xs font-mono text-[#707074] flex items-center gap-1.5">
+              <span className="text-xs text-[#707074] flex items-center gap-2">
                 <CardanoIcon className="w-3.5 h-3.5" color="#0033ad" />
-                <span>Cardano Preprod testnet · test ADA has no monetary value</span>
+                <span>Test ADA only, no monetary value</span>
               </span>
               <a 
                 href={consoleUrl("/settlement")}
-                className="inline-flex items-center gap-1.5 text-xs font-bold text-[#111118] hover:text-[#61308C] transition-colors"
+                className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-bold text-[#111118] hover:text-[#61308C] transition-colors"
               >
-                <span>Explore Escrow</span>
+                <span>Open escrow</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </a>
             </div>
@@ -119,29 +119,29 @@ export const BlockchainSection: React.FC = () => {
                   </div>
                   <div>
                     <h3 className="text-xl font-bold tracking-tight text-[#111118]">MIDNIGHT</h3>
-                    <p className="text-xs font-mono text-[#707074] font-medium">Privacy Trust Layer</p>
+                    <p className="text-sm text-[#707074] font-medium">Keeps supplier data private</p>
                   </div>
                 </div>
                 <span className="text-[10px] font-mono font-bold uppercase tracking-wider px-2.5 py-1 rounded-md bg-[#F1F5F9] text-[#111118] border border-[#E2E8F0]">
-                  ZERO-KNOWLEDGE PROOFS
+                  PRIVATE PROOF
                 </span>
               </div>
 
               {/* Description */}
-              <p className="text-sm text-[#55555C] leading-relaxed">
-                A guesthouse should not have to see a supplier's private paperwork, and a supplier should not have to publish it. Midnight lets a supplier prove one claim, eligibility, without revealing the credential behind it. Check the Level label in the app for what is live and what is simulated.
+              <p className="text-[15px] text-[#3F3F46] leading-relaxed">
+                A supplier can prove it is eligible without handing over its paperwork. You see the result, not the credential. The app labels which parts are live and which are simulated.
               </p>
 
               {/* Core Capabilities */}
-              <ul className="space-y-3 pt-2">
+              <ul className="space-y-4 pt-2">
                 <li className="flex items-start gap-3">
                   <div className="w-5 h-5 rounded-full bg-[#111118] text-white flex items-center justify-center text-[10px] shrink-0 mt-0.5">
                     ✓
                   </div>
                   <div>
-                    <h4 className="text-xs font-bold text-[#111118]">Private Identity Verification</h4>
-                    <p className="text-xs text-[#707074] leading-relaxed mt-0.5">
-                      The verifier learns the eligibility result, not the credential.
+                    <h4 className="text-sm font-bold text-[#111118]">Result only</h4>
+                    <p className="text-[13px] text-[#55555C] leading-relaxed mt-0.5">
+                      The check learns eligible or not, nothing more.
                     </p>
                   </div>
                 </li>
@@ -151,9 +151,9 @@ export const BlockchainSection: React.FC = () => {
                     ✓
                   </div>
                   <div>
-                    <h4 className="text-xs font-bold text-[#111118]">Selective Disclosure</h4>
-                    <p className="text-xs text-[#707074] leading-relaxed mt-0.5">
-                      The proof is bound to the specific supplier being requested.
+                    <h4 className="text-sm font-bold text-[#111118]">Tied to one supplier</h4>
+                    <p className="text-[13px] text-[#55555C] leading-relaxed mt-0.5">
+                      A proof only counts for the supplier you asked about.
                     </p>
                   </div>
                 </li>
@@ -163,9 +163,9 @@ export const BlockchainSection: React.FC = () => {
                     ✓
                   </div>
                   <div>
-                    <h4 className="text-xs font-bold text-[#111118]">Compact ZK SNARKs</h4>
-                    <p className="text-xs text-[#707074] leading-relaxed mt-0.5">
-                      The gateway checks the proof before it will prepare any escrow.
+                    <h4 className="text-sm font-bold text-[#111118]">Checked before escrow</h4>
+                    <p className="text-[13px] text-[#55555C] leading-relaxed mt-0.5">
+                      The gateway verifies it before any escrow is prepared.
                     </p>
                   </div>
                 </li>
@@ -175,15 +175,15 @@ export const BlockchainSection: React.FC = () => {
 
             {/* Footer Action */}
             <div className="pt-5 border-t border-[#E8E8EE] flex items-center justify-between">
-              <span className="text-xs font-mono text-[#707074] flex items-center gap-1.5">
+              <span className="text-xs text-[#707074] flex items-center gap-2">
                 <MidnightIcon className="w-3.5 h-3.5 text-[#111118]" />
-                <span>Midnight ZK Protocol Engine</span>
+                <span>Midnight proof, labelled by level</span>
               </span>
               <a 
                 href={consoleUrl("/settlement")}
-                className="inline-flex items-center gap-1.5 text-xs font-bold text-[#111118] hover:text-[#61308C] transition-colors"
+                className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-bold text-[#111118] hover:text-[#61308C] transition-colors"
               >
-                <span>Explore Privacy Center</span>
+                <span>See privacy panel</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </a>
             </div>
