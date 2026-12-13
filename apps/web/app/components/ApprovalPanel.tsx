@@ -165,6 +165,44 @@ export default function ApprovalPanel({
     };
   }, [action, serverActionHash, isMockSource, hasExplicitActionProp, isEvaluatedLive]);
 
+  useEffect(() => {
+    if (walletAddress) return;
+    let active = true;
+    const cardano = (window as unknown as {
+      cardano?: Record<string, { isEnabled?: () => Promise<boolean> } | undefined>;
+    }).cardano;
+    if (!cardano) return;
+    const restore = async () => {
+      let saved: string | null = null;
+      try {
+        saved = localStorage.getItem('seyvixa-wallet-provider');
+      } catch {
+        // ignore
+      }
+      const candidates: Array<'lace' | 'eternl'> =
+        saved === 'eternl' ? ['eternl', 'lace'] : ['lace', 'eternl'];
+      for (const name of candidates) {
+        const provider = cardano[name];
+        if (!provider) continue;
+        try {
+          const enabled = provider.isEnabled ? await provider.isEnabled() : false;
+          if (enabled || saved === name) {
+            await connectWallet(name);
+            const addr = await getAddress();
+            if (active) setWalletAddress(addr);
+            return;
+          }
+        } catch {
+          // ignore if locked or not on testnet
+        }
+      }
+    };
+    void restore();
+    return () => {
+      active = false;
+    };
+  }, [walletAddress]);
+
   const effectiveProcurementId = procurementId || action.procurement_id;
   const selectedQuote = useMemo(
     () => (quotes ?? []).find((q) => q.id === quoteId) ?? (quotes && quotes.length > 0 ? quotes[0] : undefined),
@@ -475,38 +513,55 @@ export default function ApprovalPanel({
 
       {showLiveUnevaluatedPrompt ? (
         <div className="mb-6 rounded-xl border border-slate-200 bg-slate-50 p-5 space-y-4">
-          <div className="space-y-1">
-            <h3 className="text-sm font-semibold text-slate-900 uppercase tracking-wider">
-              Live Quote Ready for Gateway Evaluation
-            </h3>
-            <p className="text-xs text-slate-600">
-              No stored action has been evaluated yet for procurement{' '}
-              <code className="font-mono">{effectiveProcurementId}</code>. Click{' '}
-              <strong>Evaluate ESCROW_LOCK from Quote</strong> above to create an authoritative gateway action before signing with your CIP-30 wallet.
-            </p>
-          </div>
-
           {selectedQuote ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-              <div className="rounded-lg border border-slate-200 bg-white p-3">
-                <span className="text-slate-500 block mb-1">Procurement ID</span>
-                <span className="font-mono text-slate-900 break-all">{effectiveProcurementId}</span>
+            <>
+              <div className="space-y-1">
+                <h3 className="text-sm font-semibold text-slate-900 uppercase tracking-wider">
+                  Live Quote Ready for Gateway Evaluation
+                </h3>
+                <p className="text-xs text-slate-600">
+                  No stored action has been evaluated yet for procurement{' '}
+                  <code className="font-mono">{effectiveProcurementId}</code>. Click{' '}
+                  <strong>Evaluate ESCROW_LOCK from Quote</strong> above to create an authoritative gateway action before signing with your CIP-30 wallet.
+                </p>
               </div>
-              <div className="rounded-lg border border-slate-200 bg-white p-3">
-                <span className="text-slate-500 block mb-1">Selected Quote ID</span>
-                <span className="font-mono text-slate-900 break-all">{selectedQuote.id}</span>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                <div className="rounded-lg border border-slate-200 bg-white p-3">
+                  <span className="text-slate-500 block mb-1">Procurement ID</span>
+                  <span className="font-mono text-slate-900 break-all">{effectiveProcurementId}</span>
+                </div>
+                <div className="rounded-lg border border-slate-200 bg-white p-3">
+                  <span className="text-slate-500 block mb-1">Selected Quote ID</span>
+                  <span className="font-mono text-slate-900 break-all">{selectedQuote.id}</span>
+                </div>
+                <div className="rounded-lg border border-slate-200 bg-white p-3">
+                  <span className="text-slate-500 block mb-1">Supplier ID</span>
+                  <span className="font-mono text-slate-900 break-all">{selectedQuote.supplier_id}</span>
+                </div>
+                <div className="rounded-lg border border-slate-200 bg-white p-3">
+                  <span className="text-slate-500 block mb-1">Quoted Simulated LKR</span>
+                  <span className="font-mono font-semibold text-slate-900">{formatLkr(selectedQuote.amount)}</span>
+                </div>
               </div>
-              <div className="rounded-lg border border-slate-200 bg-white p-3">
-                <span className="text-slate-500 block mb-1">Supplier ID</span>
-                <span className="font-mono text-slate-900 break-all">{selectedQuote.supplier_id}</span>
-              </div>
-              <div className="rounded-lg border border-slate-200 bg-white p-3">
-                <span className="text-slate-500 block mb-1">Quoted Simulated LKR</span>
-                <span className="font-mono font-semibold text-slate-900">{formatLkr(selectedQuote.amount)}</span>
-              </div>
-            </div>
+            </>
           ) : (
-            <p className="text-xs text-slate-600">No supplier quotations found on this procurement yet.</p>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="space-y-1">
+                <h3 className="text-sm font-semibold text-slate-900 uppercase tracking-wider">
+                  No Supplier Quotations Submitted Yet
+                </h3>
+                <p className="text-xs text-slate-600">
+                  Procurement <code className="font-mono">{effectiveProcurementId}</code> has no supplier quotations yet.
+                  Submit at least one supplier quotation first before evaluating an escrow lock.
+                </p>
+              </div>
+              <a
+                href="/ai/quoteshield"
+                className="inline-flex shrink-0 items-center justify-center rounded-md bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+              >
+                Submit Quotation in QuoteShield →
+              </a>
+            </div>
           )}
         </div>
       ) : !isMockSource && !hasExplicitActionProp ? (

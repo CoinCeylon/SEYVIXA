@@ -103,6 +103,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
     advanced_evidence: false,
   });
 
+  const landingUrl = useLandingUrl();
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [walletAddress, setWalletAddress] = useState<string | null>(null);
   const [walletConnecting, setWalletConnecting] = useState(false);
@@ -191,6 +192,61 @@ export default function AppShell({ children }: { children: ReactNode }) {
   }, [pathname]);
 
   // Auth pages render full-screen without console sidebar/topbar chrome.
+  // Silently restore an already-authorized CIP-30 Lace/Eternl testnet wallet across reloads.
+  useEffect(() => {
+    if (pathname === '/login' || pathname.startsWith('/login/')) return;
+    if (authStatus !== 'authenticated' || walletAddress) return;
+    let active = true;
+    const timers: ReturnType<typeof setTimeout>[] = [];
+
+    const tryReconnect = async (): Promise<boolean> => {
+      const cardano = (window as unknown as {
+        cardano?: Record<string, { isEnabled?: () => Promise<boolean> } | undefined>;
+      }).cardano;
+      if (!cardano) return false;
+      let saved: string | null = null;
+      try {
+        saved = localStorage.getItem('seyvixa-wallet-provider');
+      } catch {
+        // ignore
+      }
+      const candidates: Array<'lace' | 'eternl'> =
+        saved === 'eternl' ? ['eternl', 'lace'] : ['lace', 'eternl'];
+      for (const name of candidates) {
+        const provider = cardano[name];
+        if (!provider) continue;
+        try {
+          const enabled = provider.isEnabled ? await provider.isEnabled() : false;
+          if (enabled || saved === name) {
+            await connectWallet(name);
+            const addr = await getAddress();
+            if (active) setWalletAddress(addr);
+            return true;
+          }
+        } catch {
+          // Wallet locked or switched off testnet; user can click Connect wallet manually.
+        }
+      }
+      return false;
+    };
+
+    void tryReconnect().then((ok) => {
+      if (ok || !active) return;
+      for (const delay of [350, 1000]) {
+        timers.push(
+          setTimeout(() => {
+            if (active) void tryReconnect();
+          }, delay),
+        );
+      }
+    });
+
+    return () => {
+      active = false;
+      timers.forEach(clearTimeout);
+    };
+  }, [pathname, authStatus, walletAddress]);
+
   if (pathname === '/login' || pathname.startsWith('/login/')) {
     return <>{children}</>;
   }
@@ -247,9 +303,14 @@ export default function AppShell({ children }: { children: ReactNode }) {
     setWalletConnecting(true);
     setWalletError(null);
     try {
-      await connectWallet();
+      const conn = await connectWallet();
       const addr = await getAddress();
       setWalletAddress(addr);
+      try {
+        localStorage.setItem('seyvixa-wallet-provider', conn.walletName);
+      } catch {
+        // ignore
+      }
     } catch (err: unknown) {
       if (err instanceof WalletError) {
         setWalletError(err.message);
@@ -261,7 +322,6 @@ export default function AppShell({ children }: { children: ReactNode }) {
     }
   };
 
-  const landingUrl = useLandingUrl();
   const sidebarContent = (isMobileDrawer: boolean) => (
     <div className="flex h-full flex-col justify-between">
       {/* Brand Header (pinned at top) — navigates back to landing page */}

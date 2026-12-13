@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { getLandingUrl } from '../../lib/landing';
+import { useLandingUrl } from '../../lib/landing';
 import {
   getFirebaseClient,
   GoogleAuthProvider,
@@ -77,6 +77,7 @@ function EyeOffIcon() {
 }
 
 export default function LoginClient({ firebaseConfig }: Props) {
+  const landingUrl = useLandingUrl();
   const [language, setLanguage] = useState('English (US)');
   const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
 
@@ -348,7 +349,7 @@ export default function LoginClient({ firebaseConfig }: Props) {
     <div className="min-h-screen bg-[#1E1E24] text-[#F4F4F8] flex flex-col justify-between selection:bg-[#706AD6]/30 selection:text-white">
       {/* Top Bar matching AuthLayout — logo navigates back to landing page */}
       <header className="w-full px-6 sm:px-8 py-5 flex items-center justify-between">
-        <a href={getLandingUrl()} className="inline-flex items-center gap-2.5 group" title="SEYVIXA — Back to Home">
+        <a href={landingUrl} className="inline-flex items-center gap-2.5 group" title="SEYVIXA — Back to Home">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/logo.png" alt="" aria-hidden="true" className="w-7 h-7 rounded shrink-0" />
           <span className="text-sm font-bold tracking-[0.06em] text-white inline-flex items-center gap-1.5">

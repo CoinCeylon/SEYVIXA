@@ -20,7 +20,16 @@ import { ensureSettlementReceipts } from "./receipts.ts";
 import { createMidnightPreviewVerifier } from "./supplier-verify.ts";
 
 const config = loadApiConfig(process.env);
-const pool = new pg.Pool({ connectionString: config.databaseUrl });
+const pool = new pg.Pool({
+  connectionString: config.databaseUrl,
+  max: 10,
+  idleTimeoutMillis: 30_000,
+  connectionTimeoutMillis: 15_000,
+});
+pool.on("error", (err) => {
+  // Prevent unhandled idle pooler socket resets (e.g. Supabase Session Pooler) from crashing the API process.
+  console.error("Postgres pool idle client error:", err.message);
+});
 
 // Every migration file must be recorded in schema_migrations (scripts/migrate.mjs). Applying them is a separate step.
 const migrationsDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "migrations");

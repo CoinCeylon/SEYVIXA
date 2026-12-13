@@ -14,7 +14,13 @@ declare module "pg" {
     release(): void;
   }
   export class Pool {
-    constructor(config?: { connectionString?: string });
+    constructor(config?: {
+      connectionString?: string;
+      max?: number;
+      idleTimeoutMillis?: number;
+      connectionTimeoutMillis?: number;
+    });
+    on(event: "error", listener: (err: Error) => void): this;
     connect(): Promise<PoolClient>;
     query(text: string, values?: unknown[]): Promise<QueryResult>;
     end(): Promise<void>;

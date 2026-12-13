@@ -664,6 +664,50 @@ export function buildApp(options: AppOptions): FastifyInstance {
   };
   const readBudget = options.getBudget ?? createGetBudget(db);
 
+  // List registered suppliers so the owner UI can select a supplier when submitting a quotation.
+  app.get("/api/suppliers", async (request, reply) => {
+    const ownerId = await sessionOwner(request);
+    if (ownerId === null) return reply.code(401).send({ error: "UNAUTHENTICATED" });
+    const rows = await db.query(
+      `SELECT id, name, payee_address
+       FROM suppliers
+       ORDER BY (CASE WHEN payee_address IS NOT NULL AND payee_address <> '' THEN 0 ELSE 1 END), name ASC
+       LIMIT 100`,
+    );
+    return reply.send({
+      suppliers: rows.rows.map((row) => ({
+        id: String(row.id),
+        name: String(row.name),
+        payee_address: typeof row.payee_address === "string" ? row.payee_address : null,
+      })),
+    });
+  });
+
+  // List the authenticated owner's procurements along with whether a signed verification receipt exists.
+  app.get("/api/procurements", async (request, reply) => {
+    const ownerId = await sessionOwner(request);
+    if (ownerId === null) return reply.code(401).send({ error: "UNAUTHENTICATED" });
+    const rows = await db.query(
+      `SELECT p.id, p.description, p.budget::text AS budget_lkr, p.status,
+              (SELECT r.id FROM receipts r WHERE r.procurement_id = p.id ORDER BY r.created_at DESC LIMIT 1) AS receipt_id
+       FROM procurements p
+       WHERE p.owner_id = $1
+       ORDER BY (CASE WHEN EXISTS (SELECT 1 FROM receipts r WHERE r.procurement_id = p.id) THEN 0 ELSE 1 END), p.id ASC
+       LIMIT 50`,
+      [ownerId],
+    );
+    return reply.send({
+      procurements: rows.rows.map((row) => ({
+        id: String(row.id),
+        description: String(row.description),
+        budget_lkr: String(row.budget_lkr),
+        status: String(row.status),
+        receipt_id: typeof row.receipt_id === "string" ? row.receipt_id : null,
+        has_receipt: typeof row.receipt_id === "string",
+      })),
+    });
+  });
+
   // Create a procurement request (T1.6, Blueprint 4.3, 7). The body is strict (no owner_id, no description); the
   // deadline is written into the description (D30). The procurement row and its audit event are one statement.
   app.post("/api/procurements", async (request, reply) => {
