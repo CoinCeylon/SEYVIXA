@@ -18,6 +18,7 @@ import { createActionTwinGeminiExplainer } from "./action-twin-ai.ts";
 import { poolTransaction } from "./pool-transaction.ts";
 import { ensureSettlementReceipts } from "./receipts.ts";
 import { createMidnightPreviewVerifier } from "./supplier-verify.ts";
+import { loadCompiledMidnightLedgerDecoder } from "./midnight-ledger-decoder.ts";
 
 const config = loadApiConfig(process.env);
 const pool = new pg.Pool({
@@ -86,11 +87,19 @@ if (midnightAllowLegacyOpaqueScan && process.env.NODE_ENV === "production") {
 if (midnightAllowLegacyOpaqueScan) {
   console.warn("[seyvixa] MIDNIGHT_ALLOW_LEGACY_OPAQUE_STATE_SCAN=true: Midnight state is matched by substring (DEGRADED, not exact decoding).");
 }
+const midnightLedgerDecoder =
+  midnightIndexerUrl.length > 0 && midnightContractAddress.length > 0
+    ? await loadCompiledMidnightLedgerDecoder()
+    : undefined;
+if (midnightLedgerDecoder) {
+  console.info("[seyvixa] Midnight compiled Compact ledger decoder loaded (Level 1 exact state verification enabled).");
+}
 const midnightVerifier =
   midnightIndexerUrl.length > 0 && midnightContractAddress.length > 0
     ? createMidnightPreviewVerifier({
         indexerUrl: midnightIndexerUrl,
         contractAddress: midnightContractAddress,
+        ledgerDecoder: midnightLedgerDecoder,
         allowLegacyOpaqueSubstringScan: midnightAllowLegacyOpaqueScan,
       })
     : undefined;
