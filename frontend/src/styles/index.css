@@ -207,3 +207,16 @@
     margin-bottom: -36px;
   }
 }
+
+/* Smooth in-page scrolling for nav anchors (#diagram, #blockchain, ...).
+   scroll-padding keeps section headings clear of the sticky 64px header. */
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 80px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
