@@ -731,46 +731,62 @@ export function buildApp(options: AppOptions): FastifyInstance {
     const id = params.data.id.toLowerCase();
     const procurement = await getOwnedProcurement(db, ownerId, id);
     if (procurement === null) return reply.code(404).send({ error: "NOT_FOUND" });
-    const quotes = await listQuotes(db, ownerId, id);
-    const summary = await settlementSummary(db, ownerId, id);
-    let actionTwinBaseline = undefined;
-    if (quotes.length > 0 || summary.actions.length > 0) {
-      const sim = await simulateAction(
-        db,
-        ownerId,
-        {
-          procurement_id: id,
-          action_type: "ESCROW_LOCK",
-          ...(quotes[0] ? { quote_id: quotes[0].id } : {}),
-        },
-        { integrityKey, escrow: options.escrow, now },
-      ).catch(() => null);
-      if (sim?.ok) actionTwinBaseline = sim.result;
-    }
-    const quoteAuthenticity =
-      quotes.length > 0
-        ? await listProcurementQuoteAuthenticity(db, ownerId, id, now()).catch(() => undefined)
-        : undefined;
-    const workflow = await getOwnedProcurementWorkflow(db, ownerId, id).catch(() => null);
-    const sourcexHistory = await listSourceXSearchRuns(db, ownerId, id).catch(() => []);
-    const escrowLifecycle = await getEscrowLifecycle(db, ownerId, id, {
-      escrow: options.escrow,
-      chain: options.chain,
-      transaction: options.transaction,
-      onSettlementSucceeded: options.onSettlementSucceeded,
-    }).catch(() => undefined);
-    const midnightVerifications = await listMidnightVerifications(db, ownerId, id).catch(() => []);
-    let budgetSummary: BudgetSummary;
-    try {
-      budgetSummary = await readBudget(id);
-    } catch {
+    const [
+      quotes,
+      summary,
+      workflow,
+      sourcexHistory,
+      escrowLifecycle,
+      midnightVerifications,
+      permissions,
+      decisionLog,
+      budgetResult,
+    ] = await Promise.all([
+      listQuotes(db, ownerId, id),
+      settlementSummary(db, ownerId, id),
+      getOwnedProcurementWorkflow(db, ownerId, id).catch(() => null),
+      listSourceXSearchRuns(db, ownerId, id).catch(() => []),
+      getEscrowLifecycle(db, ownerId, id, {
+        escrow: options.escrow,
+        chain: options.chain,
+        transaction: options.transaction,
+        onSettlementSucceeded: options.onSettlementSucceeded,
+      }).catch(() => undefined),
+      listMidnightVerifications(db, ownerId, id).catch(() => []),
+      listPermissions(db, ownerId),
+      listDecisionLog(db, ownerId, id),
+      readBudget(id).then(
+        (value) => ({ ok: true as const, value }),
+        () => ({ ok: false as const }),
+      ),
+    ]);
+    if (!budgetResult.ok) {
       return reply.code(503).send({ error: "BUDGET_UNAVAILABLE", message: "Budget summary is temporarily unavailable." });
     }
+    const budgetSummary: BudgetSummary = budgetResult.value;
+    const [simResult, quoteAuthenticity] = await Promise.all([
+      quotes.length > 0 || summary.actions.length > 0
+        ? simulateAction(
+            db,
+            ownerId,
+            {
+              procurement_id: id,
+              action_type: "ESCROW_LOCK",
+              ...(quotes[0] ? { quote_id: quotes[0].id } : {}),
+            },
+            { integrityKey, escrow: options.escrow, now },
+          ).catch(() => null)
+        : Promise.resolve(null),
+      quotes.length > 0
+        ? listProcurementQuoteAuthenticity(db, ownerId, id, now()).catch(() => undefined)
+        : Promise.resolve(undefined),
+    ]);
+    const actionTwinBaseline = simResult?.ok ? simResult.result : undefined;
     const response = procurementDetailResponseSchema.parse({
       procurement,
       quotes,
-      permissions: await listPermissions(db, ownerId),
-      decision_log: await listDecisionLog(db, ownerId, id),
+      permissions,
+      decision_log: decisionLog,
       budget: budgetSummary,
       ...summary,
       ...(actionTwinBaseline ? { action_twin: actionTwinBaseline } : {}),

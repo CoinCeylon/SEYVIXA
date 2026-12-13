@@ -54,15 +54,20 @@ function TrustPageInner() {
         setActiveProcurementId(DEFAULT_PROCUREMENT_ID);
         return;
       }
+      if (res.source !== 'api') {
+        // Never render hardcoded mock fixtures in the live UI — only real database data.
+        setProcurementDetail(null);
+        setDataSource(null);
+        setSelectedQuoteId('');
+        setError(res.error ?? 'Could not reach the database gateway.');
+        return;
+      }
       setProcurementDetail(res.data);
-      setDataSource(res.source);
+      setDataSource('api');
       setSelectedQuoteId((prev) => {
         if (prev && res.data.quotes.some((q) => q.id === prev)) return prev;
         return res.data.action_twin?.context.quote_id ?? res.data.quotes[0]?.id ?? '';
       });
-      if (res.source === 'mock' && res.error) {
-        setError(`Gateway API offline or unreachable (${res.error}). Displaying local mock fixtures.`);
-      }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       setError(`Failed to load trust centre data: ${msg}`);

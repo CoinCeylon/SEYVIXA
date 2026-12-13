@@ -10,7 +10,7 @@ import {
   LATEST_SOURCEX_ARENA_REPORT,
   LATEST_TRUST_ARENA_REPORT,
 } from '../../../lib/ai-panels';
-import { getMockProcurementDetail } from '../../../lib/api';
+import { useActiveProcurement } from '../../../lib/procurement-context';
 
 interface BenchmarkGroupRow {
   id: string;
@@ -53,6 +53,7 @@ const BENCHMARK_GROUPS: BenchmarkGroupRow[] = [
 ];
 
 export default function TrustArenaModulePage() {
+  const { detail, source } = useActiveProcurement();
   const [selectedSuite, setSelectedSuite] = useState<string>('all');
 
   return (
@@ -195,8 +196,8 @@ export default function TrustArenaModulePage() {
           />
         </section>
 
-        {/* Detailed TrustArena Summary Artifact View */}
-        <TrustArenaSummary detail={getMockProcurementDetail()} source="mock" />
+        {/* Detailed TrustArena Summary Artifact View (real DB procurement only) */}
+        {detail && source === 'api' && <TrustArenaSummary detail={detail} source="api" />}
       </div>
     </main>
   );

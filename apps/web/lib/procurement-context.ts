@@ -56,11 +56,30 @@ export function useActiveProcurement(): ActiveProcurementState {
     setError(null);
     try {
       const res = await fetchProcurementWithFallback(id);
-      setDetail(res.data);
-      setSource(res.source);
-      if (res.source === 'mock' && res.error) {
-        setError(res.error);
+      if (
+        res.source === 'mock' &&
+        res.error &&
+        res.error.includes('404') &&
+        id !== DEFAULT_PROCUREMENT_ID
+      ) {
+        // Stale procurement ID (e.g. after switching databases) — auto-recover to the default procurement.
+        try {
+          window.sessionStorage.removeItem(STORAGE_KEY);
+        } catch {
+          // ignore
+        }
+        setProcurementIdState(DEFAULT_PROCUREMENT_ID);
+        return;
       }
+      if (res.source !== 'api') {
+        // Never render hardcoded mock fixtures in the live UI — only show real database data or an error.
+        setDetail(null);
+        setSource(null);
+        setError(res.error ?? 'Could not reach the database gateway.');
+        return;
+      }
+      setDetail(res.data);
+      setSource('api');
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {

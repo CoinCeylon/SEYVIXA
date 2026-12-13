@@ -42,12 +42,17 @@ function SettlementPageInner() {
         setActiveProcurementId(DEFAULT_PROCUREMENT_ID);
         return;
       }
-      setSettlementData(res.source === 'mock' ? res.data : null);
-      setDetail(res.source === 'api' ? res.data : null);
-      setDataSource(res.source);
-      if (res.source === 'mock' && res.error) {
-        setError(`${res.error} Displaying labelled mock fixtures.`);
+      if (res.source !== 'api') {
+        // Never render hardcoded mock fixtures in the live UI — only real database data.
+        setSettlementData(null);
+        setDetail(null);
+        setDataSource(null);
+        setError(res.error ?? 'Could not reach the database gateway.');
+        return;
       }
+      setSettlementData(null);
+      setDetail(res.data);
+      setDataSource('api');
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       setError(`Failed to load settlement centre data: ${msg}`);

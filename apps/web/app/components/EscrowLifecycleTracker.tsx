@@ -116,6 +116,48 @@ export default function EscrowLifecycleTracker({ detail, onReconciled }: EscrowL
     }
   };
 
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const shortHash = (val: string, start = 14, end = 8) =>
+    val.length > start + end + 3 ? `${val.slice(0, start)}…${val.slice(-end)}` : val;
+  const copyVal = (key: string, val: string) => {
+    try {
+      void navigator.clipboard.writeText(val);
+      setCopiedKey(key);
+      setTimeout(() => setCopiedKey((cur) => (cur === key ? null : cur)), 1500);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
+
+  const renderCopyable = (key: string, val: string | null | undefined, emptyLabel: string, href?: string | null) => {
+    if (!val) return <span className="text-slate-500 dark:text-slate-400">{emptyLabel}</span>;
+    return (
+      <span className="inline-flex items-center gap-1.5 max-w-full">
+        {href ? (
+          <a
+            href={href}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={val}
+            className="font-medium text-indigo-700 underline hover:text-indigo-900 dark:text-sky-400 dark:hover:text-sky-300"
+          >
+            {shortHash(val)}
+          </a>
+        ) : (
+          <span title={val}>{shortHash(val)}</span>
+        )}
+        <button
+          type="button"
+          onClick={() => copyVal(key, val)}
+          aria-label={`Copy ${key}`}
+          className="rounded border border-slate-300 bg-slate-50 px-1.5 py-0.5 text-[10px] font-sans font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+        >
+          {copiedKey === key ? 'Copied' : 'Copy'}
+        </button>
+      </span>
+    );
+  };
+
   return (
     <div className="rounded-lg border border-indigo-200 bg-slate-50/80 p-4 space-y-4 text-xs dark:border-slate-800 dark:bg-slate-900/70">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -203,62 +245,40 @@ export default function EscrowLifecycleTracker({ detail, onReconciled }: EscrowL
         </div>
         <div>
           <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Validator Script Address</dt>
-          <dd className="font-mono text-[11px] text-slate-800 dark:text-slate-200 break-all">
-            {lifecycle.script_address ?? 'Not configured'}
+          <dd className="font-mono text-[11px] text-slate-800 dark:text-slate-200">
+            {renderCopyable('script', lifecycle.script_address, 'Not configured')}
           </dd>
         </div>
         <div>
           <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Escrow UTxO Reference</dt>
-          <dd className="font-mono text-[11px] text-slate-800 dark:text-slate-200 break-all">
-            {lifecycle.lock_utxo_ref ?? 'Pending lock confirmation'}
+          <dd className="font-mono text-[11px] text-slate-800 dark:text-slate-200">
+            {renderCopyable('utxo', lifecycle.lock_utxo_ref, 'Pending lock confirmation')}
           </dd>
         </div>
         <div>
           <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Buyer Address</dt>
-          <dd className="font-mono text-[11px] text-slate-800 dark:text-slate-200 break-all">
-            {lifecycle.buyer_address ?? 'Wallet not registered yet'}
+          <dd className="font-mono text-[11px] text-slate-800 dark:text-slate-200">
+            {renderCopyable('buyer', lifecycle.buyer_address, 'Wallet not registered yet')}
           </dd>
         </div>
         <div>
           <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Supplier Payee Address</dt>
-          <dd className="font-mono text-[11px] text-slate-800 dark:text-slate-200 break-all">
-            {lifecycle.supplier_payee_address ?? 'Awaiting bound quotation'}
+          <dd className="font-mono text-[11px] text-slate-800 dark:text-slate-200">
+            {renderCopyable('supplier', lifecycle.supplier_payee_address, 'Awaiting bound quotation')}
           </dd>
         </div>
         <div>
           <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Lock Transaction Hash</dt>
-          <dd className="font-mono text-[11px] text-slate-800 dark:text-slate-200 break-all">
-            {lifecycle.lock_tx_hash && lifecycle.lock_explorer_url ? (
-              <a
-                href={lifecycle.lock_explorer_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-medium text-indigo-700 underline hover:text-indigo-900 dark:text-sky-400 dark:hover:text-sky-300"
-              >
-                {lifecycle.lock_tx_hash}
-              </a>
-            ) : (
-              'Not submitted yet'
-            )}
+          <dd className="font-mono text-[11px] text-slate-800 dark:text-slate-200">
+            {renderCopyable('lock_tx', lifecycle.lock_tx_hash, 'Not submitted yet', lifecycle.lock_explorer_url)}
           </dd>
         </div>
         <div>
           <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
             {lifecycle.settlement_kind === 'ESCROW_REFUND' ? 'Refund Transaction Hash' : 'Release Transaction Hash'}
           </dt>
-          <dd className="font-mono text-[11px] text-slate-800 dark:text-slate-200 break-all">
-            {lifecycle.settlement_tx_hash && lifecycle.settlement_explorer_url ? (
-              <a
-                href={lifecycle.settlement_explorer_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-medium text-indigo-700 underline hover:text-indigo-900 dark:text-sky-400 dark:hover:text-sky-300"
-              >
-                {lifecycle.settlement_tx_hash}
-              </a>
-            ) : (
-              'Not submitted yet'
-            )}
+          <dd className="font-mono text-[11px] text-slate-800 dark:text-slate-200">
+            {renderCopyable('settle_tx', lifecycle.settlement_tx_hash, 'Not submitted yet', lifecycle.settlement_explorer_url)}
           </dd>
         </div>
       </dl>

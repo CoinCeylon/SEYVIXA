@@ -22,9 +22,9 @@ import { createMidnightPreviewVerifier } from "./supplier-verify.ts";
 const config = loadApiConfig(process.env);
 const pool = new pg.Pool({
   connectionString: config.databaseUrl,
-  max: 10,
+  max: 15,
   idleTimeoutMillis: 30_000,
-  connectionTimeoutMillis: 15_000,
+  connectionTimeoutMillis: 20_000,
 });
 pool.on("error", (err) => {
   // Prevent unhandled idle pooler socket resets (e.g. Supabase Session Pooler) from crashing the API process.
@@ -34,13 +34,22 @@ pool.on("error", (err) => {
 // Every migration file must be recorded in schema_migrations (scripts/migrate.mjs). Applying them is a separate step.
 const migrationsDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "migrations");
 const files = (await readdir(migrationsDir)).filter((name) => name.endsWith(".sql")).sort();
-let applied: { rows: Record<string, unknown>[] };
-try {
-  applied = await pool.query("SELECT filename FROM schema_migrations");
-} catch (error) {
-  // Either the database is unreachable or schema_migrations does not exist yet. Say which, without the connection string.
-  const code = (error as { code?: string }).code;
-  throw new Error(code === "42P01" ? "database migrations are not applied (no schema_migrations table); run: pnpm migrate" : `cannot reach the database (${code ?? "no error code"})`);
+let applied!: { rows: Record<string, unknown>[] };
+for (let attempt = 1; attempt <= 3; attempt++) {
+  try {
+    applied = await pool.query("SELECT filename FROM schema_migrations");
+    break;
+  } catch (error) {
+    const code = (error as { code?: string }).code;
+    if (code === "42P01") {
+      throw new Error("database migrations are not applied (no schema_migrations table); run: pnpm migrate");
+    }
+    if (attempt < 3 && (code === "ECONNRESET" || code === "ETIMEDOUT" || code === "EAI_AGAIN")) {
+      await new Promise((r) => setTimeout(r, 1000 * attempt));
+      continue;
+    }
+    throw new Error(`cannot reach the database (${code ?? "no error code"})`);
+  }
 }
 const appliedNames = new Set(applied.rows.map((row) => String(row.filename)));
 const missing = files.filter((name) => !appliedNames.has(name));

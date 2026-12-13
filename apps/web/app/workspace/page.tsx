@@ -44,11 +44,15 @@ function WorkspacePageInner() {
         setActiveProcurementId(DEFAULT_PROCUREMENT_ID);
         return;
       }
-      setProcurementDetail(res.data);
-      setDataSource(res.source);
-      if (res.source === 'mock' && res.error) {
-        setError(`Gateway API offline or unreachable (${res.error}). Displaying local mock fixtures.`);
+      if (res.source !== 'api') {
+        // Never render hardcoded mock fixtures in the live UI — only real database data.
+        setProcurementDetail(null);
+        setDataSource(null);
+        setError(res.error ?? 'Could not reach the database gateway.');
+        return;
       }
+      setProcurementDetail(res.data);
+      setDataSource('api');
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       setError(`Failed to load procurement: ${msg}`);
