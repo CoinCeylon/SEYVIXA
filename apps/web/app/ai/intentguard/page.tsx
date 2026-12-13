@@ -79,11 +79,12 @@ export default function IntentGuardModulePage() {
     <main className="p-6">
       <div className="mx-auto max-w-[1200px] space-y-6">
         <PageHeader
-          title="IntentGuard AI"
-          subtitle="Multilingual procurement requirement analysis (English, Tamil, Sinhala) with hard-constraint validation against stored supplier quotations."
+          title="Request check"
+          productSubtitle="IntentGuard AI"
+          subtitle="Check procurement requests in English, Tamil, or Sinhala against quantity, deadline, and simulated LKR budget limits."
           breadcrumbs={[
-            { label: 'AI Intelligence', href: '/ai' },
-            { label: 'IntentGuard AI' },
+            { label: 'Advanced / Evidence', href: '/ai' },
+            { label: 'Request check' },
           ]}
           badge={
             <DataProvenanceBadge

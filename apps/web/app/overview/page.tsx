@@ -4,6 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import GatewayNotice from '../components/GatewayNotice';
 import SignInRequired from '../components/SignInRequired';
+import WorkflowGuidedHeader from '../components/WorkflowGuidedHeader';
 import DataProvenanceBadge from '../components/ui/DataProvenanceBadge';
 import PageHeader from '../components/ui/PageHeader';
 import ProcurementSelector from '../components/ui/ProcurementSelector';
@@ -32,20 +33,28 @@ export default function OverviewPage() {
 
   const totalQuotes = detail?.quotes.length ?? 0;
   const verifiedQuotes = (detail?.quote_authenticity ?? []).filter((q) => q.status === 'VERIFIED').length;
-  const decisions = detail?.decision_log.length ?? 0;
+  const pendingApprovals = (detail?.actions ?? []).filter((a) => a.status === 'PENDING_APPROVAL').length;
   const settlements = detail?.settlements.length ?? 0;
 
   return (
-    <main className="p-6">
+    <main className="p-4 sm:p-6">
       <div className="mx-auto max-w-[1200px] space-y-6">
         <PageHeader
-          title="Executive Overview"
-          subtitle="High-level operational status for the active procurement across SEYVIXA's AI Intelligence, Policy Gateway, and Settlement layers."
-          breadcrumbs={[{ label: 'Main Workspace' }, { label: 'Overview' }]}
+          title="Procurement Overview"
+          subtitle="Follow the guided procurement flow from supplier quotes to owner approval, testnet escrow, and a verifiable receipt."
+          breadcrumbs={[{ label: 'Workflow' }, { label: 'Overview' }]}
           badge={
             <DataProvenanceBadge
               state={!detail ? 'UNAVAILABLE' : source === 'api' ? 'DETERMINISTIC FALLBACK' : 'CACHED'}
             />
+          }
+          actions={
+            <Link
+              href="/workspace"
+              className="rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted"
+            >
+              New purchase request
+            </Link>
           }
         />
 
@@ -67,6 +76,8 @@ export default function OverviewPage() {
           <SkeletonLoader rows={3} />
         ) : detail ? (
           <>
+            <WorkflowGuidedHeader detail={detail} source={source} />
+
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <MetricCard
                 label="Procurement Status"
@@ -75,66 +86,23 @@ export default function OverviewPage() {
                 provenance={source === 'api' ? 'DETERMINISTIC FALLBACK' : 'CACHED'}
               />
               <MetricCard
-                label="Budget Ceiling"
+                label="Simulated LKR Budget"
                 value={`LKR ${detail.procurement.budget}`}
-                sublabel={`Remaining: LKR ${detail.budget && !('stub' in detail.budget) ? detail.budget.remaining_lkr : '—'}`}
+                sublabel={`Remaining: LKR ${detail.budget && !('stub' in detail.budget) ? detail.budget.remaining_lkr : '—'} (not real money)`}
                 provenance={source === 'api' ? 'DETERMINISTIC FALLBACK' : 'CACHED'}
               />
               <MetricCard
                 label="Verified Quotations"
                 value={`${verifiedQuotes} / ${totalQuotes}`}
-                sublabel="QuoteShield server verification"
+                sublabel="Fraud check (QuoteShield AI)"
                 provenance={source === 'api' ? 'DETERMINISTIC FALLBACK' : 'CACHED'}
               />
               <MetricCard
-                label="Gateway Decisions / Settlements"
-                value={`${decisions} / ${settlements}`}
-                sublabel="Active procurement records"
+                label="Pending Approvals / Settlements"
+                value={`${pendingApprovals} / ${settlements}`}
+                sublabel="Buyer-controlled prototype escrow"
                 provenance={source === 'api' ? 'DETERMINISTIC FALLBACK' : 'CACHED'}
               />
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
-              {[
-                {
-                  title: 'AI Intelligence Overview',
-                  desc: 'Inspect all 6 AI modules, provenance badges, and cross-module activity.',
-                  href: '/ai',
-                },
-                {
-                  title: 'Procurement Workspace',
-                  desc: 'Create requests, run the 14-step workflow, and compare supplier quotes.',
-                  href: '/workspace',
-                },
-                {
-                  title: 'Trust & Approval Centre',
-                  desc: 'Review Policy Gateway decisions, agent permissions, and approve purchases.',
-                  href: '/trust',
-                },
-                {
-                  title: 'Settlement & Proof Centre',
-                  desc: 'Track Cardano Preprod escrow, Midnight eligibility, and signed receipts.',
-                  href: '/settlement',
-                },
-              ].map((card) => (
-                <Link
-                  key={card.href}
-                  href={card.href}
-                  className="group flex flex-col justify-between rounded-xl border border-border bg-card p-5 transition-colors hover:border-primary/50"
-                >
-                  <div>
-                    <h2 className="text-sm font-semibold text-foreground group-hover:text-[var(--brand-text)]">
-                      {card.title}
-                    </h2>
-                    <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
-                      {card.desc}
-                    </p>
-                  </div>
-                  <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-[var(--brand-text)]">
-                    Open <span aria-hidden="true">→</span>
-                  </span>
-                </Link>
-              ))}
             </div>
           </>
         ) : null}

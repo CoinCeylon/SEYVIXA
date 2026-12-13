@@ -315,8 +315,18 @@ export default function WorkflowPanel({
       )}
 
       {activeWorkflow?.last_error && (
-        <div role="alert" className="rounded-lg border border-rose-200/80 bg-rose-50/60 px-3.5 py-2.5 text-xs text-rose-900">
-          <span className="font-semibold">Action needed:</span> {formatWorkflowNotice(activeWorkflow.last_error)}
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-200/80 bg-rose-50/60 px-3.5 py-2.5 text-xs text-rose-900">
+          <div>
+            <span className="font-semibold">Action needed:</span> {formatWorkflowNotice(activeWorkflow.last_error)}
+          </div>
+          {activeWorkflow.last_error.includes('NO_QUOTES_AVAILABLE') && (
+            <a
+              href="/ai/quoteshield"
+              className="inline-flex shrink-0 items-center rounded-md bg-rose-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-800"
+            >
+              Submit Supplier Quotation →
+            </a>
+          )}
         </div>
       )}
 

@@ -79,6 +79,11 @@ import {
   type PolicyResult,
 } from "./policy.ts";
 import {
+  createFirebaseTokenVerifier,
+  FirebaseAuthError,
+  type VerifiedFirebaseUser,
+} from "./firebase-auth.ts";
+import {
   DEMO_OWNER_ID,
   LoginLimiter,
   SESSION_TTL_MS,
@@ -89,6 +94,7 @@ import {
   loginMatches,
   readSessionCookie,
   sessionCookieHeader,
+  clearSessionCookieHeader,
   type OwnerLogin,
 } from "./session.ts";
 import { simulateAction, type ActionTwinExplanationEnhancer } from "./action-twin.ts";
@@ -225,6 +231,9 @@ export type AppOptions = {
   workflowSkipImmediateOutboxDrain?: boolean;
   logger?: false | { stream?: NodeJS.WritableStream; level?: string };
   now?: () => Date;
+  // Optional Firebase Authentication project ID (e.g., "seyvixa") and custom verifier override for tests.
+  firebaseProjectId?: string;
+  verifyFirebaseToken?: (idToken: string) => Promise<VerifiedFirebaseUser>;
 };
 
 export function buildApp(options: AppOptions): FastifyInstance {
@@ -302,13 +311,110 @@ export function buildApp(options: AppOptions): FastifyInstance {
       return reply.code(401).send({ error: "UNAUTHENTICATED" });
     }
     limiter.recordSuccess();
-    const sessionId = sessions.create(demoOwnerId);
+    const sessionId = sessions.create(demoOwnerId, {
+      displayName: body.data.login,
+      email: null,
+      provider: "owner",
+    });
     reply.header(
       "Set-Cookie",
       sessionCookieHeader(sessionId, { secure: secureCookie, maxAgeSeconds: SESSION_TTL_MS / 1000 }),
     );
     request.log.info({ event: "owner_login", owner_id: demoOwnerId }, "owner logged in");
     return reply.code(200).send({ authenticated: true });
+  });
+
+  // Firebase Authentication exchange (Google, GitHub, Email & Password).
+  // Verifies the RS256 Firebase ID token against Google's official X.509 certs and issues the standard HttpOnly session cookie.
+  const firebaseLoginBody = z.strictObject({ idToken: z.string().min(20).max(16384) });
+  const firebaseProjectId = options.firebaseProjectId ?? process.env.FIREBASE_PROJECT_ID?.trim() ?? "";
+  const verifyFirebaseToken =
+    options.verifyFirebaseToken ??
+    (firebaseProjectId
+      ? createFirebaseTokenVerifier({ projectId: firebaseProjectId, now })
+      : null);
+
+  app.post("/api/auth/firebase", async (request, reply) => {
+    reply.header("Cache-Control", "no-store");
+    if (!verifyFirebaseToken) {
+      return reply.code(503).send({ error: "FIREBASE_AUTH_NOT_CONFIGURED" });
+    }
+    const retryAfter = limiter.retryAfterSeconds();
+    if (retryAfter > 0) {
+      reply.header("Retry-After", String(retryAfter));
+      return reply.code(429).send({ error: "TOO_MANY_ATTEMPTS" });
+    }
+    const body = firebaseLoginBody.safeParse(request.body);
+    if (!body.success) return reply.code(400).send({ error: "INVALID_REQUEST" });
+    limiter.recordFailure();
+    let firebaseUser: VerifiedFirebaseUser;
+    try {
+      firebaseUser = await verifyFirebaseToken(body.data.idToken);
+    } catch (err) {
+      const code = err instanceof FirebaseAuthError ? err.code : "INVALID_TOKEN";
+      request.log.warn({ event: "firebase_login_failed", code }, "firebase login failed");
+      if (code === "CERTS_UNAVAILABLE") {
+        return reply.code(503).send({ error: "FIREBASE_VERIFICATION_UNAVAILABLE" });
+      }
+      return reply.code(401).send({ error: "UNAUTHENTICATED" });
+    }
+    const owner = await db.query("SELECT id FROM users WHERE id = $1", [demoOwnerId]);
+    if (owner.rows.length !== 1) {
+      return reply.code(401).send({ error: "UNAUTHENTICATED" });
+    }
+    limiter.recordSuccess();
+    const displayName =
+      firebaseUser.name?.trim() ||
+      (firebaseUser.email ? firebaseUser.email.split("@")[0] : "") ||
+      "Owner";
+    const sessionId = sessions.create(demoOwnerId, {
+      displayName,
+      email: firebaseUser.email,
+      provider: firebaseUser.provider,
+    });
+    reply.header(
+      "Set-Cookie",
+      sessionCookieHeader(sessionId, { secure: secureCookie, maxAgeSeconds: SESSION_TTL_MS / 1000 }),
+    );
+    request.log.info(
+      { event: "owner_firebase_login", owner_id: demoOwnerId, provider: firebaseUser.provider },
+      "owner logged in via firebase",
+    );
+    return reply.code(200).send({
+      authenticated: true,
+      user: {
+        uid: firebaseUser.uid,
+        email: firebaseUser.email,
+        name: displayName,
+        provider: firebaseUser.provider,
+      },
+    });
+  });
+
+  // Returns the current authenticated user's display profile for the console sidebar.
+  app.get("/api/auth/me", async (request, reply) => {
+    reply.header("Cache-Control", "no-store");
+    const sessionId = readSessionCookie(request.headers);
+    const ownerId = sessions.ownerFor(sessionId);
+    if (!ownerId) return reply.code(401).send({ authenticated: false });
+    const profile = sessions.profileFor(sessionId);
+    return reply.code(200).send({
+      authenticated: true,
+      role: "owner",
+      name: profile?.displayName ?? "Owner",
+      email: profile?.email ?? null,
+      provider: profile?.provider ?? "owner",
+    });
+  });
+
+  // Explicit logout: revokes the server-side session and clears the HttpOnly cookie.
+  app.post("/api/auth/logout", async (request, reply) => {
+    reply.header("Cache-Control", "no-store");
+    const sessionId = readSessionCookie(request.headers);
+    sessions.revoke(sessionId);
+    reply.header("Set-Cookie", clearSessionCookieHeader(secureCookie));
+    request.log.info({ event: "owner_logout" }, "owner logged out");
+    return reply.code(200).send({ authenticated: false });
   });
 
   // Evaluate (T1.2a, Blueprint 6.2, decisions D17 and D36). The caller comes from the credential or the session,
@@ -476,14 +582,15 @@ export function buildApp(options: AppOptions): FastifyInstance {
           integrityKey,
           now(),
         );
-    const deny = (reasonCode: ReasonCode) =>
+    const deny = (reasonCode: ReasonCode, limit?: { source: "OWNER_CONFIGURED"; kind: "MONTHLY" | "PER_TRANSACTION" }) =>
       reply.code(200).send(
         gatewayResponseSchema.parse({
           decision: "DENY",
           reason_code: reasonCode,
           agent_id: agentId,
           requested_resource: resource,
-          message: DENY_MESSAGES[reasonCode],
+          message: limit === undefined ? DENY_MESSAGES[reasonCode] : `The action exceeds the owner-configured ${limit.kind === "MONTHLY" ? "monthly" : "per-transaction"} budget limit.`,
+          ...(limit === undefined ? {} : { limit_source: limit.source, limit_kind: limit.kind }),
         }),
       );
     const logDecision = (decision: string, reasonCode?: string) =>
@@ -529,13 +636,14 @@ export function buildApp(options: AppOptions): FastifyInstance {
     if (!reserved.ok) {
       await recordPolicyEvent(db, {
         agentId,
-        tool: BUDGET_RESERVE_TOOL,
+        // 1C: an owner-configured limit is recorded in the event's action column so the audit row says where the limit came from.
+        tool: reserved.limit === undefined ? BUDGET_RESERVE_TOOL : `${BUDGET_RESERVE_TOOL}:${reserved.limit.source}:${reserved.limit.kind}`,
         resource,
         result: { decision: "DENY", reasonCode: reserved.code },
         procurementId,
       });
       logDecision("DENY", reserved.code);
-      return deny(reserved.code);
+      return deny(reserved.code, reserved.limit);
     }
     return reply.code(200).send({
       reservation_id: reserved.reservation.id,
@@ -555,6 +663,50 @@ export function buildApp(options: AppOptions): FastifyInstance {
     return owner.rows.length === 1 ? ownerId : null;
   };
   const readBudget = options.getBudget ?? createGetBudget(db);
+
+  // List registered suppliers so the owner UI can select a supplier when submitting a quotation.
+  app.get("/api/suppliers", async (request, reply) => {
+    const ownerId = await sessionOwner(request);
+    if (ownerId === null) return reply.code(401).send({ error: "UNAUTHENTICATED" });
+    const rows = await db.query(
+      `SELECT id, name, payee_address
+       FROM suppliers
+       ORDER BY (CASE WHEN payee_address IS NOT NULL AND payee_address <> '' THEN 0 ELSE 1 END), name ASC
+       LIMIT 100`,
+    );
+    return reply.send({
+      suppliers: rows.rows.map((row) => ({
+        id: String(row.id),
+        name: String(row.name),
+        payee_address: typeof row.payee_address === "string" ? row.payee_address : null,
+      })),
+    });
+  });
+
+  // List the authenticated owner's procurements along with whether a signed verification receipt exists.
+  app.get("/api/procurements", async (request, reply) => {
+    const ownerId = await sessionOwner(request);
+    if (ownerId === null) return reply.code(401).send({ error: "UNAUTHENTICATED" });
+    const rows = await db.query(
+      `SELECT p.id, p.description, p.budget::text AS budget_lkr, p.status,
+              (SELECT r.id FROM receipts r WHERE r.procurement_id = p.id ORDER BY r.created_at DESC LIMIT 1) AS receipt_id
+       FROM procurements p
+       WHERE p.owner_id = $1
+       ORDER BY (CASE WHEN EXISTS (SELECT 1 FROM receipts r WHERE r.procurement_id = p.id) THEN 0 ELSE 1 END), p.id ASC
+       LIMIT 50`,
+      [ownerId],
+    );
+    return reply.send({
+      procurements: rows.rows.map((row) => ({
+        id: String(row.id),
+        description: String(row.description),
+        budget_lkr: String(row.budget_lkr),
+        status: String(row.status),
+        receipt_id: typeof row.receipt_id === "string" ? row.receipt_id : null,
+        has_receipt: typeof row.receipt_id === "string",
+      })),
+    });
+  });
 
   // Create a procurement request (T1.6, Blueprint 4.3, 7). The body is strict (no owner_id, no description); the
   // deadline is written into the description (D30). The procurement row and its audit event are one statement.
@@ -579,46 +731,62 @@ export function buildApp(options: AppOptions): FastifyInstance {
     const id = params.data.id.toLowerCase();
     const procurement = await getOwnedProcurement(db, ownerId, id);
     if (procurement === null) return reply.code(404).send({ error: "NOT_FOUND" });
-    const quotes = await listQuotes(db, ownerId, id);
-    const summary = await settlementSummary(db, ownerId, id);
-    let actionTwinBaseline = undefined;
-    if (quotes.length > 0 || summary.actions.length > 0) {
-      const sim = await simulateAction(
-        db,
-        ownerId,
-        {
-          procurement_id: id,
-          action_type: "ESCROW_LOCK",
-          ...(quotes[0] ? { quote_id: quotes[0].id } : {}),
-        },
-        { integrityKey, escrow: options.escrow, now },
-      ).catch(() => null);
-      if (sim?.ok) actionTwinBaseline = sim.result;
-    }
-    const quoteAuthenticity =
-      quotes.length > 0
-        ? await listProcurementQuoteAuthenticity(db, ownerId, id, now()).catch(() => undefined)
-        : undefined;
-    const workflow = await getOwnedProcurementWorkflow(db, ownerId, id).catch(() => null);
-    const sourcexHistory = await listSourceXSearchRuns(db, ownerId, id).catch(() => []);
-    const escrowLifecycle = await getEscrowLifecycle(db, ownerId, id, {
-      escrow: options.escrow,
-      chain: options.chain,
-      transaction: options.transaction,
-      onSettlementSucceeded: options.onSettlementSucceeded,
-    }).catch(() => undefined);
-    const midnightVerifications = await listMidnightVerifications(db, ownerId, id).catch(() => []);
-    let budgetSummary: BudgetSummary;
-    try {
-      budgetSummary = await readBudget(id);
-    } catch {
+    const [
+      quotes,
+      summary,
+      workflow,
+      sourcexHistory,
+      escrowLifecycle,
+      midnightVerifications,
+      permissions,
+      decisionLog,
+      budgetResult,
+    ] = await Promise.all([
+      listQuotes(db, ownerId, id),
+      settlementSummary(db, ownerId, id),
+      getOwnedProcurementWorkflow(db, ownerId, id).catch(() => null),
+      listSourceXSearchRuns(db, ownerId, id).catch(() => []),
+      getEscrowLifecycle(db, ownerId, id, {
+        escrow: options.escrow,
+        chain: options.chain,
+        transaction: options.transaction,
+        onSettlementSucceeded: options.onSettlementSucceeded,
+      }).catch(() => undefined),
+      listMidnightVerifications(db, ownerId, id).catch(() => []),
+      listPermissions(db, ownerId),
+      listDecisionLog(db, ownerId, id),
+      readBudget(id).then(
+        (value) => ({ ok: true as const, value }),
+        () => ({ ok: false as const }),
+      ),
+    ]);
+    if (!budgetResult.ok) {
       return reply.code(503).send({ error: "BUDGET_UNAVAILABLE", message: "Budget summary is temporarily unavailable." });
     }
+    const budgetSummary: BudgetSummary = budgetResult.value;
+    const [simResult, quoteAuthenticity] = await Promise.all([
+      quotes.length > 0 || summary.actions.length > 0
+        ? simulateAction(
+            db,
+            ownerId,
+            {
+              procurement_id: id,
+              action_type: "ESCROW_LOCK",
+              ...(quotes[0] ? { quote_id: quotes[0].id } : {}),
+            },
+            { integrityKey, escrow: options.escrow, now },
+          ).catch(() => null)
+        : Promise.resolve(null),
+      quotes.length > 0
+        ? listProcurementQuoteAuthenticity(db, ownerId, id, now()).catch(() => undefined)
+        : Promise.resolve(undefined),
+    ]);
+    const actionTwinBaseline = simResult?.ok ? simResult.result : undefined;
     const response = procurementDetailResponseSchema.parse({
       procurement,
       quotes,
-      permissions: await listPermissions(db, ownerId),
-      decision_log: await listDecisionLog(db, ownerId, id),
+      permissions,
+      decision_log: decisionLog,
       budget: budgetSummary,
       ...summary,
       ...(actionTwinBaseline ? { action_twin: actionTwinBaseline } : {}),

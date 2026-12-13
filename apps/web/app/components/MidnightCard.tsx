@@ -8,6 +8,7 @@ import {
 } from '@seyvixa/shared';
 import defaultSettlement from '../../mocks/settlement.json';
 import FallbackBadge from './FallbackBadge';
+import { ProofDetailsPanel } from './ui/Primitives';
 
 export interface MidnightData {
   level: 1 | 2 | 3;
@@ -166,39 +167,6 @@ export default function MidnightCard({
                 <span className="text-muted-foreground block text-[11px]">Verification Level:</span>
                 <span className="font-mono font-semibold text-foreground">{honestLevelLabel}</span>
               </div>
-              <div>
-                <span className="text-muted-foreground block text-[11px]">Midnight Preview Transaction Hash:</span>
-                <span className="font-mono text-[11px] text-foreground break-all">
-                  {resolved.preview_tx_hash ?? 'None (Level 2 simulated verification)'}
-                </span>
-              </div>
-              <div>
-                <span className="text-muted-foreground block text-[11px]">Midnight Contract Address:</span>
-                <span className="font-mono text-[11px] text-foreground break-all">
-                  {resolved.contract_address ?? 'Not deployed / simulated fallback'}
-                </span>
-              </div>
-              <div>
-                <span className="text-muted-foreground block text-[11px]">Verification Timestamp (Backend Clock):</span>
-                <span className="font-mono text-foreground">
-                  {new Date(resolved.verification_date).toUTCString()}
-                </span>
-              </div>
-              <div>
-                <div className="flex items-center justify-between">
-                  <span className="text-muted-foreground text-[11px]">Single-Use Challenge Nonce:</span>
-                  <button
-                    type="button"
-                    onClick={handleCopyNonce}
-                    className="text-[10px] text-muted-foreground hover:text-foreground font-mono"
-                  >
-                    {copiedNonce ? 'Copied' : 'Copy'}
-                  </button>
-                </div>
-                <span className="font-mono text-[11px] text-foreground break-all block bg-muted/60 p-1.5 rounded mt-0.5">
-                  {resolved.challenge_nonce}
-                </span>
-              </div>
               <div className="pt-1">
                 <span className="text-muted-foreground block text-[11px]">Verification Result:</span>
                 {resolved.is_verified ? (
@@ -211,6 +179,44 @@ export default function MidnightCard({
                   </span>
                 )}
               </div>
+              <ProofDetailsPanel
+                title="Proof details"
+                subtitle="Preview tx hash, contract address & challenge nonce"
+              >
+                <div>
+                  <span className="text-muted-foreground block text-[11px]">Midnight Preview Transaction Hash:</span>
+                  <span className="font-mono text-[11px] text-foreground break-all">
+                    {resolved.preview_tx_hash ?? 'None (Level 2 simulated verification)'}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-muted-foreground block text-[11px]">Midnight Contract Address:</span>
+                  <span className="font-mono text-[11px] text-foreground break-all">
+                    {resolved.contract_address ?? 'Not deployed / simulated fallback'}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-muted-foreground block text-[11px]">Verification Timestamp (Backend Clock):</span>
+                  <span className="font-mono text-foreground">
+                    {new Date(resolved.verification_date).toUTCString()}
+                  </span>
+                </div>
+                <div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-muted-foreground text-[11px]">Single-Use Challenge Nonce:</span>
+                    <button
+                      type="button"
+                      onClick={handleCopyNonce}
+                      className="text-[10px] text-muted-foreground hover:text-foreground font-mono"
+                    >
+                      {copiedNonce ? 'Copied' : 'Copy'}
+                    </button>
+                  </div>
+                  <span className="font-mono text-[11px] text-foreground break-all block bg-muted/60 p-1.5 rounded mt-0.5">
+                    {resolved.challenge_nonce}
+                  </span>
+                </div>
+              </ProofDetailsPanel>
             </div>
           </div>
 

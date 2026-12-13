@@ -110,13 +110,27 @@ export function useActiveProcurement() {
   },
 });
 
-const { default: SecurityNotificationCenter, translateSecurityEvent } = await import("./SecurityNotificationCenter.tsx");
+const { default: SecurityNotificationCenter, translateSecurityEvent, ownerLimitLabel } = await import("./SecurityNotificationCenter.tsx");
 const { default: PlainLanguageApprovalSummary } = await import("./PlainLanguageApprovalSummary.tsx");
 const { default: TrustApprovalSection } = await import("./TrustApprovalSection.tsx");
 const { default: SecurityEventsPage } = await import("../security/events/page.tsx");
 const { default: TrustPage } = await import("../trust/page.tsx");
 
 describe("WS6 — Business-User Experience Components", () => {
+  it("labels a denial caused by an owner-configured budget limit, and only that (1C, OWNER_CONFIGURED)", () => {
+    const base = { id: "ev-l", decision: "DENY" as const, reason_code: "BUDGET_EXCEEDED", created_at: "2026-12-12T10:00:00.000Z" };
+    const monthly = { ...base, action_type: "BUDGET_RESERVE:OWNER_CONFIGURED:MONTHLY" };
+    const perTx = { ...base, action_type: "BUDGET_RESERVE", limit_source: "OWNER_CONFIGURED" as const, limit_kind: "PER_TRANSACTION" as const };
+    const plain = { ...base, action_type: "BUDGET_RESERVE" };
+    assert.equal(ownerLimitLabel(monthly), "Limit set by owner configuration (monthly)");
+    assert.equal(ownerLimitLabel(perTx), "Limit set by owner configuration (per transaction)");
+    assert.equal(ownerLimitLabel(plain), null);
+    assert.equal(ownerLimitLabel({ ...base, action_type: "BUDGET_RESERVE:OWNER_CONFIGURED:BOGUS" }), null);
+    const html = renderToStaticMarkup(React.createElement(SecurityNotificationCenter, { events: [monthly, plain] }));
+    assert.equal((html.match(/Limit set by owner configuration/g) ?? []).length, 1);
+    assert.match(html, /Limit set by owner configuration \(monthly\)/);
+  });
+
   it("renders SecurityNotificationCenter in EN, SI, and TA with accessible landmarks and zero raw internals", () => {
     const events = [
       {

@@ -10,6 +10,8 @@ export interface BreadcrumbItem {
 
 export interface PageHeaderProps {
   title: string;
+  /** Optional product or engine name shown as a small subtitle next to the plain-language title. */
+  productSubtitle?: string;
   subtitle?: string;
   breadcrumbs?: BreadcrumbItem[];
   badge?: React.ReactNode;
@@ -18,6 +20,7 @@ export interface PageHeaderProps {
 
 export default function PageHeader({
   title,
+  productSubtitle,
   subtitle,
   breadcrumbs,
   badge,
@@ -46,6 +49,11 @@ export default function PageHeader({
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="text-2xl font-bold tracking-tight text-foreground">{title}</h1>
+            {productSubtitle && (
+              <span className="inline-flex items-center rounded-md border border-border bg-muted/60 px-2 py-0.5 font-mono text-[11px] font-medium text-muted-foreground">
+                {productSubtitle}
+              </span>
+            )}
             {badge}
           </div>
           {subtitle && <p className="text-sm text-muted-foreground max-w-3xl">{subtitle}</p>}

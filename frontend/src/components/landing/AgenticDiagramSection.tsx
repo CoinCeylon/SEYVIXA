@@ -3,7 +3,7 @@ import { Logo } from '../common/Logo';
 
 export const AgenticDiagramSection: React.FC = () => {
   return (
-    <section id="diagram" className="w-full bg-[#FFFFFF] border-b border-[#E8E8EE] py-20 lg:py-28 relative text-center">
+    <section id="diagram" className="w-full bg-[#FFFFFF] border-b border-[#E8E8EE] py-14 sm:py-20 lg:py-28 relative text-center">
       
       {/* Embedded CSS for the animated dash connectors & loop ring mask */}
       <style>{`
@@ -39,32 +39,32 @@ export const AgenticDiagramSection: React.FC = () => {
         {/* Section Heading matching Cube.dev exactly */}
         <div className="max-w-3xl mx-auto space-y-4">
           <div className="text-[12px] font-mono uppercase text-[#707074] tracking-[0.1em] font-medium">
-            THE NEXT GENERATION OF BI
+            FOR SMALL HOTELS AND GUESTHOUSES
           </div>
           <h2 className="text-3xl sm:text-4xl lg:text-[44px] font-extrabold tracking-[-0.03em] text-[#111118] leading-[1.15]">
-            The business intelligence built for AI agents. <br />
-            And the humans they work with.
+            From request to receipt, <br />
+            the gateway checks every step.
           </h2>
           <p className="text-[17px] text-[#55555C] leading-[1.55] max-w-2xl mx-auto">
-            As AI agents become more autonomous, they run more operations and make more decisions without waiting for a person. SEYVIXA gives them governed, reliable business execution through MCP and APIs — so every decision is grounded in trusted context.
+            As AI agents become more autonomous, they source suppliers and execute purchases without waiting for manual checks. SEYVIXA enforces deterministic policies, Midnight ZK proofs, and Cardano escrow — so every decision stays under owner authority.
           </p>
         </div>
 
         {/* Eyebrow Label above Center Card */}
         <div className="text-[11px] font-mono uppercase text-[#707074] tracking-[0.12em] font-semibold -mb-4">
-          SEYVIXA AGENTIC BI
+          SEYVIXA TRUSTOS
         </div>
 
         {/* The Exact 5-Column Grid Layout from Cube.dev (minmax(200px,260px) 1fr 540px 1fr minmax(200px,260px)) */}
         <div className="w-full max-w-[1248px] grid grid-cols-1 lg:grid-cols-[minmax(220px,260px)_minmax(48px,1fr)_540px_minmax(48px,1fr)_minmax(220px,260px)] items-center gap-6 lg:gap-0 text-left">
           
-          {/* COLUMN 1: REQUESTS AND TRIGGERS */}
+          {/* COLUMN 1: REQUESTS */}
           <div className="flex flex-col gap-3 justify-center pb-0 lg:pb-10">
             <div className="text-[11px] font-mono uppercase tracking-[0.08em] text-[#707074] font-medium text-center mb-1">
-              REQUESTS AND TRIGGERS
+              REQUESTS
             </div>
 
-            {/* Card 1: Human request */}
+            {/* Card 1: Owner request */}
             <div className="flex flex-col justify-center min-h-[96px] p-4 bg-[#F8F8FC] border border-[#E8E8EE] rounded-xl hover:bg-white hover:border-[#D0CEF2] transition-colors">
               <div className="flex gap-2 text-[#111118] mb-1.5">
                 <svg className="w-5 h-5 text-[#707074]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
@@ -73,12 +73,12 @@ export const AgenticDiagramSection: React.FC = () => {
                 </svg>
               </div>
               <div className="flex flex-col">
-                <strong className="text-sm font-bold text-[#111118]">Human request</strong>
-                <small className="text-xs text-[#707074] mt-0.5">Question or instruction</small>
+                <strong className="text-sm font-bold text-[#111118]">Owner request</strong>
+                <small className="text-xs text-[#707074] mt-0.5">Procurement brief or approval</small>
               </div>
             </div>
 
-            {/* Card 2: Schedule or trigger */}
+            {/* Card 2: Supplier quote */}
             <div className="flex flex-col justify-center min-h-[96px] p-4 bg-[#F8F8FC] border border-[#E8E8EE] rounded-xl hover:bg-white hover:border-[#D0CEF2] transition-colors">
               <div className="flex gap-2 text-[#111118] mb-1.5">
                 <svg className="w-5 h-5 text-[#707074]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
@@ -87,8 +87,8 @@ export const AgenticDiagramSection: React.FC = () => {
                 </svg>
               </div>
               <div className="flex flex-col">
-                <strong className="text-sm font-bold text-[#111118]">Schedule or trigger</strong>
-                <small className="text-xs text-[#707074] mt-0.5">Routine check or data change</small>
+                <strong className="text-sm font-bold text-[#111118]">Policy or budget trigger</strong>
+                <small className="text-xs text-[#707074] mt-0.5">Spend cap or compliance check</small>
               </div>
             </div>
 
@@ -106,7 +106,7 @@ export const AgenticDiagramSection: React.FC = () => {
               </div>
               <div className="flex flex-col">
                 <strong className="text-sm font-bold text-[#111118]">Agent request</strong>
-                <small className="text-xs text-[#707074] mt-0.5">Claude, Codex, or a custom agent</small>
+                <small className="text-xs text-[#707074] mt-0.5">Procurement, Finance, or custom agent</small>
               </div>
             </div>
           </div>
@@ -121,7 +121,7 @@ export const AgenticDiagramSection: React.FC = () => {
           </div>
 
           {/* COLUMN 3: THE DARK AUTONOMOUS LOOP PANEL (540px wide, 520px high) */}
-          <div className="w-full h-[520px] bg-[#111118] text-white rounded-[24px] border border-[#2B2B3E] shadow-2xl flex flex-col items-center justify-between overflow-hidden relative">
+          <div className="agentic-loop-card w-full h-[520px] bg-[#111118] text-white rounded-[24px] border border-[#2B2B3E] shadow-2xl flex flex-col items-center justify-between overflow-hidden relative">
             
             {/* Top Badge Plate (Exact SVG Cutout from Cube.dev) */}
             <div className="relative flex-none w-[186px] h-[46px] -mt-px">
@@ -134,8 +134,8 @@ export const AgenticDiagramSection: React.FC = () => {
             </div>
 
             {/* Loop Area: 454px by 318px stage */}
-            <div className="relative flex flex-1 items-center justify-center w-full min-h-0">
-              <div className="relative w-[454px] h-[318px]">
+            <div className="relative flex flex-1 items-center justify-center w-full min-h-0 overflow-hidden">
+              <div className="agentic-loop-stage relative w-[454px] h-[318px] shrink-0">
                 
                 {/* 1. Loop Ring with Conic Gradient & Radial Mask */}
                 <div className="cube-loop-ring" />
@@ -184,44 +184,44 @@ export const AgenticDiagramSection: React.FC = () => {
                 </span>
 
                 {/* 4. Four Stage Labels */}
-                {/* North: Understand request */}
+                {/* North: Evaluate policy */}
                 <span className="absolute left-1/2 text-center text-xs font-semibold text-white tracking-tight" style={{ top: 'calc(50% - 152px)', width: '180px', transform: 'translateX(-50%)' }}>
-                  Understand request
+                  Evaluate policy
                 </span>
 
-                {/* East: Work on data model */}
+                {/* East: Verify ZK & quotes */}
                 <span className="absolute text-left text-xs font-semibold text-white tracking-tight leading-snug" style={{ top: 'calc(50% - 18px)', left: 'calc(50% + 146px)', width: '90px' }}>
-                  Work on <br /> data model
+                  Verify ZK <br /> &amp; quotes
                 </span>
 
-                {/* South: Run analysis */}
+                {/* South: Settle escrow */}
                 <span className="absolute left-1/2 text-center text-xs font-semibold text-white tracking-tight" style={{ top: 'calc(50% + 136px)', width: '180px', transform: 'translateX(-50%)' }}>
-                  Run analysis
+                  Settle escrow
                 </span>
 
-                {/* West: Produce result */}
+                {/* West: Issue receipt */}
                 <span className="absolute text-right text-xs font-semibold text-white tracking-tight leading-snug" style={{ top: 'calc(50% - 18px)', right: 'calc(50% + 146px)', width: '90px' }}>
-                  Produce <br /> result
+                  Issue <br /> receipt
                 </span>
 
-                {/* 5. Center Title: Autonomous loop */}
+                {/* 5. Center Title: Governed loop */}
                 <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[152px] text-center font-medium text-lg leading-tight text-[#C4B5FD]">
-                  Autonomous <br /> loop
+                  Governed <br /> loop
                 </div>
 
               </div>
             </div>
 
-            {/* Bottom 3 White Pills: Semantic model | Business context | Governance + permissions */}
-            <div className="w-full flex gap-2 px-5 pb-5 flex-none">
-              <span className="flex-1 flex items-center justify-center py-2.5 px-2 bg-white text-[#111118] text-xs font-semibold rounded-xl text-center leading-tight shadow-xs">
-                Semantic model
+            {/* Bottom 3 White Pills: Policy gateway | Midnight ZK | Cardano escrow */}
+            <div className="w-full flex gap-1.5 sm:gap-2 px-3 sm:px-5 pb-4 sm:pb-5 flex-none">
+              <span className="flex-1 flex items-center justify-center py-2 sm:py-2.5 px-1.5 sm:px-2 bg-white text-[#111118] text-[11px] sm:text-xs font-semibold rounded-xl text-center leading-tight shadow-xs">
+                Policy gateway
               </span>
-              <span className="flex-1 flex items-center justify-center py-2.5 px-2 bg-white text-[#111118] text-xs font-semibold rounded-xl text-center leading-tight shadow-xs">
-                Business context
+              <span className="flex-1 flex items-center justify-center py-2 sm:py-2.5 px-1.5 sm:px-2 bg-white text-[#111118] text-[11px] sm:text-xs font-semibold rounded-xl text-center leading-tight shadow-xs">
+                Midnight ZK
               </span>
-              <span className="flex-1 flex items-center justify-center py-2.5 px-2 bg-white text-[#111118] text-xs font-semibold rounded-xl text-center leading-tight shadow-xs">
-                Governance + permissions
+              <span className="flex-1 flex items-center justify-center py-2 sm:py-2.5 px-1.5 sm:px-2 bg-white text-[#111118] text-[11px] sm:text-xs font-semibold rounded-xl text-center leading-tight shadow-xs">
+                Cardano escrow
               </span>
             </div>
 
@@ -255,8 +255,8 @@ export const AgenticDiagramSection: React.FC = () => {
                   </svg>
                 </div>
                 <div className="flex flex-col">
-                  <strong className="text-sm font-bold text-[#111118]">Charts, reports, dashboards</strong>
-                  <small className="text-xs text-[#707074] mt-0.5">Analytics content ready to use</small>
+                  <strong className="text-sm font-bold text-[#111118]">Approvals, audits, receipts</strong>
+                  <small className="text-xs text-[#707074] mt-0.5">Ed25519 signed proof ready to verify</small>
                 </div>
               </div>
             </div>
@@ -275,8 +275,8 @@ export const AgenticDiagramSection: React.FC = () => {
                   </svg>
                 </div>
                 <div className="flex flex-col">
-                  <strong className="text-sm font-bold text-[#111118]">Governed data and analysis</strong>
-                  <small className="text-xs text-[#707074] mt-0.5">Structured results for the next operation</small>
+                  <strong className="text-sm font-bold text-[#111118]">Scoped tickets &amp; execution</strong>
+                  <small className="text-xs text-[#707074] mt-0.5">Verified outputs for the next step</small>
                 </div>
               </div>
             </div>

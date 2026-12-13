@@ -42,7 +42,7 @@ const ED25519_SPKI_PREFIX = Buffer.from("302a300506032b6570032100", "hex");
 const HEX_64_RE = /^[0-9a-f]{64}$/;
 const EVEN_LOWER_HEX_RE = /^([0-9a-f]{2})+$/;
 const APPROVAL_DOMAIN_TAG = "seyvixa-approval-v1";
-// D85 fee cap (services/chain DEFAULT_MAX_FEE_LOVELACE): the most a refund may fall short of locked_lovelace.
+// D85 fee cap (services/chain DEFAULT_MAX_FEE_LOVELACE): sanity upper bound on a refund tx fee.
 const REFUND_FEE_ALLOWANCE_CAP_LOVELACE = 5_000_000n;
 export const FALLBACK_APPROVAL_LABEL = "approval key not bound to escrow buyer key (fallback)";
 export const FALLBACK_CHECK2_STATUS = "pass (fallback: approval key not bound to escrow buyer key)" as const;
@@ -957,12 +957,12 @@ export async function verifyReceipt(
           (o) => extractTestnetPaymentKeyHash(o.address) === lockDatum!.buyer,
         );
         const paysBuyer = buyerOutputs.length > 0;
-        // F6: the escrow validator only requires a positive payment to the buyer on Refund, so bound the amount here.
-        // Allowance = reported tx fee when it is within the D85 cap, else the cap (fail closed on a larger fee).
-        const reportedFee = refLookup.details.feeLovelace ?? null;
-        const feeAllowance = reportedFee !== null && reportedFee <= REFUND_FEE_ALLOWANCE_CAP_LOVELACE ? reportedFee : REFUND_FEE_ALLOWANCE_CAP_LOVELACE;
+        // F6: the escrow validator only requires a positive payment to the buyer on Refund, so bound the amount here
+        // with the REAL fee of the refund tx (no exemption for small locks). A missing fee is UNVERIFIABLE (fail
+        // closed); a fee above the D85 cap is a sanity failure.
+        const actualFee = refLookup.details.feeLovelace ?? null;
         const lockedLovelace = BigInt(receipt.chain.locked_lovelace);
-        const requiredToBuyer = lockedLovelace > feeAllowance ? lockedLovelace - feeAllowance : 0n;
+        const requiredToBuyer = actualFee !== null && lockedLovelace > actualFee ? lockedLovelace - actualFee : 0n;
         const paidToBuyer = buyerOutputs.reduce((sum, o) => sum + o.lovelace, 0n);
         const signedByBuyer = refLookup.details.requiredSigners.includes(lockDatum.buyer);
         const afterDeadline =
@@ -983,13 +983,6 @@ export async function verifyReceipt(
             status: "fail",
             message: "Refund transaction has no output paying the buyer key hash.",
           };
-        } else if (paidToBuyer < requiredToBuyer) {
-          check5 = {
-            check: 5,
-            name: "Settlement",
-            status: "fail",
-            message: `Refund transaction pays the buyer ${paidToBuyer} lovelace, less than locked_lovelace minus the fee allowance (${requiredToBuyer}).`,
-          };
         } else if (!signedByBuyer) {
           check5 = {
             check: 5,
@@ -1004,12 +997,33 @@ export async function verifyReceipt(
             status: "fail",
             message: "Refund transaction validity range does not start strictly after refund_deadline.",
           };
+        } else if (actualFee === null) {
+          check5 = {
+            check: 5,
+            name: "Settlement",
+            status: "unverifiable",
+            message: "Chain indexer did not report the refund transaction fee, so the refund amount cannot be checked.",
+          };
+        } else if (actualFee > REFUND_FEE_ALLOWANCE_CAP_LOVELACE) {
+          check5 = {
+            check: 5,
+            name: "Settlement",
+            status: "fail",
+            message: `Refund transaction fee ${actualFee} lovelace exceeds the ${REFUND_FEE_ALLOWANCE_CAP_LOVELACE} lovelace D85 fee cap.`,
+          };
+        } else if (paidToBuyer < requiredToBuyer) {
+          check5 = {
+            check: 5,
+            name: "Settlement",
+            status: "fail",
+            message: `Refund transaction pays the buyer ${paidToBuyer} lovelace, less than locked_lovelace minus the real fee (${requiredToBuyer}).`,
+          };
         } else {
           check5 = {
             check: 5,
             name: "Settlement",
             status: "pass",
-            message: "Refund tx confirmed, spends escrow_utxo_ref, pays buyer at least locked_lovelace minus the fee allowance after refund_deadline, and includes buyer required signer.",
+            message: "Refund tx confirmed, spends escrow_utxo_ref, pays buyer at least locked_lovelace minus the real fee after refund_deadline, and includes buyer required signer.",
           };
         }
       }

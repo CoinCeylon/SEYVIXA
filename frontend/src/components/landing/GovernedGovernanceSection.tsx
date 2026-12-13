@@ -1,67 +1,70 @@
 import React, { useState } from 'react';
 import { consoleUrl } from '../../lib/console';
 import { ArrowRight } from 'lucide-react';
-import { Link } from 'react-router-dom';
 
 export const GovernedGovernanceSection: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'chat' | 'workbooks' | 'dashboards' | 'tools'>('chat');
+  const [activeTab, setActiveTab] = useState<'sourcex' | 'quoteshield' | 'midnight' | 'cardano'>('sourcex');
 
   const tabs = [
-    { 
-      id: 'chat', 
-      label: 'Analytics Chat',
-      image: 'https://static.cube.dev/website-v2/home-v2/analytics-chat.jpg',
-      title: 'Natural-language analytics, grounded in your model.',
-      desc: "Ask questions in plain English. SEYVIXA's Analytics Chat builds queries against your semantic model — so answers are accurate, governed, and the same regardless of who asks.",
+    {
+      id: 'sourcex',
+      label: 'SourceX AI',
+      image: '/covers/tab-sourcex.png',
+      href: '/workspace' as const,
+      title: 'Live supplier discovery, defended against injection.',
+      desc: "Search real Sri Lankan suppliers in plain English. SEYVIXA's SourceX AI extracts structured quotes while stripping prompt injections before any agent acts.",
       bullets: [
-        'Answers grounded in your semantic definitions',
-        'Same answer wherever it\'s asked',
-        'Governance flows through end to end'
+        'Live web supplier discovery with Gemini extraction',
+        'Automatic prompt-injection and spoofing defense',
+        'Owner-scoped supplier candidates ready for review',
       ],
-      linkText: 'Learn more about Analytics Chat'
+      linkText: 'Learn more about SourceX AI',
     },
-    { 
-      id: 'workbooks', 
-      label: 'Workbooks',
-      image: 'https://static.cube.dev/website-v2/home-v2/workbooks.jpg',
-      title: 'Collaborative workbooks with verified data context.',
-      desc: 'Explore, branch, and audit queries in visual workbooks. Data models and business metrics stay centrally defined and cryptographically version-controlled.',
+    {
+      id: 'quoteshield',
+      label: 'QuoteShield',
+      image: '/covers/tab-quoteshield.png',
+      href: '/trust' as const,
+      title: 'Cryptographic quote verification and anomaly scoring.',
+      desc: 'Inspect every supplier quotation before funds are reserved. QuoteShield verifies Ed25519 supplier signatures and flags unsigned or tampered revisions automatically.',
       bullets: [
-        'Interactive workbook canvas for teams',
-        'Instant lineage and dependency trees',
-        'Direct export to BI and automated agent pipelines'
+        'Ed25519 signature verification per supplier quote',
+        'Automatic tamper detection and risk scoring',
+        'Side-by-side comparison grounded in policy rules',
       ],
-      linkText: 'Learn more about Workbooks'
+      linkText: 'Learn more about QuoteShield',
     },
-    { 
-      id: 'dashboards', 
-      label: 'Dashboards',
-      image: 'https://static.cube.dev/website-v2/home-v2/dashboards.jpg',
-      title: 'Real-time governed dashboards for teams and agents.',
-      desc: 'Deliver live dashboards that combine human analytics with autonomous agent triggers. Every widget is bound to non-tamperable metric definitions.',
+    {
+      id: 'midnight',
+      label: 'Midnight ZK',
+      image: '/covers/tab-midnight.png',
+      href: '/trust' as const,
+      title: 'Zero-knowledge supplier compliance without data leaks.',
+      desc: 'Check that a supplier is eligible using a Midnight proof, without exposing private credentials. Check the Level label in the app for what is live and what is simulated.',
       bullets: [
-        'Sub-second query cache with Cube Store',
-        'Multi-tenant role-based row security',
-        'Automated alerts triggered on metric anomalies'
+        'Selective disclosure powered by Midnight Compact',
+        'Honest verification status tracked per procurement',
+        'Eligibility result linked to the receipt',
       ],
-      linkText: 'Learn more about Dashboards'
+      linkText: 'Learn more about Midnight ZK',
     },
-    { 
-      id: 'tools', 
-      label: 'AI in your tools',
-      image: 'https://static.cube.dev/website-v2/home-v2/integrations.jpg',
-      title: 'Connect AI agents and tools via Model Context Protocol.',
-      desc: 'Bring governed semantic context directly to Claude, ChatGPT, Cursor, and custom autonomous agents without building custom connectors.',
+    {
+      id: 'cardano',
+      label: 'Cardano Escrow',
+      image: '/covers/tab-cardano.png',
+      href: '/settlement' as const,
+      title: 'Owner-signed Aiken escrow and verifiable receipts.',
+      desc: 'Lock test ADA into a buyer-controlled prototype Cardano Preprod escrow via a CIP-30 wallet, release on acceptance, and get an Ed25519-signed receipt.',
       bullets: [
-        'Native MCP server out of the box',
-        'Universal REST, GraphQL and SQL APIs',
-        'Seamless integration with your existing BI stack'
+        'CIP-30 browser wallet signing',
+        'On-chain Aiken datum lock, release, and refund',
+        'Tamper-evident Ed25519 receipt with 6-point check',
       ],
-      linkText: 'Learn more about AI in your tools'
+      linkText: 'Learn more about Cardano Escrow',
     },
   ];
 
-  const currentTab = tabs.find(t => t.id === activeTab) || tabs[0];
+  const currentTab = tabs.find((t) => t.id === activeTab) || tabs[0];
 
   const partnerLogos = [
     { name: 'WiX', src: 'https://static.cube.dev/companies/wix-dark.svg', height: 'h-6' },
@@ -73,30 +76,30 @@ export const GovernedGovernanceSection: React.FC = () => {
   ];
 
   return (
-    <section className="w-full bg-[#FFFFFF] border-b border-[#E8E8EE] py-20 lg:py-28 text-center">
+    <section className="w-full bg-[#FFFFFF] border-b border-[#E8E8EE] py-14 sm:py-20 lg:py-28 text-center">
       <div className="max-w-[1296px] mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
-        
-        {/* Section Heading matching Screenshot 4 */}
+
+        {/* Section Heading */}
         <div className="max-w-3xl mx-auto space-y-3">
           <div className="text-[12px] font-mono uppercase text-[#707074] tracking-[0.1em] font-medium">
-            BUSINESS INTELLIGENCE
+            AGENT GOVERNANCE
           </div>
           <h2 className="text-3xl sm:text-4xl lg:text-[44px] font-extrabold tracking-[-0.03em] text-[#111118] leading-[1.15]">
-            Governed AI-native BI for your data team. <br />
+            Governed AI-native trust for your procurement team. <br />
             <span className="text-[#55555C] font-normal">
-              Cube's semantic layer keeps your definitions consistent across every surface.
+              SEYVIXA's authority layer keeps your policies consistent across every surface.
             </span>
           </h2>
         </div>
 
-        {/* Pill Tab Switcher (Matching Cube.dev exact pill tabs) */}
-        <div className="inline-flex items-center gap-1 p-1 bg-[#F1F5F9] rounded-xl border border-[#E2E8F0] shadow-xs">
+        {/* Pill Tab Switcher */}
+        <div className="inline-flex flex-wrap justify-center items-center gap-1 p-1 bg-[#F1F5F9] rounded-xl border border-[#E2E8F0] shadow-xs max-w-full">
           {tabs.map((tab) => (
             <button
               key={tab.id}
-              onClick={() => setActiveTab(tab.id as any)}
+              onClick={() => setActiveTab(tab.id as 'sourcex' | 'quoteshield' | 'midnight' | 'cardano')}
               className={`
-                px-5 py-2 text-xs font-semibold rounded-lg transition-all
+                px-3.5 sm:px-5 py-2 text-xs font-semibold rounded-lg transition-all cursor-pointer
                 ${activeTab === tab.id
                   ? 'bg-white text-[#111118] shadow-sm'
                   : 'text-[#707074] hover:text-[#111118]'
@@ -108,9 +111,9 @@ export const GovernedGovernanceSection: React.FC = () => {
           ))}
         </div>
 
-        {/* Tab Content: Two Columns matching Screenshot 4 */}
+        {/* Tab Content: Two Columns */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center text-left pt-4">
-          
+
           {/* Left Column (5 cols) */}
           <div className="lg:col-span-5 space-y-5">
             <h3 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#111118]">
@@ -132,8 +135,8 @@ export const GovernedGovernanceSection: React.FC = () => {
             </ul>
 
             <div className="pt-2">
-              <a 
-                href={consoleUrl("/trust")} 
+              <a
+                href={consoleUrl(currentTab.href)}
                 className="inline-flex items-center gap-1.5 text-xs font-bold text-[#111118] hover:text-[#61308C] transition-colors"
               >
                 <span>{currentTab.linkText}</span>
@@ -142,7 +145,7 @@ export const GovernedGovernanceSection: React.FC = () => {
             </div>
           </div>
 
-          {/* Right Column: Exact High-Res Tab Image from Cube.dev Screenshot 4 */}
+          {/* Right Column: Studio-Framed SEYVIXA Product Preview */}
           <div className="lg:col-span-7 flex items-center justify-center">
             <div className="w-full rounded-2xl overflow-hidden border border-[#E8E8EE] shadow-card bg-[#F8F8FC]">
               <img
@@ -156,7 +159,7 @@ export const GovernedGovernanceSection: React.FC = () => {
 
         </div>
 
-        {/* Bottom Brands Row (Exact element from Screenshot 4) */}
+        {/* Bottom Brands Row */}
         <div className="pt-8 flex flex-wrap items-center justify-between gap-8 opacity-85 hover:opacity-100 transition-opacity">
           {partnerLogos.map((logo) => (
             <img

@@ -33,20 +33,29 @@ export default function SuppliersPage() {
   const prov = deriveProvenanceFromSourceXRun(latestRun);
 
   return (
-    <main className="p-6">
+    <main className="p-4 sm:p-6">
       <div className="mx-auto max-w-[1200px] space-y-6">
         <PageHeader
           title="Suppliers"
-          subtitle="Discovered suppliers and evidence records for the active procurement, powered by SourceX AI."
-          breadcrumbs={[{ label: 'Main Workspace' }, { label: 'Suppliers' }]}
+          productSubtitle="SourceX AI"
+          subtitle="Find candidate suppliers and inspect evidence records. Discovered suppliers are never automatically verified."
+          breadcrumbs={[{ label: 'Workflow', href: '/overview' }, { label: 'Suppliers' }]}
           badge={<DataProvenanceBadge state={prov.state} timestamp={prov.timestamp} />}
           actions={
-            <Link
-              href="/ai/sourcex"
-              className="rounded-md bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground hover:bg-primary/90"
-            >
-              Open SourceX AI Workspace →
-            </Link>
+            <>
+              <Link
+                href="/ai/sourcex"
+                className="rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted"
+              >
+                Discovery workspace
+              </Link>
+              <Link
+                href="/quotations"
+                className="rounded-md bg-brand px-3 py-1.5 text-xs font-semibold text-brand-on hover:bg-brand-hover"
+              >
+                Next: Quotations →
+              </Link>
+            </>
           }
         />
 

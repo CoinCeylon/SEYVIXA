@@ -6,6 +6,8 @@ packages:
   - "contracts/*"
 allowBuilds:
   chacha-native: false
+  "@firebase/util": false
+  protobufjs: false
 overrides:
   undici: ">=6.29.1 <7"
   ip-address: ">=10.7.4 <11"

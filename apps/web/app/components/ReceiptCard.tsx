@@ -801,29 +801,37 @@ export default function ReceiptCard({
           </div>
 
           {/* Independent Zero-Trust CLI Verifier Panel */}
-          <div className="sx-no-print rounded-xl border border-border bg-card p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+          {/* Standalone CLI Verification — collapsed by default for clean business UX, expandable for judges/auditors */}
+          <details className="sx-no-print rounded-xl border border-border bg-card p-4">
+            <summary className="cursor-pointer list-none flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="text-xs font-bold uppercase tracking-wider text-foreground">
-                  Independent Verification (Standalone CLI)
-                </h3>
+                <span className="text-xs font-bold uppercase tracking-wider text-foreground">
+                  Independent CLI Verification (for Auditors &amp; Judges)
+                </span>
                 <p className="mt-0.5 text-xs text-muted-foreground">
-                  Run this yourself; the UI did not run it. Checks the downloaded JSON directly against Cardano Preprod with zero API or database access.
+                  Run this yourself; the UI did not run it. Checks the downloaded JSON directly against Cardano Preprod with zero server access.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => copyText('cli', cliCommand)}
-                aria-label="Copy independent verifier CLI command"
-                className="rounded-md border border-border bg-background px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-muted focus:outline-none focus:ring-2 focus:ring-[var(--sx-brand)]"
-              >
-                {copiedField === 'cli' ? 'Copied command' : 'Copy verify command'}
-              </button>
+              <span className="rounded border border-border bg-background px-2.5 py-1 text-[11px] font-medium text-muted-foreground">
+                Show CLI command
+              </span>
+            </summary>
+            <div className="mt-3 pt-3 border-t border-border space-y-2.5">
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => copyText('cli', cliCommand)}
+                  aria-label="Copy independent verifier CLI command"
+                  className="rounded-md border border-border bg-background px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-muted focus:outline-none focus:ring-2 focus:ring-[var(--sx-brand)]"
+                >
+                  {copiedField === 'cli' ? 'Copied command' : 'Copy verify command'}
+                </button>
+              </div>
+              <pre className="overflow-x-auto rounded-lg bg-[#18181b] p-3 font-mono text-[11px] leading-relaxed text-[#f4f4f5]">
+                <code>{cliCommand}</code>
+              </pre>
             </div>
-            <pre className="mt-3 overflow-x-auto rounded-lg bg-[#18181b] p-3 font-mono text-[11px] leading-relaxed text-[#f4f4f5]">
-              <code>{cliCommand}</code>
-            </pre>
-          </div>
+          </details>
         </section>
       </div>
     </div>

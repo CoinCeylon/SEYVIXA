@@ -6,7 +6,7 @@ import { readdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import pg from "pg";
-import { createBudgetGuard, createGetBudget } from "@seyvixa/budget";
+import { createBudgetGuard, createGetBudget, parseOwnerLimitsFromEnv } from "@seyvixa/budget";
 import { BlockfrostProvider, getTxStatus, submitTx } from "@seyvixa/chain";
 import { buildApp } from "./app.ts";
 import { reconcileOpenActions, type ChainPort, type SettlementSucceededHook } from "./chain-actions.ts";
@@ -18,20 +18,39 @@ import { createActionTwinGeminiExplainer } from "./action-twin-ai.ts";
 import { poolTransaction } from "./pool-transaction.ts";
 import { ensureSettlementReceipts } from "./receipts.ts";
 import { createMidnightPreviewVerifier } from "./supplier-verify.ts";
+import { loadCompiledMidnightLedgerDecoder } from "./midnight-ledger-decoder.ts";
 
 const config = loadApiConfig(process.env);
-const pool = new pg.Pool({ connectionString: config.databaseUrl });
+const pool = new pg.Pool({
+  connectionString: config.databaseUrl,
+  max: 15,
+  idleTimeoutMillis: 30_000,
+  connectionTimeoutMillis: 20_000,
+});
+pool.on("error", (err) => {
+  // Prevent unhandled idle pooler socket resets (e.g. Supabase Session Pooler) from crashing the API process.
+  console.error("Postgres pool idle client error:", err.message);
+});
 
 // Every migration file must be recorded in schema_migrations (scripts/migrate.mjs). Applying them is a separate step.
 const migrationsDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "migrations");
 const files = (await readdir(migrationsDir)).filter((name) => name.endsWith(".sql")).sort();
-let applied: { rows: Record<string, unknown>[] };
-try {
-  applied = await pool.query("SELECT filename FROM schema_migrations");
-} catch (error) {
-  // Either the database is unreachable or schema_migrations does not exist yet. Say which, without the connection string.
-  const code = (error as { code?: string }).code;
-  throw new Error(code === "42P01" ? "database migrations are not applied (no schema_migrations table); run: pnpm migrate" : `cannot reach the database (${code ?? "no error code"})`);
+let applied!: { rows: Record<string, unknown>[] };
+for (let attempt = 1; attempt <= 3; attempt++) {
+  try {
+    applied = await pool.query("SELECT filename FROM schema_migrations");
+    break;
+  } catch (error) {
+    const code = (error as { code?: string }).code;
+    if (code === "42P01") {
+      throw new Error("database migrations are not applied (no schema_migrations table); run: pnpm migrate");
+    }
+    if (attempt < 3 && (code === "ECONNRESET" || code === "ETIMEDOUT" || code === "EAI_AGAIN")) {
+      await new Promise((r) => setTimeout(r, 1000 * attempt));
+      continue;
+    }
+    throw new Error(`cannot reach the database (${code ?? "no error code"})`);
+  }
 }
 const appliedNames = new Set(applied.rows.map((row) => String(row.filename)));
 const missing = files.filter((name) => !appliedNames.has(name));
@@ -43,7 +62,14 @@ const provider = new BlockfrostProvider(config.chain.projectId);
 // The chain port is the only chain edge of execute. submitTx checks that the provider returns the transaction id
 // that the signed bytes hash to.
 const chain: ChainPort = {
-  submitTx: async (signedTx) => (await submitTx(signedTx, { submitter: provider })).txHash,
+  submitTx: async (signedTx) => {
+    try {
+      return (await submitTx(signedTx, { submitter: provider })).txHash;
+    } catch (err) {
+      console.error("[seyvixa] Cardano submitTx error:", err instanceof Error ? err.message : String(err));
+      throw err;
+    }
+  },
   getTxStatus: (txId) => getTxStatus(txId, { config: config.chain }),
 };
 
@@ -62,19 +88,33 @@ const midnightRequireLivePreview = process.env.MIDNIGHT_REQUIRE_LIVE_PREVIEW?.tr
 // Degraded, explicit opt-in to the pre-hardening substring scan of opaque Midnight contract state.
 // Default OFF: without a compiled-contract ledger decoder the Preview verifier fails closed (Level 2).
 const midnightAllowLegacyOpaqueScan = process.env.MIDNIGHT_ALLOW_LEGACY_OPAQUE_STATE_SCAN?.trim() === "true";
+if (midnightAllowLegacyOpaqueScan && process.env.NODE_ENV === "production") {
+  throw new Error("MIDNIGHT_ALLOW_LEGACY_OPAQUE_STATE_SCAN=true is refused when NODE_ENV=production (substring matching is not exact decoding).");
+}
 if (midnightAllowLegacyOpaqueScan) {
   console.warn("[seyvixa] MIDNIGHT_ALLOW_LEGACY_OPAQUE_STATE_SCAN=true: Midnight state is matched by substring (DEGRADED, not exact decoding).");
+}
+const midnightLedgerDecoder =
+  midnightIndexerUrl.length > 0 && midnightContractAddress.length > 0
+    ? await loadCompiledMidnightLedgerDecoder()
+    : undefined;
+if (midnightLedgerDecoder) {
+  console.info("[seyvixa] Midnight compiled Compact ledger decoder loaded (Level 1 exact state verification enabled).");
 }
 const midnightVerifier =
   midnightIndexerUrl.length > 0 && midnightContractAddress.length > 0
     ? createMidnightPreviewVerifier({
         indexerUrl: midnightIndexerUrl,
         contractAddress: midnightContractAddress,
+        ledgerDecoder: midnightLedgerDecoder,
         allowLegacyOpaqueSubstringScan: midnightAllowLegacyOpaqueScan,
       })
     : undefined;
 
-const budget = createBudgetGuard(transaction);
+// 1C: optional owner-level monthly / per-transaction limits from the environment (label OWNER_CONFIGURED). A malformed
+// value throws here, so the gateway refuses to start instead of running unlimited by mistake. Unset = no owner limit.
+const ownerLimits = parseOwnerLimitsFromEnv(process.env);
+const budget = createBudgetGuard(transaction, { ownerLimits });
 const app = buildApp({
   db: pool,
   ownerLogin: config.ownerLogin,

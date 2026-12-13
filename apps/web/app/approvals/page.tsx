@@ -31,24 +31,32 @@ export default function ApprovalsPage() {
   const activeQuoteId = selectedQuoteId || detail?.quotes[0]?.id || '';
 
   return (
-    <main className="p-6">
+    <main className="p-4 sm:p-6">
       <div className="mx-auto max-w-[1200px] space-y-6">
         <PageHeader
-          title="Owner Approvals"
-          subtitle="Explicit owner authorization of exact stored actions prior to Policy Gateway execution."
-          breadcrumbs={[{ label: 'Main Workspace' }, { label: 'Approvals' }]}
+          title="Approvals"
+          subtitle="Review the exact purchase action and sign with your Cardano wallet before locking buyer-controlled prototype escrow."
+          breadcrumbs={[{ label: 'Workflow', href: '/overview' }, { label: 'Approvals' }]}
           badge={
             <DataProvenanceBadge
               state={!detail ? 'UNAVAILABLE' : source === 'api' ? 'DETERMINISTIC FALLBACK' : 'CACHED'}
             />
           }
           actions={
-            <Link
-              href="/trust"
-              className="rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted"
-            >
-              Full Trust Centre →
-            </Link>
+            <>
+              <Link
+                href="/trust"
+                className="rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted"
+              >
+                Policy &amp; grants
+              </Link>
+              <Link
+                href="/settlement"
+                className="rounded-md bg-brand px-3 py-1.5 text-xs font-semibold text-brand-on hover:bg-brand-hover"
+              >
+                Next: Escrow &amp; Settlement →
+              </Link>
+            </>
           }
         />
 

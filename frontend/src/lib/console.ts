@@ -4,6 +4,8 @@
 const CONSOLE_ORIGIN: string =
   (import.meta.env.VITE_CONSOLE_URL as string | undefined) ?? 'http://localhost:3000';
 
-export function consoleUrl(path: '/workspace' | '/trust' | '/settlement'): string {
+export function consoleUrl(
+  path: '/workspace' | '/trust' | '/settlement' | '/login' | '/login?mode=signup',
+): string {
   return `${CONSOLE_ORIGIN.replace(/\/$/, '')}${path}`;
 }

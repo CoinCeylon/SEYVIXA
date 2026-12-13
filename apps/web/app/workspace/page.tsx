@@ -11,6 +11,7 @@ import IntentGuardPanel from '../components/IntentGuardPanel';
 import SourceXPanel from '../components/SourceXPanel';
 import WorkflowPanel from '../components/WorkflowPanel';
 import DemoModeGuide from '../components/DemoModeGuide';
+import ProcurementSelector from '../components/ui/ProcurementSelector';
 import { WorkspaceData } from '../components/QuoteTable';
 import {
   fetchProcurementWithFallback,
@@ -43,11 +44,15 @@ function WorkspacePageInner() {
         setActiveProcurementId(DEFAULT_PROCUREMENT_ID);
         return;
       }
-      setProcurementDetail(res.data);
-      setDataSource(res.source);
-      if (res.source === 'mock' && res.error) {
-        setError(`Gateway API offline or unreachable (${res.error}). Displaying local mock fixtures.`);
+      if (res.source !== 'api') {
+        // Never render hardcoded mock fixtures in the live UI — only real database data.
+        setProcurementDetail(null);
+        setDataSource(null);
+        setError(res.error ?? 'Could not reach the database gateway.');
+        return;
       }
+      setProcurementDetail(res.data);
+      setDataSource('api');
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       setError(`Failed to load procurement: ${msg}`);
@@ -100,7 +105,7 @@ function WorkspacePageInner() {
   };
 
   return (
-    <main className="p-6">
+    <main className="p-4 sm:p-6">
       <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-6">
         {/* a) Stitch Header Row */}
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -173,6 +178,18 @@ function WorkspacePageInner() {
             </button>
           </div>
         </div>
+
+        <ProcurementSelector
+          procurementId={activeProcurementId}
+          onSelect={(id) => {
+            const nextId = id || DEFAULT_PROCUREMENT_ID;
+            window.sessionStorage.setItem('seyvixa-procurement-id', nextId);
+            setActiveProcurementId(nextId);
+          }}
+          onClear={handleResetToDemoProcurement}
+          onRefresh={() => loadProcurement(activeProcurementId)}
+          loading={isLoading}
+        />
 
         <DemoModeGuide />
 

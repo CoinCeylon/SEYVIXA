@@ -1,7 +1,6 @@
 import React from 'react';
 import { consoleUrl } from '../../lib/console';
-import { ArrowRight } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { ShieldCheck } from 'lucide-react';
 
 export const FinalCta: React.FC = () => {
   return (
@@ -10,13 +9,13 @@ export const FinalCta: React.FC = () => {
         
         {/* Title: Matching Screenshot exactly */}
         <h2 className="text-4xl sm:text-5xl lg:text-[54px] font-extrabold tracking-[-0.03em] text-white">
-          Get started with SEYVIXA
+          Try the guesthouse purchase flow
         </h2>
 
         {/* Action Buttons: Matching Screenshot exactly */}
         <div className="flex flex-wrap items-center justify-center gap-3">
           <a 
-            href={consoleUrl("/workspace")} 
+            href={consoleUrl("/login?mode=signup")} 
             className="px-5 py-2.5 bg-white text-[#111118] rounded-lg text-sm font-semibold hover:bg-[#F0F0F5] transition-all shadow-xs"
           >
             Get started
@@ -25,7 +24,7 @@ export const FinalCta: React.FC = () => {
             href="#diagram" 
             className="px-5 py-2.5 bg-[#161722] text-white border border-[#2B2B3E] rounded-lg text-sm font-semibold hover:bg-[#1E1F2E] hover:border-[#3D3E52] transition-all"
           >
-            Request a demo
+            See how it works
           </a>
         </div>
 
@@ -34,7 +33,7 @@ export const FinalCta: React.FC = () => {
           
           {/* Card 1: GitHub / Issues */}
           <a
-            href="https://github.com"
+            href="https://github.com/CoinCeylon/SEYVIXA"
             target="_blank"
             rel="noopener noreferrer"
             className="p-5 sm:p-6 rounded-2xl bg-[#14151F] border border-[#232432] hover:border-[#3D3E52] transition-all flex items-center gap-4 text-left group"
@@ -46,33 +45,28 @@ export const FinalCta: React.FC = () => {
             </div>
             <div>
               <h3 className="text-sm sm:text-base font-semibold text-white group-hover:text-[#9B8CFF] transition-colors">
-                Check the issues
+                Read the code
               </h3>
               <p className="text-xs sm:text-sm text-[#8E8E9E] mt-0.5 font-sans">
-                Open trust protocol & smart contracts on GitHub
+                Gateway, escrow contract and receipt verifier on GitHub
               </p>
             </div>
           </a>
 
           {/* Card 2: Slack / Discord Community */}
           <a
-            href="https://slack.com"
-            target="_blank"
-            rel="noopener noreferrer"
+            href={consoleUrl("/trust")}
             className="p-5 sm:p-6 rounded-2xl bg-[#14151F] border border-[#232432] hover:border-[#3D3E52] transition-all flex items-center gap-4 text-left group"
           >
             <div className="shrink-0 text-white">
-              {/* White Slack Logo matching screenshot */}
-              <svg className="w-8 h-8 fill-white" viewBox="0 0 24 24">
-                <path d="M5.042 15.165a2.528 2.528 0 0 1-2.52 2.523A2.528 2.528 0 0 1 0 15.165a2.527 2.527 0 0 1 2.522-2.52h2.52v2.52zM6.313 15.165a2.527 2.527 0 0 1 2.521-2.52 2.527 2.527 0 0 1 2.521 2.52v6.313A2.528 2.528 0 0 1 8.834 24a2.528 2.528 0 0 1-2.521-2.522v-6.313zM8.834 5.042a2.528 2.528 0 0 1-2.521-2.52A2.528 2.528 0 0 1 8.834 0a2.528 2.528 0 0 1 2.521 2.522v2.52H8.834zM8.834 6.313a2.528 2.528 0 0 1 2.521 2.521 2.528 2.528 0 0 1-2.521 2.521H2.522A2.528 2.528 0 0 1 0 8.834a2.528 2.528 0 0 1 2.522-2.521h6.312zM18.956 8.834a2.528 2.528 0 0 1 2.522-2.521A2.528 2.528 0 0 1 24 8.834a2.528 2.528 0 0 1-2.522 2.521h-2.522V8.834zM17.688 8.834a2.528 2.528 0 0 1-2.523 2.521 2.527 2.527 0 0 1-2.52-2.521V2.522A2.527 2.527 0 0 1 15.165 0a2.528 2.528 0 0 1 2.523 2.522v6.312zM15.165 18.956a2.528 2.528 0 0 1 2.523 2.522A2.528 2.528 0 0 1 15.165 24a2.527 2.527 0 0 1-2.52-2.522v-2.522h2.52zM15.165 17.688a2.527 2.527 0 0 1-2.52-2.523 2.526 2.526 0 0 1 2.52-2.52h6.313A2.527 2.527 0 0 1 24 15.165a2.528 2.528 0 0 1-2.522 2.523h-6.313z" />
-              </svg>
+              <ShieldCheck className="w-8 h-8 text-white" />
             </div>
             <div>
               <h3 className="text-sm sm:text-base font-semibold text-white group-hover:text-[#9B8CFF] transition-colors">
-                Join our Slack to ask questions
+                Open the Trust Centre
               </h3>
               <p className="text-xs sm:text-sm text-[#8E8E9E] mt-0.5 font-sans">
-                12,830 developers & agent security engineers
+                See gateway decisions and the supplier privacy panel
               </p>
             </div>
           </a>
@@ -81,13 +75,7 @@ export const FinalCta: React.FC = () => {
 
         {/* Bottom Link: Matching Screenshot exactly */}
         <div className="pt-2">
-          <a 
-            href={consoleUrl("/workspace")} 
-            className="text-xs sm:text-sm font-medium text-[#A0A0B0] hover:text-white transition-colors inline-flex items-center gap-1.5"
-          >
-            <span>Or read the docs</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </a>
+          <span className="text-xs sm:text-sm font-medium text-[#A0A0B0]">Test networks only. No real money. LKR budgets are simulated and test ADA is not payment for them.</span>
         </div>
 
       </div>

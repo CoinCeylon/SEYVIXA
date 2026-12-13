@@ -50,8 +50,9 @@ export default function SourceXPanel({ detail, source, onDiscoveryComplete }: So
   const tableCaptionId = useId();
   const budgetHelpId = useId();
 
+  const inferredQty = /\b(?:buy|order|need|procure)\s+(\d+)\b/i.exec(detail.procurement.description)?.[1] ?? '100';
   const [productName, setProductName] = useState(detail.procurement.description.slice(0, 120));
-  const [quantity, setQuantity] = useState('100');
+  const [quantity, setQuantity] = useState(inferredQty);
   const [location, setLocation] = useState('Colombo, Sri Lanka');
   const [category, setCategory] = useState('Hospitality & Commercial Supplies');
   const [deliveryReqs, setDeliveryReqs] = useState('Delivery within 7 business days');

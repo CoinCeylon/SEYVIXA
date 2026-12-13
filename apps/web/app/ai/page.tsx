@@ -33,6 +33,7 @@ import {
 
 interface ModuleCardModel {
   id: string;
+  plainLabel: string;
   name: string;
   href: string;
   purpose: string;
@@ -130,6 +131,7 @@ export default function AiIntelligenceOverviewPage() {
     () => [
       {
         id: 'sourcex',
+        plainLabel: 'Supplier discovery',
         name: 'SourceX AI',
         href: '/ai/sourcex',
         purpose: 'Live supplier discovery, quotation intelligence, and evidence-backed market research.',
@@ -146,6 +148,7 @@ export default function AiIntelligenceOverviewPage() {
       },
       {
         id: 'quoteshield',
+        plainLabel: 'Fraud check',
         name: 'QuoteShield AI',
         href: '/ai/quoteshield',
         purpose: 'Cryptographic Ed25519 quotation verification, tamper detection, and fraud alerts.',
@@ -163,6 +166,7 @@ export default function AiIntelligenceOverviewPage() {
       },
       {
         id: 'actiontwin',
+        plainLabel: 'Dry-run preview',
         name: 'ActionTwin AI',
         href: '/ai/actiontwin',
         purpose: 'Read-only digital-twin simulation of budget impact and policy checks prior to execution.',
@@ -179,6 +183,7 @@ export default function AiIntelligenceOverviewPage() {
       },
       {
         id: 'intentguard',
+        plainLabel: 'Request check',
         name: 'IntentGuard AI',
         href: '/ai/intentguard',
         purpose: 'Multilingual (EN / TA / SI) procurement intent extraction and budget-constraint checks.',
@@ -193,6 +198,7 @@ export default function AiIntelligenceOverviewPage() {
       },
       {
         id: 'trustrag',
+        plainLabel: 'Evidence lookup',
         name: 'TrustRAG',
         href: '/ai/trustrag',
         purpose: 'Authorized knowledge retrieval, evidence grounding, and Gateway decision audit explorer.',
@@ -212,6 +218,7 @@ export default function AiIntelligenceOverviewPage() {
       },
       {
         id: 'trustarena',
+        plainLabel: 'Security tests',
         name: 'TrustArena',
         href: '/ai/trustarena',
         purpose: 'Offline adversarial benchmark and regression test harness (not an autonomous agent).',
@@ -325,7 +332,7 @@ export default function AiIntelligenceOverviewPage() {
   const liveCount = modules.filter((m) => m.provenance === 'LIVE AI').length;
 
   return (
-    <main className="p-6">
+    <main className="p-4 sm:p-6">
       <div className="mx-auto max-w-[1200px] space-y-6">
         <PageHeader
           title="AI Intelligence Overview"
@@ -418,7 +425,12 @@ export default function AiIntelligenceOverviewPage() {
                     <div className="space-y-3">
                       <div className="flex items-start justify-between gap-2">
                         <div>
-                          <h3 className="text-base font-semibold text-foreground">{mod.name}</h3>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="text-base font-semibold text-foreground">{mod.plainLabel}</h3>
+                            <span className="rounded border border-border bg-muted/60 px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted-foreground">
+                              {mod.name}
+                            </span>
+                          </div>
                           <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
                             {mod.purpose}
                           </p>

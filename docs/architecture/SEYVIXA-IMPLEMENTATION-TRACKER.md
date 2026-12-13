@@ -75,7 +75,7 @@ Gaps (none require removing anything): no Docker image build and no check that s
 
 ## 4. Pull requests (state observed 2026-12-12)
 
-All were authored from the `divejikan-yuvarajah` GitHub account. That same account merged #285, #287, #289, #290, #291, #292, #293 and #295 within about an hour on 2026-12-12 with **zero reviews on any of them**. The D42 non-author review rule therefore has not been met for any of them; it is retroactive and still owed. I merged only #286 (docs), #288 (CI) and #295 (docs) myself, each under the merge rule.
+All were authored from the `divejikan-yuvarajah` GitHub account. That same account is recorded as the merger of #285, #287, #289, #290, #291, #292, #293 and #295 on 2026-12-12 with **zero reviews on any of them** (see section 13 for who ran which). The D42 non-author review rule therefore has not been met for any of them; it is retroactive and still owed. I merged only #286 (docs), #288 (CI) and #295 (docs) myself, each under the merge rule.
 
 | PR | Content | Security-critical? | State | D42 non-author review |
 |---|---|---|---|---|
@@ -83,7 +83,7 @@ All were authored from the `divejikan-yuvarajah` GitHub account. That same accou
 | #286 | this tracker, specs, roadmap, README 48/48, packet D | no (docs) | MERGED by me | not required |
 | #287 | grant-revocation vs execute two-connection test, STRIDE row fix | yes (`apps/api`) | MERGED, 0 reviews | owed, unassigned |
 | #288 | CI: audit, SBOM, Docker build + secret inspection | no (CI only) | MERGED by me | not required |
-| #289 | follow-up to #285 (pinned-issuer fail-open, legacy substring Level 2, refuse legacy flag in production) | yes | MERGED, 0 reviews. Note: #285 merged without waiting for it, so the fail-open fix reached main only through this PR | owed, unassigned |
+| #289 | follow-up to #285 (pinned-issuer fail-open, legacy substring Level 2, refuse legacy flag in production) | yes | MERGED into `feat/midnight-trust-model` (not `main`), 0 reviews. Its content reached `main` only as #312 at 15:26:35Z | owed, unassigned |
 | #290 | 503 for unconfigured `execute` / `budget` routes | yes | MERGED, 0 reviews | owed, unassigned |
 | #291 | pnpm overrides (24 advisories to 0) | yes (chain dependency path) | MERGED, 0 reviews. My golden tx test was NOT in it (see #296) | owed, unassigned |
 | #292 | 1B owner's destination pin, 8 refund verifier tamper tests, runbook note | yes | MERGED, 0 reviews | owed, unassigned |
@@ -112,7 +112,7 @@ The owner's uncommitted tree on `feat/refund-verifier-path` was only read and co
 | T0-h | Branch protection | BLOCKED | token has `admin: false` (maintain only), so protection cannot be applied. `.protected` is `false` on both branches, protection API 404, rulesets `[]`. Command block in section 8. | repository admin |
 | 1A | Midnight trust model | PARTIAL | #285 + #289 merged without review. Not done: compiled-contract decoder on the live path, issuer pin wiring, issuer key custody, published registry, audit log, live Preview run. See "1A remainder" in section 7 for the exact blockers. | teammate + me |
 | 1B | Refund lifecycle + refund verifier path | PARTIAL | #292 merged. The lifecycle is EMULATED and not wired to the gateway (F5). Verifier now bounds the refund amount in #300 (open). Live refund `BLOCKED — needs funded Preprod wallet + human signature`. | me |
-| 1C | Budget audit and owner-limit design | PARTIAL (audit + design, nothing built) | section 7 ("1C owner limit design") | me |
+| 1C | Budget audit and owner-limit design | IMPLEMENTED in PR `feat/owner-budget-limits-env` (open, security-critical, reviewer unassigned; env path, so CLAUDE.md unchanged); see the PR for test evidence | section 7 ("1C owner limit design") | me |
 | 1D-a | Grant-revocation lock test | DONE-VERIFIED (test only), merged | #287 | me |
 | 1D-b | Escrow unconfigured fail-closed | DONE-VERIFIED | escrow routes already 503 with test; two other routes fixed in #290 | me |
 | 1D-c | Success-path load tests, 1,000+ requests | DONE-VERIFIED for two routes | #298 (open): approvals and escrow prepare, 3 runs x 1,000 requests each, all 200, numbers in `docs/ops/` results; release/refund success paths, live chain and capacity NOT measured | me |
@@ -166,12 +166,23 @@ Severity here is my own judgement. "Remediation" says what exists in a PR, not w
 - **Published issuer registry (design, not built).** A signed, versioned JSON list of issuer references with validity windows, published at a stable URL and pinned by fingerprint the same way the receipt public key is (`scripts/verify-receipt-fingerprint.mjs` is the model). Needs an owner decision on where it is hosted. Not built because a registry with no live issuer would be a label with nothing behind it.
 - **Audit log.** The gateway already writes `policy_events` and `agent_registry_audit` (append-only trigger). A supplier-verification audit row (challenge id, outcome code, level, who requested) can go in `policy_events` with no migration; the existing `supplier-verify.ts` outcomes map to it one to one. Not built here to keep #285/#289 follow-ups out of this PR.
 
-### 1C owner limit design (spec only; no code, no endpoint)
+### 1C owner limit design (implemented in the open 1C PR, env only, no endpoint)
+- **As built:** `OWNER_MONTHLY_LIMIT_LKR` / `OWNER_PER_TX_LIMIT_LKR` parsed to integer cents by `parseOwnerLimitsFromEnv` (malformed, zero, negative, over-precise, per-tx above monthly: refuse to start). Enforced in `BudgetGuard.reserve` after the procurement row lock; monthly check serialised per owner by `pg_advisory_xact_lock`. Needed one additive migration (`0012`): `budget_reservations.created_at`, because the table had no timestamp (existing rows get the migration time). Denial keeps reason code `BUDGET_EXCEEDED` and adds `limit_source: OWNER_CONFIGURED`, `limit_kind` to the response and the policy event action `BUDGET_RESERVE:OWNER_CONFIGURED:<kind>`.
 - **Gap.** Limits exist per procurement and per agent grant; there is no owner-level monthly total or per-transaction cap (confirmed in the 1C audit above).
 - **Recommended path: environment configuration, no table, no endpoint.** Two optional values, `OWNER_MONTHLY_LIMIT_LKR` and `OWNER_PER_TX_LIMIT_LKR`, parsed as decimal strings (never floats) at startup and passed into `createBudgetGuard`. In `reserve`, inside the transaction that already locks the `procurements` row: reject when the amount exceeds the per-transaction cap, and reject when RESERVED plus COMMITTED amounts for the owner's procurements in the current calendar month (Asia/Colombo, stated in the error text) plus the new amount exceed the monthly cap. Same reason-code style as the existing `BUDGET_EXCEEDED` path, new code names to be added to the allowed list. Unset means today's behaviour.
 - **Config path and CLAUDE.md.** This stays inside the rules: no new endpoint (Blueprint Section 7 set unchanged) and no new module. CLAUDE.md does NOT need to change for the env path. A per-owner table (`owner_budget_limits`) editable by the owner would need either a Blueprint Section 7 amendment (new endpoint, so CLAUDE.md's endpoint rule must change) or a seed-only path; I recommend that only after a pilot shows the need. The two decisions are the owners', not mine.
 - **Tests that would be required:** exactly-at-cap passes, one cent over fails, month boundary in Asia/Colombo, concurrent reserves cannot exceed the monthly cap (two-connection test like #287), unset values change nothing, malformed value refuses to start.
 - **Not built** because it changes budget enforcement, a security-critical path that needs a non-author reviewer, and the owners have not chosen between the env and table paths.
+### 1A canonical path (read-only comparison of #312 against #285/#289, `origin/main` `bcd21f1`)
+- **Finding F11 (correction + process gap, not a code regression):** #312 is the same change as #289 (identical changed lines, same head commit `f8350a2`). #289 was stacked on `feat/midnight-trust-model`, so when #285 merged to `main` first, #289's fixes stayed off `main` until #312 merged at 15:26:35Z. `main` ran #285's fail-open (pinned issuer ref with a missing field passed; legacy substring match could earn Level 1) from 13:59:48Z to 15:26:35Z, about 87 minutes. No regression remains: the six Midnight API/verifier files on `main` equal the #289 merge commit `82c300b`, and `midnight-ledger-state.test.ts` + `supplier-verify.test.ts` (28) and `midnight-credential.test.ts` (12) pass locally under Node 24.10.0. Severity: low now (latent: the pin is not passed on the API path), but it shows a stacked-PR hazard. Rule to add: retarget a stacked PR to `main` before its base merges.
+- **Canonical design (one path):** keep #285 (structured ledger-state binding, `checkEligibilityLedgerBinding`, six distinct outcomes, standalone `tools/verifier/src/midnight-credential.ts` with registry pinning, rotation and signed revocation) plus #289/#312 (fail closed on a pinned issuer ref with a missing field; legacy substring match is Level 2 with no tx hash and no `PROOF_VERIFIED`; refuse the legacy flag in production). There is no competing design to choose between; drop nothing.
+- **Ordered steps still needed, each its own small PR, each security-critical (non-author D42 review):**
+  1. Wire `allowlistedIssuerRefHex` from a startup env value into `supplier-verify.ts` (no endpoint); fail to start if the value is malformed.
+  2. Decoder for the compiled `supplier_eligibility.compact` state, injected through `LedgerBindingOptions.decoder`. **BLOCKED:** no `managed/` compiled output in the repo, no Compact toolchain here, no `@midnight-ntwrk/compact-runtime` dependency in `apps/api`, no Preview indexer access.
+  3. Call the standalone credential verifier from the API verify route, or document why the API keeps its own check (today `midnight-credential.ts` is not imported by the API path).
+  4. Issuer key custody (see the KMS/HSM appendix in `SEYVIXA-INNOVATION-SPECS.md`), published issuer registry, and a supplier-verification audit row in `policy_events` (no migration).
+  5. Live Preview issue, prove and verify run with the real issuer. **BLOCKED:** Preview wallet and credentials, `MIDNIGHT_INDEXER_URL`, contract address, proof server.
+- **Until steps 2 and 5 are done** the honest label stays Level 2 Simulated.
 
 ### Lock order (read; race-tested for execute, revoke, suspend, budget release in #299)
 `execute`: `actions` -> `agent_grants` -> `approvals` -> `budget_reservations` -> (settlement) `actions` of the procurement. Agent revoke: `agents` -> `agent_grants`. Budget guard: `procurements` -> `budget_reservations`. Refund/release race guard: `actions` of the procurement. No cycle found by reading; no test across all paths.
@@ -252,3 +263,65 @@ S1 preflight BLOCKED (missing `DATABASE_URL` locally, demo owner login, `BLOCKFR
 - Escrow settlement-lock and procurement-row lock in the deadlock test: needs a chain port fixture; not written.
 - Release/refund success-path load numbers: needs a funded chain flow.
 - Genuine SME interviews (count 0): needs real SME participants.
+
+## 13. Merge audit (read from the GitHub API, 2026-12-12)
+
+GitHub records the merger of every PR below as `divejikan-yuvarajah`, with `reviews: 0`. That is also the account my `gh` session runs as, so **GitHub cannot tell a merge I ran from a merge the account holder ran**. The split below comes from my own command history for this work, not from GitHub.
+
+| PR | Merged at (UTC) | GitHub merger | Reviews | Who ran the merge command | Files / scope | Merge-rule check |
+|---|---|---|---|---|---|---|
+| #285 | 13:59:48 | `divejikan-yuvarajah` | 0 | not me | Midnight ledger binding + standalone credential verifier | security-critical: needed a non-author D42 review; not met |
+| #287 | 14:00:02 | same | 0 | not me | `apps/api` concurrency test, STRIDE doc | security-critical path: not met |
+| #289 | 14:00:14 | same | 0 | not me | Midnight verification fixes | security-critical: not met |
+| #290 | 14:00:27 | same | 0 | not me | `apps/api` 503 routes | security-critical: not met |
+| #291 | 14:00:40 | same | 0 | not me | dependency overrides (chain path) | security-critical: not met |
+| #292 | 14:00:52 | same | 0 | not me | refund lifecycle + verifier tests | security-critical: not met |
+| #293 | 14:01:58 | same | 0 | not me | audit gate script (CI) | CI-only: rule would allow it |
+| #295 | 14:13:25 | same | 0 | **me** | `docs/architecture/ops-runbooks-and-asvs.md`, `docs/architecture/post-mvp-gap-map.md`, `docs/production-readiness-scorecard.md` (docs only; its first commit staged two golden test files by mistake, a second commit removed them, the net diff has no code or tests) | docs-only, CI green: **compliant** |
+| #286 | 13:43:29 | same | 0 | **me** | README, tracker, specs, roadmap, review packet D (docs only) | compliant |
+| #288 | 13:28:53 | same | 0 | **me** | `.github/workflows/ci.yml` only | CI-only, CI green: compliant |
+| #303 | 14:46:29 | same | 0 | **me** | tracker + `scripts/demo-e2e.mjs` | docs/script only, CI green: compliant |
+
+- **Rule violations by me:** none found. All four merges I ran were docs, CI or script only, touched no security-critical file, and had green CI. I list them so a reviewer can check that claim.
+- **Rule violations by the merge batch of 13:59:48 to 14:01:58:** seven merges (#285, #287, #289, #290, #291, #292 security-critical; #293 CI-only) within 130 seconds, about 12 seconds apart, none reviewed. I did not run them. I cannot prove who did, because the account is shared. The six security-critical ones owe D42 review and the tracker, STATUS and README now say so.
+- **Dependency order broken:** #285 merged to `main` at 13:59:48Z before its follow-up #289, and #289 had base `feat/midnight-trust-model`, not `main`, so it merged into the feature branch at 14:00:14Z and its fixes did NOT reach `main`. They reached `main` only through #312 (identical content, same commit `f8350a2`) at 15:26:35Z. `main` carried #285's pinned-issuer fail-open and legacy-substring Level 1 path for about 87 minutes. (Corrected: an earlier version of this line said 26 seconds.)
+- #301 (SME kit, docs/scripts/tests only, CI green) was merged by a sub-agent of mine under the same rule.
+
+## 14. Round 4 (2026-12-12 afternoon)
+
+### Merge-rule violation by me
+- **#306 (tracker merge audit) was merged by me while its CI check was red.** The failure was unrelated (the stricter interview-claim validator from #301 flagged `docs/presentation/judge-qa.md`, which arrived in parallel), and the PR was docs only, but the merge rule says "CI fully green". My command chained the merge after a status print instead of testing the status. This is a rule violation. The red check was fixed separately (#310, reworded two lines, validator unchanged) and #310 was merged only after its CI passed.
+- Main CI was red from the #301 merge until #310 (about 20 minutes).
+
+### More merges recorded (GitHub merger `divejikan-yuvarajah`, `reviews: 0` on all)
+#296, #298, #299, #300 (security-critical, merged 14:41:27 to 14:42:01, about 10 seconds apart), #301, #302, #304 (23 files, not mine), #305, #306, #307, #310. #296, #298, #299, #300 owe D42 review; they were open and listed as "unassigned" in the previous report and were merged by the shared account without review. I ran only #306 and #310 (and earlier #286, #288, #295, #303). #301, #302 and #307 were not run by me; the sub-agent that wrote #301 reported merging it itself, but the 14:41:52 timestamp falls inside the batch above, so I cannot tell.
+
+### Items
+| Item | Result | PR |
+|---|---|---|
+| F9 | Fixed in part. `BudgetGuard.release` now refuses with `RESERVATION_IN_USE` while an action bound to the reservation is `EXECUTING` or `UNKNOWN`; execute racing release ends `SUCCEEDED`/`COMMITTED`; no 500 in 3 runs of the #299 test. Failing-first: 3 of 7 new tests failed on old logic. **Not met:** release-first still returns the existing 403 `RESERVATION_MISSING`, not a 409 (I had asked for 409). **Gap:** `ESCROW_LOCK` binds no reservation (D47), so a lock in flight does not block release of the matching `PROPOSE_PURCHASE` reservation; settlement release/refund actions untested. | #313 open |
+| F6 | Verifier uses the real fee: `buyer outputs >= locked - fee`; fee absent => `UNVERIFIABLE`; fee above 5 ADA => REJECTED; no lock-size exemption. Failing-first: 3 of 38 fixtures failed on #300's code (the underpay fixtures already passed there, kept as regression). Integration run found the API receipts fixture lacked a fee (now fixed on the PR branch). D86 updated. | #308 open |
+| QuoteShield / injection detector | Every string field scanned; homoglyph, in-token leetspeak, split-line normalisation. 4 inconclusive scenarios now block. Failing-first: 5 of 28 failed on a notes-only placeholder. No false positive in 8 benign cases. Still a regex heuristic (paraphrase and other scripts not covered). | #309 open |
+| 1C | Env-config owner limits, integer cents, fail closed, `limit_source: OWNER_CONFIGURED`. Migration `0012` adds `budget_reservations.created_at` (existing rows count toward the migration month). Failing-first at import; concurrency test fails when the advisory lock is a no-op. UI does not yet render `limit_source`. PR's own tracker edit conflicts with main and needs a rebase. | #311 open |
+| Docs | README, STATUS, scorecard now say: refund lifecycle is a library, not wired; Midnight is Level 2 Simulated on current `main` unless the exact ledger binding verifies (the sub-agent corrected my wording: the structured binding can still yield Level 1 if an indexer returns exact fields); every PR merged without review owes D42. | #307 merged |
+| Merge audit | section 13 | #306 merged (violation above) |
+
+### Real-commit verification
+Integration head `d095c49` (branch `verify/integration-2`, pushed; main plus #308, #309, #311, #313 merged; for the #308 merge I took its side of three files because #300 had been squash-merged; for #311 I kept main's tracker). Under Node 26.13.1 (`node:26.13.1-bookworm`, pnpm 12.23.0, fresh `postgres:16-alpine`, clone of the pushed repo):
+- `pnpm install --frozen-lockfile --ignore-scripts`; `pnpm -r --if-present typecheck`: 0 `error TS`.
+- shared 65/65, chain 38 pass + 1 skipped, web 167/167, verifier 56/56, agents 67/67, connectors 17/17, `pnpm migrate` 12 applied, budget 45/45, `next build --webpack` exit 0.
+- API: first run (head `91cc035`) 439/440 because of the receipts fixture; second run (head `d095c49`, only that fixture changed) `node --test "src/**/*.test.ts"` 440/440 and `--test-concurrency=1 "p0-tests/*.test.ts" "committed-tests/*.test.ts"` 55/55. The other suites above were run on `91cc035`, not re-run on `d095c49`.
+- `scripts/secret-scan.mjs` 702 tracked files clean; fingerprint, dockerignore, audit gate and interview validators pass; genuine interviews 0.
+- gitleaks 8.24.2 over a bare clone: with the repo's `.gitleaks.toml`, 374 commits, all refs, no leaks. **Without the config it reports 30 `generic-api-key` hits in test fixtures, docs and README (e.g. `tools/verifier/fixtures/*.json`, `README.md`); the repo config allowlists them.** I did not triage the redacted values one by one beyond the file paths, so treat "no leaks" as "none beyond what the config allowlists".
+- Docker build of the head (`docker build`): no `.env*`, `*.skey`, `*.key`, `mnemonic*`, `seed*.txt` in `/app`; `/app/keys` = `receipt-signing-public.json`; `docker history --no-trunc` shows no secret-like variable; layer listing (7 layers) shows only the base image CA bundle (`etc/ssl/cert.pem`, `etc/ssl1.1/cert.pem`). Image removed afterwards.
+- Not run on the head: Docker build under the CI runner (CI does it), `scripts/demo-e2e.mjs`.
+
+### Open PRs and reviewers
+| PR | What | Reviewer |
+|---|---|---|
+| #308 | F6 real fee | unassigned |
+| #309 | injection detector | unassigned |
+| #311 | owner limits (adds migration 0012) | unassigned |
+| #313 | F9 | unassigned |
+| #312 | "Feat/midnight trust model" (not mine, not reviewed by me) | unassigned |
+

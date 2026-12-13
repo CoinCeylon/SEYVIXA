@@ -8,5 +8,11 @@ import StageIndicator from './StageIndicator';
  *  The "Next" link now lives in the top bar (AppShell), following the Stitch layout. */
 export default function JourneyBar() {
   const info = journeyForPath(usePathname());
-  return <StageIndicator currentStage={info ? info.stage : 'Request'} />;
+  return (
+    <StageIndicator
+      currentStage={info ? info.stage : 'Request'}
+      nextHref={info?.nextHref ?? undefined}
+      nextLabel={info?.nextLabel ?? undefined}
+    />
+  );
 }

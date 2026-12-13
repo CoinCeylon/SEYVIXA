@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import GatewayNotice from '../../components/GatewayNotice';
 import QuoteShieldPanel from '../../components/QuoteShieldPanel';
 import SignInRequired from '../../components/SignInRequired';
@@ -37,11 +37,32 @@ export default function QuoteShieldModulePage() {
   const [selectedQuoteId, setSelectedQuoteId] = useState<string>('');
   const [supplierId, setSupplierId] = useState('');
   const [amountLkr, setAmountLkr] = useState('');
+  const [suppliers, setSuppliers] = useState<Array<{ id: string; name: string; payee_address: string | null }>>([]);
   const [quoteNotes, setQuoteNotes] = useState('');
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitMessage, setSubmitMessage] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (signedOut) return;
+    let active = true;
+    fetch('/api/suppliers', { credentials: 'same-origin' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { suppliers?: Array<{ id: string; name: string; payee_address: string | null }> } | null) => {
+        if (!active || !Array.isArray(data?.suppliers)) return;
+        setSuppliers(data.suppliers);
+        if (!supplierId && data.suppliers[0]) {
+          setSupplierId(data.suppliers[0].id);
+        }
+      })
+      .catch(() => {
+        // Keep manual UUID entry working if list is unavailable
+      });
+    return () => {
+      active = false;
+    };
+  }, [signedOut, supplierId]);
 
   const authList = detail?.quote_authenticity ?? [];
   const quotes = detail?.quotes ?? [];
@@ -74,7 +95,7 @@ export default function QuoteShieldModulePage() {
           amount_lkr: amountLkr.trim(),
           quote_data: {
             item: detail.procurement.description,
-            quantity: 1,
+            quantity: Number.parseInt(/\b(?:buy|order|need|procure)\s+(\d+)\b/i.exec(detail.procurement.description)?.[1] ?? '1', 10) || 1,
             delivery_days: 5,
             notes: quoteNotes.trim() || 'Submitted via QuoteShield inspector',
           },
@@ -102,11 +123,12 @@ export default function QuoteShieldModulePage() {
     <main className="p-6">
       <div className="mx-auto max-w-[1200px] space-y-6">
         <PageHeader
-          title="QuoteShield AI"
-          subtitle="Cryptographic Ed25519 quotation authentication, immutable revision binding, payee-address verification, and fraud/prompt-injection inspection."
+          title="Fraud check"
+          productSubtitle="QuoteShield AI"
+          subtitle="Verify supplier quotation signatures, catch price anomalies or prompt-injection attempts, and bind exact quote revisions before approval."
           breadcrumbs={[
-            { label: 'AI Intelligence', href: '/ai' },
-            { label: 'QuoteShield AI' },
+            { label: 'Advanced / Evidence', href: '/ai' },
+            { label: 'Fraud check' },
           ]}
           badge={
             <DataProvenanceBadge
@@ -277,18 +299,36 @@ export default function QuoteShieldModulePage() {
                   >
                     <div>
                       <label htmlFor="qs-supplier-id" className="block font-medium text-foreground mb-1">
-                        Supplier UUID
+                        Supplier
                       </label>
-                      <input
-                        id="qs-supplier-id"
-                        name="supplier_id"
-                        type="text"
-                        required
-                        value={supplierId}
-                        onChange={(e) => setSupplierId(e.target.value)}
-                        placeholder="Supplier UUID"
-                        className="w-full min-h-9 rounded border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground"
-                      />
+                      {suppliers.length > 0 ? (
+                        <select
+                          id="qs-supplier-id"
+                          name="supplier_id"
+                          required
+                          value={supplierId}
+                          onChange={(e) => setSupplierId(e.target.value)}
+                          className="w-full min-h-9 rounded border border-border bg-background px-2.5 py-1.5 text-xs text-foreground"
+                        >
+                          {suppliers.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {s.name}
+                              {s.payee_address ? ' (Preprod Payee Ready)' : ' (No Payee Address)'} — {s.id.slice(0, 8)}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <input
+                          id="qs-supplier-id"
+                          name="supplier_id"
+                          type="text"
+                          required
+                          value={supplierId}
+                          onChange={(e) => setSupplierId(e.target.value)}
+                          placeholder="Supplier UUID"
+                          className="w-full min-h-9 rounded border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground"
+                        />
+                      )}
                     </div>
                     <div>
                       <label htmlFor="qs-amount" className="block font-medium text-foreground mb-1">

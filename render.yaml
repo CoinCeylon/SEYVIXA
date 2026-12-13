@@ -1,0 +1,134 @@
+# Render Blueprint for SEYVIXA TrustOS (Cardano Preprod + Midnight Preview — Testnets Only)
+# Zero secrets are stored here. All credentials and API keys are supplied securely in Render Environment Variables.
+
+databases:
+  - name: seyvixa-db
+    plan: free
+    region: singapore
+    postgresMajorVersion: "18"
+    databaseName: seyvixa_db
+    user: seyvixa_db_user
+
+services:
+  # 1. Internal Connectors Service (Serper search + sandboxed quote fixtures; 401 without gateway credential)
+  - type: web
+    name: seyvixa-connectors
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    dockerCommand: node /app/services/connectors/src/main.ts
+    envVars:
+      - key: CONNECTOR_PORT
+        value: "10000"
+      - key: CONNECTOR_GATEWAY_CREDENTIAL
+        sync: false
+      - key: SERPER_API_KEY
+        sync: false
+
+  # 2. Policy Gateway API (Fastify 5 + PostgreSQL BudgetGuard + Cardano Preprod + Midnight Preview + Receipts)
+  - type: web
+    name: seyvixa-api
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    dockerCommand: node /app/scripts/render-start-api.mjs
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: API_HOST
+        value: 0.0.0.0
+      - key: API_PORT
+        value: "10000"
+      - key: LOG_LEVEL
+        value: info
+      - key: SESSION_COOKIE_SECURE
+        value: "true"
+      - key: CONFIRMATION_NONCE_DIR
+        value: /tmp/seyvixa-nonces
+      - key: CARDANO_NETWORK
+        value: preprod
+      - key: CONFIRMATION_DEPTH
+        value: "3"
+      - key: ESCROW_AMOUNT_TADA
+        value: "5.000000"
+      - key: GEMINI_MODEL
+        value: gemini-3-flash-preview
+      - key: MIDNIGHT_INDEXER_URL
+        value: https://indexer.preview.midnight.network/api/v4/graphql
+      - key: MIDNIGHT_ELIGIBILITY_CONTRACT_ADDRESS
+        value: 0845581b9ea04ebc86594245ce5e4003c87527bda9cb169ecd62ce8a98ea3317
+      - key: MIDNIGHT_REQUIRE_LIVE_PREVIEW
+        value: "false"
+      - key: CONNECTOR_URL
+        value: https://seyvixa-connectors.onrender.com
+      - key: DATABASE_URL
+        fromDatabase:
+          name: seyvixa-db
+          property: connectionString
+      - key: DEMO_OWNER_LOGIN
+        sync: false
+      - key: DEMO_OWNER_PASSWORD
+        sync: false
+      - key: GRANT_INTEGRITY_KEY
+        sync: false
+      - key: CONNECTOR_GATEWAY_CREDENTIAL
+        sync: false
+      - key: PROCUREMENT_AGENT_CREDENTIAL
+        sync: false
+      - key: FINANCE_AGENT_CREDENTIAL
+        sync: false
+      - key: BLOCKFROST_PROJECT_ID
+        sync: false
+      - key: RECEIPT_SIGNING_PRIVATE_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: FIREBASE_PROJECT_ID
+        value: seyvixa
+
+  # 3. TrustOS Web Console (Next.js 16 App Router; proxies /api/* to seyvixa-api for same-origin HttpOnly cookies)
+  - type: web
+    name: seyvixa-console
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile.web
+    dockerContext: .
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: GATEWAY_URL
+        value: https://seyvixa-api.onrender.com
+      - key: FIREBASE_API_KEY
+        sync: false
+      - key: FIREBASE_AUTH_DOMAIN
+        value: seyvixa.firebaseapp.com
+      - key: FIREBASE_PROJECT_ID
+        value: seyvixa
+      - key: FIREBASE_STORAGE_BUCKET
+        value: seyvixa.firebasestorage.app
+      - key: FIREBASE_MESSAGING_SENDER_ID
+        value: "615162259435"
+      - key: FIREBASE_APP_ID
+        value: 1:615162259435:web:4ed3b233b31de139e2dbae
+      - key: FIREBASE_MEASUREMENT_ID
+        value: G-1B9T3CBQBG
+
+  # 4. Marketing Landing Site (Vite + React static site on Render global CDN)
+  - type: web
+    name: seyvixa-landing
+    runtime: static
+    buildCommand: cd frontend && npm install --legacy-peer-deps && npm run build
+    staticPublishPath: frontend/dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_CONSOLE_URL
+        value: https://seyvixa-console.onrender.com

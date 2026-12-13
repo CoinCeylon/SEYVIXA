@@ -102,6 +102,20 @@ html {
   font-family: var(--font-sans);
   background-color: var(--sx-bg);
   color: var(--sx-fg);
+  overflow-x: clip;
+}
+
+body {
+  overflow-x: clip;
+}
+
+.app-shell-viewport {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
 }
 
 /* Dark theme overrides for legacy Tailwind slate/white utility classes on existing screens */
@@ -176,5 +190,23 @@ pre {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+/* ============================================================
+   Mobile Responsive Media Queries
+   ============================================================ */
+@media (max-width: 639px) {
+  .app-main-pad {
+    padding: 1rem;
+  }
+
+  .overflow-x-auto {
+    -webkit-overflow-scrolling: touch;
+  }
+
+  table th,
+  table td {
+    font-size: 0.75rem;
   }
 }

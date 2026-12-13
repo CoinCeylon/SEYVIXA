@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { consoleUrl } from '../lib/console';
 import { Outlet, Link, useLocation } from 'react-router-dom';
 import { Logo } from '../components/common/Logo';
@@ -22,25 +22,40 @@ interface NavItem {
 export const PublicLayout: React.FC = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
+  const [mobileOpenGroup, setMobileOpenGroup] = useState<string | null>(null);
+
+  // Silently wake up hosted Render backend/console services while visitors browse the landing page.
+  useEffect(() => {
+    const host = window.location.hostname;
+    if (host === 'localhost' || host === '127.0.0.1') return;
+    const targets = [
+      consoleUrl('/login'),
+      'https://seyvixa-api.onrender.com/healthz',
+      'https://seyvixa-connectors.onrender.com',
+    ];
+    for (const url of targets) {
+      fetch(url, { mode: 'no-cors', cache: 'no-store' }).catch(() => undefined);
+    }
+  }, []);
 
   const navItems: NavItem[] = [
     {
       title: 'Product',
       dropdown: [
-        { name: 'AuthorityGraph', desc: 'Agent permission hierarchy and delegation control', href: '#diagram', icon: Layers },
-        { name: 'Permission Passport', desc: 'Verifiable cryptographic agent capabilities', href: '#features', icon: Shield },
-        { name: 'Guardian Firewall', desc: 'Real-time LLM execution inspection & blocking', href: '#features', icon: Lock },
-        { name: 'MoneyGuard', desc: 'Autonomous spending limits & merchant controls', href: '#features', icon: DollarSign },
-        { name: 'Proof-to-Release', desc: 'Cardano smart contract delivery escrow', href: '#blockchain', icon: CardanoIcon },
+        { name: 'Owner grants', desc: 'Scope-list permissions for the two AI agents', href: '#diagram', icon: Layers },
+        { name: 'Policy gateway', desc: 'Evaluate, then execute. The LLM never decides permissions', href: '#usecase', icon: Shield },
+        { name: 'Owner approval', desc: 'Wallet signature over the exact action', href: '#diagram', icon: Lock },
+        { name: 'Simulated LKR budget', desc: 'Budget limits. Test ADA is not payment for it', href: '#usecase', icon: DollarSign },
+        { name: 'Prototype escrow', desc: 'Buyer-controlled Cardano Preprod escrow', href: '#blockchain', icon: CardanoIcon },
       ]
     },
     {
       title: 'Solutions',
       dropdown: [
-        { name: 'Autonomous Enterprise Procurement', desc: 'Safe RFQ negotiation and supplier checkout', href: '#usecase' },
-        { name: 'Multi-Agent Swarm Governance', desc: 'Prevent unauthorized delegation & privilege escalation', href: '#diagram' },
-        { name: 'Financial Escrow Protection', desc: 'Smart contract fund locking until verified delivery', href: '#blockchain', icon: CardanoIcon },
-        { name: 'Zero-Knowledge Privacy', desc: 'Selective credential disclosure powered by Midnight', href: '#blockchain', icon: MidnightIcon },
+        { name: 'Guesthouse procurement', desc: 'Buy recurring supplies safely when AI agents do the legwork', href: '#usecase' },
+        { name: 'Agent permissions', desc: 'Keep Procurement and Finance Agents inside their grants', href: '#diagram' },
+        { name: 'Escrow on Cardano Preprod', desc: 'Test ADA held until the buyer accepts', href: '#blockchain', icon: CardanoIcon },
+        { name: 'Private supplier eligibility', desc: 'Prove eligibility without exposing the credential (Midnight)', href: '#blockchain', icon: MidnightIcon },
       ]
     },
     {
@@ -48,39 +63,21 @@ export const PublicLayout: React.FC = () => {
       href: '#ai-capabilities',
     },
     {
-      title: 'Blog',
-      href: '#latest',
-    },
-    {
       title: 'Demos',
       href: '#usecase',
     },
     {
-      title: 'Pricing',
-      href: '#pricing',
-    },
-    {
       title: 'Resources',
       dropdown: [
-        { name: 'Architecture Whitepaper', desc: 'Technical overview of SEYVIXA trust layers', href: '#diagram' },
+        { name: 'How it works', desc: 'Request, gateway, approval, escrow, receipt', href: '#diagram' },
         { name: 'Cardano & Midnight Integration', desc: 'Decentralized trust specification', href: '#blockchain' },
-        { name: 'TrustReplay Audits', desc: 'Verifiable agent action logs & compliance', href: '#features' },
+        { name: 'Signed receipts', desc: 'Receipt format v0, with an open verifier', href: '#blockchain' },
       ]
     }
   ];
 
   return (
     <div className="min-h-screen bg-white text-[#111118] flex flex-col font-sans selection:bg-[#F4EEFA] selection:text-[#61308C]">
-      {/* Top Announcement Bar (Cube.dev Style) */}
-      <div className="bg-[#111118] text-white text-xs py-2 px-4 border-b border-[#23232F] text-center flex items-center justify-center gap-2">
-        <span className="inline-block w-2 h-2 rounded-full bg-[#27976B] animate-pulse" />
-        <span className="text-[#9E9EA4]">UniHack 2026:</span>
-        <span className="font-medium text-white">Universal AI Agent Trust Infrastructure is Live.</span>
-        <a href={consoleUrl("/workspace")} className="text-[#9B8CFF] hover:underline font-semibold ml-2 inline-flex items-center gap-1">
-          Launch Console <ArrowRight className="w-3 h-3" />
-        </a>
-      </div>
-
       {/* Main Header (Exact Cube.dev 64px Header) */}
       <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-[#E8E8EE] transition-all">
         <div className="max-w-[1296px] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
@@ -148,10 +145,10 @@ export const PublicLayout: React.FC = () => {
 
           {/* Right Action Buttons */}
           <div className="hidden sm:flex items-center gap-4">
-            <Link to="/login" className="text-sm font-semibold text-[#111118] hover:text-[#61308C] transition-colors">
+            <a href={consoleUrl("/login")} className="text-sm font-semibold text-[#111118] hover:text-[#61308C] transition-colors">
               Sign In
-            </Link>
-            <a href={consoleUrl("/workspace")} className="cube-btn-primary">
+            </a>
+            <a href={consoleUrl("/login?mode=signup")} className="cube-btn-primary">
               Get started
             </a>
           </div>
@@ -159,8 +156,11 @@ export const PublicLayout: React.FC = () => {
           {/* Mobile Menu Button */}
           <div className="flex md:hidden items-center gap-2">
             <button
+              type="button"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="p-2 rounded-lg text-[#707074] hover:text-[#111118] hover:bg-[#F8F8FC]"
+              aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+              aria-expanded={mobileMenuOpen}
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-[#707074] hover:text-[#111118] hover:bg-[#F8F8FC]"
             >
               {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
@@ -169,44 +169,62 @@ export const PublicLayout: React.FC = () => {
 
         {/* Mobile Dropdown Menu Drawer */}
         {mobileMenuOpen && (
-          <div className="md:hidden border-b border-[#E8E8EE] bg-white px-4 pt-3 pb-6 space-y-4 shadow-lg text-left">
-            <div className="space-y-1">
+          <div className="md:hidden max-h-[calc(100vh-4rem)] overflow-y-auto border-b border-[#E8E8EE] bg-white px-4 pt-2 pb-5 space-y-3 shadow-lg text-left">
+            <nav className="divide-y divide-[#F0F0F5]">
               {navItems.map((item) => (
-                <div key={item.title} className="py-2 border-b border-[#F0F0F5]">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-[#61308C]">
-                    {item.title}
-                  </p>
+                <div key={item.title} className="py-2">
                   {item.dropdown ? (
-                    <div className="mt-2 pl-2 space-y-2">
-                      {item.dropdown.map((sub) => (
-                        <a
-                          key={sub.name}
-                          href={sub.href}
-                          onClick={() => setMobileMenuOpen(false)}
-                          className="block text-sm text-[#111118] hover:text-[#61308C]"
-                        >
-                          {sub.name}
-                        </a>
-                      ))}
-                    </div>
+                    <>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setMobileOpenGroup((prev) => (prev === item.title ? null : item.title))
+                        }
+                        className="w-full flex items-center justify-between text-sm font-medium text-[#111118] hover:text-[#61308C] py-1"
+                      >
+                        <span>{item.title}</span>
+                        <ChevronDown
+                          className={`w-4 h-4 text-[#707074] transition-transform duration-150 ${
+                            mobileOpenGroup === item.title ? 'rotate-180 text-[#61308C]' : ''
+                          }`}
+                        />
+                      </button>
+                      {mobileOpenGroup === item.title && (
+                        <div className="mt-1.5 pl-3 space-y-2 pb-1">
+                          {item.dropdown.map((sub) => (
+                            <a
+                              key={sub.name}
+                              href={sub.href}
+                              onClick={() => {
+                                setMobileMenuOpen(false);
+                                setMobileOpenGroup(null);
+                              }}
+                              className="block text-sm text-[#555562] hover:text-[#61308C]"
+                            >
+                              {sub.name}
+                            </a>
+                          ))}
+                        </div>
+                      )}
+                    </>
                   ) : (
                     <a
                       href={item.href}
                       onClick={() => setMobileMenuOpen(false)}
-                      className="block text-sm text-[#111118] hover:text-[#61308C] mt-1"
+                      className="block text-sm font-medium text-[#111118] hover:text-[#61308C] py-1"
                     >
                       {item.title}
                     </a>
                   )}
                 </div>
               ))}
-            </div>
+            </nav>
 
             <div className="flex flex-col gap-2 pt-2">
-              <Link to="/login" onClick={() => setMobileMenuOpen(false)} className="cube-btn-secondary w-full text-center">
-                Log in
-              </Link>
-              <a href={consoleUrl("/workspace")} onClick={() => setMobileMenuOpen(false)} className="cube-btn-primary w-full text-center">
+              <a href={consoleUrl("/login")} onClick={() => setMobileMenuOpen(false)} className="cube-btn-secondary w-full text-center">
+                Sign In
+              </a>
+              <a href={consoleUrl("/login?mode=signup")} onClick={() => setMobileMenuOpen(false)} className="cube-btn-primary w-full text-center">
                 Get started
               </a>
             </div>
@@ -227,10 +245,10 @@ export const PublicLayout: React.FC = () => {
             <div className="col-span-2 space-y-4">
               <Logo size="lg" />
               <p className="t-eyebrow text-[#61308C]">
-                Universal AI Agent Trust Infrastructure
+                Trust layer for AI agents in SME procurement
               </p>
               <p className="text-sm text-[#707074] leading-relaxed max-w-sm">
-                Your AI. Your Rules. Every Action Accountable. SEYVIXA governs external and custom AI agents with real-time authority graphs, guardian firewalls, and blockchain-backed financial escrow.
+                Let AI agents do the legwork, keep the final say. A gateway checks every protected action, the owner approves with a wallet signature, and a Cardano testnet escrow and signed receipt follow.
               </p>
               
               {/* Trust Badges */}
@@ -269,7 +287,7 @@ export const PublicLayout: React.FC = () => {
                 <li><a href="#blockchain" className="hover:text-[#111118] transition-colors">Developers & APIs</a></li>
                 <li><a href={consoleUrl("/settlement")} className="hover:text-[#111118] transition-colors flex items-center gap-1.5"><MidnightIcon className="w-3.5 h-3.5 text-[#111118]" /><span>Midnight ZK Privacy</span></a></li>
                 <li><a href={consoleUrl("/workspace")} className="hover:text-[#111118] transition-colors">Audit & Reports</a></li>
-                <li><Link to="/login" className="hover:text-[#111118] transition-colors">Security Whitepaper</Link></li>
+                <li><Link to="/login" className="hover:text-[#111118] transition-colors">Sign in</Link></li>
               </ul>
             </div>
 
@@ -284,15 +302,15 @@ export const PublicLayout: React.FC = () => {
                 <li><a href="#about" className="hover:text-[#111118] transition-colors">About Us</a></li>
                 <li><a href="#privacy" className="hover:text-[#111118] transition-colors">Privacy Policy</a></li>
                 <li><a href="#terms" className="hover:text-[#111118] transition-colors">Terms of Service</a></li>
-                <li><a href="#contact" className="hover:text-[#111118] transition-colors">Contact Engineering</a></li>
+                <li><a href="#contact" className="hover:text-[#111118] transition-colors">AgniX Team</a></li>
               </ul>
             </div>
           </div>
 
           {/* Bottom copyright row */}
-          <div className="pt-8 flex flex-col sm:flex-row items-center justify-between text-xs text-[#707074] gap-4">
+          <div className="pt-8 flex flex-col sm:flex-row items-center justify-between text-xs text-[#707074] gap-4 text-center sm:text-left">
             <p>© 2026 SEYVIXA Infrastructure by AgniX. All rights reserved.</p>
-            <div className="flex items-center gap-6">
+            <div className="flex flex-wrap items-center justify-center sm:justify-end gap-x-6 gap-y-2">
               <button 
                 type="button"
                 onClick={() => {
@@ -304,10 +322,9 @@ export const PublicLayout: React.FC = () => {
                 Cookie Preferences
               </button>
               <span className="hover:text-[#111118] cursor-pointer">Security Center</span>
-              <span className="hover:text-[#111118] cursor-pointer">Compliance & SOC2</span>
               <span className="hover:text-[#111118] cursor-pointer flex items-center gap-1.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-[#27976B]" />
-                All Systems Operational
+                Testnet prototype
               </span>
             </div>
           </div>

@@ -1,7 +1,5 @@
 import React from 'react';
 import { consoleUrl } from '../../lib/console';
-import { ArrowRight } from 'lucide-react';
-import { Link } from 'react-router-dom';
 
 export const LatestChangelogSection: React.FC = () => {
   return (
@@ -19,7 +17,7 @@ export const LatestChangelogSection: React.FC = () => {
             <a href={consoleUrl("/settlement")} className="group space-y-3 block">
               <div className="w-full rounded-2xl overflow-hidden border border-[#2B2B3E] bg-[#161722] shadow-card aspect-[16/10] flex items-center justify-center transition-all group-hover:border-[#61308C]">
                 <img
-                  src="https://static.cube.dev/blog/2026/11/apps-in-cube/cover.png"
+                  src="/covers/seyvixa-apps.png"
                   alt="Introducing SEYVIXA Apps"
                   className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
                   loading="lazy"
@@ -39,7 +37,7 @@ export const LatestChangelogSection: React.FC = () => {
             <a href={consoleUrl("/trust")} className="group space-y-3 block">
               <div className="w-full rounded-2xl overflow-hidden border border-[#2B2B3E] bg-[#161722] shadow-card aspect-[16/10] flex items-center justify-center transition-all group-hover:border-[#61308C]">
                 <img
-                  src="https://static.cube.dev/blog/2026/11/cube-in-chatgpt/cover-v2.png"
+                  src="/covers/seyvixa-chatgpt.png"
                   alt="SEYVIXA in ChatGPT"
                   className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
                   loading="lazy"
@@ -73,65 +71,6 @@ export const LatestChangelogSection: React.FC = () => {
                   October 29, 2026
                 </p>
               </div>
-            </a>
-          </div>
-        </div>
-
-        {/* Section 2: Changelog (Exact layout from Cube.dev Screenshot 6) */}
-        <div className="space-y-6 pt-6">
-          <h3 className="text-xl sm:text-2xl font-bold tracking-tight text-[#111118]">
-            Changelog
-          </h3>
-
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-left">
-            {/* Pill 1 */}
-            <div className="p-4 rounded-2xl bg-[#F8F8FC] border border-[#E8E8EE] space-y-1">
-              <div className="flex items-center justify-between text-xs font-bold text-[#111118]">
-                <span>SEYVIXA Apps</span>
-              </div>
-              <p className="text-[11px] text-[#707074] font-mono">
-                November 20, 2026 <span className="text-[#61308C] font-bold">New</span>
-              </p>
-            </div>
-
-            {/* Pill 2 */}
-            <div className="p-4 rounded-2xl bg-[#F8F8FC] border border-[#E8E8EE] space-y-1">
-              <div className="flex items-center justify-between text-xs font-bold text-[#111118]">
-                <span>SEYVIXA in ChatGPT</span>
-              </div>
-              <p className="text-[11px] text-[#707074] font-mono">
-                November 13, 2026
-              </p>
-            </div>
-
-            {/* Pill 3 */}
-            <div className="p-4 rounded-2xl bg-[#F8F8FC] border border-[#E8E8EE] space-y-1">
-              <div className="flex items-center justify-between text-xs font-bold text-[#111118]">
-                <span>Cross-filtering</span>
-              </div>
-              <p className="text-[11px] text-[#707074] font-mono">
-                November 7, 2026
-              </p>
-            </div>
-
-            {/* Pill 4 */}
-            <div className="p-4 rounded-2xl bg-[#F8F8FC] border border-[#E8E8EE] space-y-1">
-              <div className="flex items-center justify-between text-xs font-bold text-[#111118]">
-                <span>Voice input</span>
-              </div>
-              <p className="text-[11px] text-[#707074] font-mono">
-                October 30, 2026
-              </p>
-            </div>
-          </div>
-
-          <div className="pt-2">
-            <a 
-              href={consoleUrl("/workspace")} 
-              className="inline-flex items-center gap-1.5 text-xs font-bold text-[#111118] hover:text-[#61308C] transition-colors"
-            >
-              <span>See what's new in SEYVIXA</span>
-              <ArrowRight className="w-3.5 h-3.5" />
             </a>
           </div>
         </div>
