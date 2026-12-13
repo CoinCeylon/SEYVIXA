@@ -62,7 +62,14 @@ const provider = new BlockfrostProvider(config.chain.projectId);
 // The chain port is the only chain edge of execute. submitTx checks that the provider returns the transaction id
 // that the signed bytes hash to.
 const chain: ChainPort = {
-  submitTx: async (signedTx) => (await submitTx(signedTx, { submitter: provider })).txHash,
+  submitTx: async (signedTx) => {
+    try {
+      return (await submitTx(signedTx, { submitter: provider })).txHash;
+    } catch (err) {
+      console.error("[seyvixa] Cardano submitTx error:", err instanceof Error ? err.message : String(err));
+      throw err;
+    }
+  },
   getTxStatus: (txId) => getTxStatus(txId, { config: config.chain }),
 };
 

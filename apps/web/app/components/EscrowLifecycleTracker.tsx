@@ -238,7 +238,7 @@ export default function EscrowLifecycleTracker({ detail, onReconciled }: EscrowL
         <div>
           <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">On-Chain Confirmation</dt>
           <dd className="font-mono text-xs text-slate-900 dark:text-slate-100">
-            {lifecycle.verified_on_chain || lifecycle.lock_utxo_ref ? 'Confirmed on Preprod' : 'Not yet confirmed on-chain'}
+            {lifecycle.verified_on_chain ? 'Confirmed on Preprod' : 'Not yet confirmed on-chain'}
             {lifecycle.confirmations !== null ? ` · ${lifecycle.confirmations} confirmation(s)` : ''}
             {lifecycle.block_height !== null ? ` · Block ${lifecycle.block_height}` : ''}
           </dd>
