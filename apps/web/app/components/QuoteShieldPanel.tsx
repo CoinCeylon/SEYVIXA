@@ -6,6 +6,7 @@ import {
   type QuoteShieldStatus,
   type QuoteShieldVerificationResult,
 } from '@seyvixa/shared';
+import { ProofDetailsPanel } from './ui/Primitives';
 
 export interface QuoteShieldPanelProps {
   /** Server-provided `detail.quote_authenticity` array (never fabricated). */
@@ -111,36 +112,6 @@ function QuoteShieldRecordCard({ record }: { readonly record: QuoteShieldVerific
         </span>
       </div>
 
-      <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4 font-mono text-[11px]">
-        <div className="rounded border border-slate-200 bg-white p-2.5">
-          <dt className="text-slate-500">Canonical Quote Hash</dt>
-          <dd className="mt-0.5 text-slate-900 break-all" title={record.quote_hash}>
-            {record.quote_hash.slice(0, 16)}…
-          </dd>
-        </div>
-        <div className="rounded border border-slate-200 bg-white p-2.5">
-          <dt className="text-slate-500">Supplier Signing Key</dt>
-          <dd className="mt-0.5 text-slate-900 break-all">
-            {record.signing_key_id ?? 'None (unsigned)'}
-            {record.signing_key_status ? ` (${record.signing_key_status})` : ''}
-          </dd>
-        </div>
-        <div className="rounded border border-slate-200 bg-white p-2.5">
-          <dt className="text-slate-500">Payee &amp; Arithmetic</dt>
-          <dd className="mt-0.5 text-slate-900">
-            Payee: {record.payee_bound ? 'BOUND' : 'UNBOUND'} · Math:{' '}
-            {record.arithmetic_valid ? 'EXACT' : 'MISMATCH'}
-          </dd>
-        </div>
-        <div className="rounded border border-slate-200 bg-white p-2.5">
-          <dt className="text-slate-500">Expiry &amp; Injection Guard</dt>
-          <dd className="mt-0.5 text-slate-900">
-            Validity: {record.within_validity ? 'VALID' : 'EXPIRED'} · Injection:{' '}
-            {record.prompt_injection_detected ? 'DETECTED' : 'CLEAN'}
-          </dd>
-        </div>
-      </dl>
-
       {record.status === 'UNSIGNED' && (
         <p className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900">
           <strong>Legacy unsigned quotation:</strong> No Ed25519 supplier signature is attached. Unsigned quotes are accepted only when the supplier has no enrolled QuoteShield signing key.
@@ -159,6 +130,41 @@ function QuoteShieldRecordCard({ record }: { readonly record: QuoteShieldVerific
           </ul>
         </div>
       )}
+
+      <ProofDetailsPanel
+        title="Proof details"
+        subtitle="Canonical quote hash, signing key & check flags"
+      >
+        <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4 font-mono text-[11px]">
+          <div className="rounded border border-slate-200 bg-white p-2.5">
+            <dt className="text-slate-500">Canonical Quote Hash</dt>
+            <dd className="mt-0.5 text-slate-900 break-all" title={record.quote_hash}>
+              {record.quote_hash.slice(0, 16)}…
+            </dd>
+          </div>
+          <div className="rounded border border-slate-200 bg-white p-2.5">
+            <dt className="text-slate-500">Supplier Signing Key</dt>
+            <dd className="mt-0.5 text-slate-900 break-all">
+              {record.signing_key_id ?? 'None (unsigned)'}
+              {record.signing_key_status ? ` (${record.signing_key_status})` : ''}
+            </dd>
+          </div>
+          <div className="rounded border border-slate-200 bg-white p-2.5">
+            <dt className="text-slate-500">Payee &amp; Arithmetic</dt>
+            <dd className="mt-0.5 text-slate-900">
+              Payee: {record.payee_bound ? 'BOUND' : 'UNBOUND'} · Math:{' '}
+              {record.arithmetic_valid ? 'EXACT' : 'MISMATCH'}
+            </dd>
+          </div>
+          <div className="rounded border border-slate-200 bg-white p-2.5">
+            <dt className="text-slate-500">Expiry &amp; Injection Guard</dt>
+            <dd className="mt-0.5 text-slate-900">
+              Validity: {record.within_validity ? 'VALID' : 'EXPIRED'} · Injection:{' '}
+              {record.prompt_injection_detected ? 'DETECTED' : 'CLEAN'}
+            </dd>
+          </div>
+        </dl>
+      </ProofDetailsPanel>
     </div>
   );
 }

@@ -10,11 +10,11 @@ import {
   type NavGroupId,
 } from '../../lib/navigation';
 import { connectWallet, getAddress, WalletError } from '../../lib/wallet';
-import { getLandingUrl } from '../../lib/landing';
+import { useLandingUrl } from '../../lib/landing';
 import JourneyBar from './JourneyBar';
 import PersistentLabels from './PersistentLabels';
 
-const SIDEBAR_GROUPS_KEY = 'seyvixa-sidebar-groups';
+const SIDEBAR_GROUPS_KEY = 'seyvixa-sidebar-groups-v2';
 const SIDEBAR_COLLAPSED_KEY = 'seyvixa-sidebar-collapsed';
 
 function truncateAddress(address: string): string {
@@ -22,46 +22,72 @@ function truncateAddress(address: string): string {
   return `${address.slice(0, 10)}...${address.slice(-4)}`;
 }
 
-function GroupIcon({ groupId }: { groupId: NavGroupId }) {
-  switch (groupId) {
-    case 'ai_intelligence':
-      return (
-        <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
-          <path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1m0-12.8-2.1 2.1M7.7 16.3l-2.1 2.1" strokeLinecap="round" />
-          <circle cx="12" cy="12" r="3" />
-        </svg>
-      );
-    case 'trust_security':
-      return (
-        <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
-          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-          <path d="m9 12 2 2 4-4" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      );
-    case 'blockchain_settlement':
-      return (
-        <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
-          <rect x="3" y="3" width="7" height="7" rx="1" />
-          <rect x="14" y="3" width="7" height="7" rx="1" />
-          <rect x="14" y="14" width="7" height="7" rx="1" />
-          <rect x="3" y="14" width="7" height="7" rx="1" />
-        </svg>
-      );
-    case 'management':
-      return (
-        <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
-          <circle cx="12" cy="12" r="3" />
-          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-        </svg>
-      );
-    default:
-      return (
-        <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
-          <path d="M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
-          <rect width="20" height="14" x="2" y="6" rx="2" />
-        </svg>
-      );
+function GroupIcon({ groupId, itemId }: { groupId: NavGroupId; itemId?: string }) {
+  if (itemId === 'overview') {
+    return (
+      <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
+        <rect x="3" y="3" width="7" height="7" rx="1.5" />
+        <rect x="14" y="3" width="7" height="7" rx="1.5" />
+        <rect x="14" y="14" width="7" height="7" rx="1.5" />
+        <rect x="3" y="14" width="7" height="7" rx="1.5" />
+      </svg>
+    );
   }
+  if (itemId === 'quotations') {
+    return (
+      <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+        <path d="M14 2v6h6M8 13h8M8 17h5" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (itemId === 'approvals') {
+    return (
+      <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
+        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+        <path d="m9 12 2 2 4-4" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    );
+  }
+  if (itemId === 'settlement-history') {
+    return (
+      <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
+        <rect x="3" y="11" width="18" height="11" rx="2" />
+        <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+      </svg>
+    );
+  }
+  if (itemId === 'digital-receipts') {
+    return (
+      <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
+        <path d="M4 2v20l3-2 2 2 3-2 3 2 2-2 3 2V2l-3 2-2-2-3 2-3-2-2 2-3-2Z" />
+        <path d="M8 9h8M8 13h6" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (itemId === 'suppliers') {
+    return (
+      <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
+        <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+        <circle cx="9" cy="7" r="4" />
+        <path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (groupId === 'advanced_evidence') {
+    return (
+      <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
+        <path d="M12 3v3m0 12v3M3 12h3m12 0h3" strokeLinecap="round" />
+        <circle cx="12" cy="12" r="3" />
+      </svg>
+    );
+  }
+  return (
+    <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
+      <path d="M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
+      <rect width="20" height="14" x="2" y="6" rx="2" />
+    </svg>
+  );
 }
 
 export default function AppShell({ children }: { children: ReactNode }) {
@@ -73,13 +99,11 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [openGroups, setOpenGroups] = useState<Record<NavGroupId, boolean>>({
-    main_workspace: true,
-    ai_intelligence: true,
-    trust_security: true,
-    blockchain_settlement: true,
-    management: false,
+    primary_workflow: true,
+    advanced_evidence: false,
   });
 
+  const landingUrl = useLandingUrl();
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [walletAddress, setWalletAddress] = useState<string | null>(null);
   const [walletConnecting, setWalletConnecting] = useState(false);
@@ -168,6 +192,61 @@ export default function AppShell({ children }: { children: ReactNode }) {
   }, [pathname]);
 
   // Auth pages render full-screen without console sidebar/topbar chrome.
+  // Silently restore an already-authorized CIP-30 Lace/Eternl testnet wallet across reloads.
+  useEffect(() => {
+    if (pathname === '/login' || pathname.startsWith('/login/')) return;
+    if (authStatus !== 'authenticated' || walletAddress) return;
+    let active = true;
+    const timers: ReturnType<typeof setTimeout>[] = [];
+
+    const tryReconnect = async (): Promise<boolean> => {
+      const cardano = (window as unknown as {
+        cardano?: Record<string, { isEnabled?: () => Promise<boolean> } | undefined>;
+      }).cardano;
+      if (!cardano) return false;
+      let saved: string | null = null;
+      try {
+        saved = localStorage.getItem('seyvixa-wallet-provider');
+      } catch {
+        // ignore
+      }
+      const candidates: Array<'lace' | 'eternl'> =
+        saved === 'eternl' ? ['eternl', 'lace'] : ['lace', 'eternl'];
+      for (const name of candidates) {
+        const provider = cardano[name];
+        if (!provider) continue;
+        try {
+          const enabled = provider.isEnabled ? await provider.isEnabled() : false;
+          if (enabled || saved === name) {
+            await connectWallet(name);
+            const addr = await getAddress();
+            if (active) setWalletAddress(addr);
+            return true;
+          }
+        } catch {
+          // Wallet locked or switched off testnet; user can click Connect wallet manually.
+        }
+      }
+      return false;
+    };
+
+    void tryReconnect().then((ok) => {
+      if (ok || !active) return;
+      for (const delay of [350, 1000]) {
+        timers.push(
+          setTimeout(() => {
+            if (active) void tryReconnect();
+          }, delay),
+        );
+      }
+    });
+
+    return () => {
+      active = false;
+      timers.forEach(clearTimeout);
+    };
+  }, [pathname, authStatus, walletAddress]);
+
   if (pathname === '/login' || pathname.startsWith('/login/')) {
     return <>{children}</>;
   }
@@ -224,9 +303,14 @@ export default function AppShell({ children }: { children: ReactNode }) {
     setWalletConnecting(true);
     setWalletError(null);
     try {
-      await connectWallet();
+      const conn = await connectWallet();
       const addr = await getAddress();
       setWalletAddress(addr);
+      try {
+        localStorage.setItem('seyvixa-wallet-provider', conn.walletName);
+      } catch {
+        // ignore
+      }
     } catch (err: unknown) {
       if (err instanceof WalletError) {
         setWalletError(err.message);
@@ -243,7 +327,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
       {/* Brand Header (pinned at top) — navigates back to landing page */}
       <div className="flex h-14 shrink-0 items-center justify-between border-b border-border px-3">
         <a
-          href={getLandingUrl()}
+          href={landingUrl}
           className="flex items-center gap-2.5 min-w-0"
           title="SEYVIXA — Back to Home"
         >
@@ -277,28 +361,38 @@ export default function AppShell({ children }: { children: ReactNode }) {
         )}
       </div>
 
-      {/* 5-Group Collapsible Navigation (compact + slim custom scrollbar) */}
-      <nav aria-label="Main navigation" className="sidebar-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain space-y-2 p-2">
+      {/* Workflow-first 2-Group Collapsible Navigation (6 primary items + collapsed Advanced / Evidence) */}
+      <nav aria-label="Main navigation" className="sidebar-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain space-y-3 p-2">
         {visibleGroups.map((group) => {
-          const isOpen = openGroups[group.id] ?? true;
+          const isOpen = openGroups[group.id] ?? group.defaultOpen;
+          const groupListId = `nav-group-${group.id}${isMobileDrawer ? '-mobile' : ''}`;
           return (
-            <div key={group.id} className="space-y-0.5">
+            <div key={group.id} className="space-y-1">
               {(!collapsed || isMobileDrawer) ? (
                 <button
                   type="button"
                   onClick={() => toggleGroup(group.id)}
                   aria-expanded={isOpen}
-                  className="flex w-full items-center justify-between rounded px-2 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground hover:text-foreground"
+                  aria-controls={groupListId}
+                  aria-label={`${group.label} navigation group (${group.items.length} links)`}
+                  className="flex w-full items-center justify-between rounded px-2 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground hover:bg-muted/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                 >
-                  <span>{group.label}</span>
+                  <span className="flex items-center gap-1.5">
+                    <span>{group.label}</span>
+                    {group.id === 'advanced_evidence' && (
+                      <span className="rounded bg-muted px-1.5 py-0.2 text-[9px] font-medium text-muted-foreground">
+                        {group.items.length}
+                      </span>
+                    )}
+                  </span>
                   <span aria-hidden="true">{isOpen ? '▾' : '▸'}</span>
                 </button>
               ) : (
                 <div className="my-1 border-t border-border" role="separator" />
               )}
 
-              {(isOpen || (collapsed && !isMobileDrawer)) && (
-                <ul className="space-y-0.5">
+              {(isOpen || (collapsed && !isMobileDrawer && group.id === 'primary_workflow')) && (
+                <ul id={groupListId} className="space-y-0.5">
                   {group.items.map((item) => {
                     const active =
                       pathname === item.href ||
@@ -307,9 +401,9 @@ export default function AppShell({ children }: { children: ReactNode }) {
                       <li key={item.id}>
                         <Link
                           href={item.href}
-                          title={item.label}
+                          title={item.subtitle ? `${item.label} (${item.subtitle})` : item.label}
                           aria-current={active ? 'page' : undefined}
-                          className={`flex min-h-8 items-center gap-2 rounded-md px-2.5 py-1 text-[12.5px] font-medium transition-colors ${
+                          className={`flex min-h-9 items-center gap-2 rounded-md px-2.5 py-1.5 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
                             collapsed && !isMobileDrawer ? 'justify-center' : ''
                           } ${
                             active
@@ -317,8 +411,17 @@ export default function AppShell({ children }: { children: ReactNode }) {
                               : 'text-muted-foreground hover:bg-muted hover:text-foreground'
                           }`}
                         >
-                          <GroupIcon groupId={group.id} />
-                          {(!collapsed || isMobileDrawer) && <span className="truncate">{item.label}</span>}
+                          <GroupIcon groupId={group.id} itemId={item.id} />
+                          {(!collapsed || isMobileDrawer) && (
+                            <span className="min-w-0 flex-1 leading-tight">
+                              <span className="block truncate">{item.label}</span>
+                              {item.subtitle && (
+                                <span className="block truncate text-[10px] font-normal text-muted-foreground">
+                                  {item.subtitle}
+                                </span>
+                              )}
+                            </span>
+                          )}
                         </Link>
                       </li>
                     );

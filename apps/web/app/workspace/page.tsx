@@ -11,6 +11,7 @@ import IntentGuardPanel from '../components/IntentGuardPanel';
 import SourceXPanel from '../components/SourceXPanel';
 import WorkflowPanel from '../components/WorkflowPanel';
 import DemoModeGuide from '../components/DemoModeGuide';
+import ProcurementSelector from '../components/ui/ProcurementSelector';
 import { WorkspaceData } from '../components/QuoteTable';
 import {
   fetchProcurementWithFallback,
@@ -173,6 +174,18 @@ function WorkspacePageInner() {
             </button>
           </div>
         </div>
+
+        <ProcurementSelector
+          procurementId={activeProcurementId}
+          onSelect={(id) => {
+            const nextId = id || DEFAULT_PROCUREMENT_ID;
+            window.sessionStorage.setItem('seyvixa-procurement-id', nextId);
+            setActiveProcurementId(nextId);
+          }}
+          onClear={handleResetToDemoProcurement}
+          onRefresh={() => loadProcurement(activeProcurementId)}
+          loading={isLoading}
+        />
 
         <DemoModeGuide />
 

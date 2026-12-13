@@ -88,8 +88,14 @@ const { default: TrustArenaModulePage } = await import('./trustarena/page.tsx');
 const render = (component: React.ElementType, props: Record<string, unknown> = {}) =>
   renderToStaticMarkup(React.createElement(component, props));
 
-test('NAV-01: 5 navigation groups exist and every href maps to a real App Router page.tsx (zero dead links)', () => {
-  assert.equal(NAV_GROUPS.length, 5);
+test('NAV-01: 2 workflow-first navigation groups exist (6 primary + collapsed Advanced/Evidence) and every href maps to a real App Router page.tsx (zero dead links)', () => {
+  assert.equal(NAV_GROUPS.length, 2);
+  assert.equal(NAV_GROUPS[0].id, 'primary_workflow');
+  assert.equal(NAV_GROUPS[0].defaultOpen, true);
+  assert.equal(NAV_GROUPS[0].items.length, 6);
+  assert.equal(NAV_GROUPS[1].id, 'advanced_evidence');
+  assert.equal(NAV_GROUPS[1].defaultOpen, false);
+
   const allItems = NAV_GROUPS.flatMap((g) => g.items);
   assert.ok(allItems.length >= 25, `Expected at least 25 nav items, got ${allItems.length}`);
 
@@ -106,7 +112,7 @@ test('NAV-01: 5 navigation groups exist and every href maps to a real App Router
 test('NAV-02: Role visibility & route guard helpers enforce owner access without fake roles', () => {
   assert.equal(getVisibleNavGroups(null).length, 0);
   const ownerGroups = getVisibleNavGroups('owner');
-  assert.equal(ownerGroups.length, 5);
+  assert.equal(ownerGroups.length, 2);
 
   assert.equal(canAccessPath('/', null), true);
   assert.equal(canAccessPath('/login', null), true);
@@ -117,7 +123,9 @@ test('NAV-02: Role visibility & route guard helpers enforce owner access without
 
   const match = findNavItemForPath('/ai/quoteshield');
   assert.equal(match?.item.id, 'quoteshield');
-  assert.equal(match?.group.id, 'ai_intelligence');
+  assert.equal(match?.item.label, 'Fraud check');
+  assert.equal(match?.item.subtitle, 'QuoteShield AI');
+  assert.equal(match?.group.id, 'advanced_evidence');
 });
 
 test('PROV-01: DataProvenanceBadge renders all 6 required provenance states and cache age', () => {

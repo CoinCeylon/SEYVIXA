@@ -4,6 +4,7 @@ import React, { useEffect, useId, useState } from 'react';
 import defaultSettlement from '../../mocks/settlement.json';
 import FallbackBadge from './FallbackBadge';
 import EscrowLifecycleTracker from './EscrowLifecycleTracker';
+import { ProofDetailsPanel } from './ui/Primitives';
 import type { ProcurementDetailResponse } from '@seyvixa/shared';
 import {
   PENDING_ESCROW_SESSION_KEY,
@@ -38,15 +39,18 @@ export interface CardanoEscrowCardProps {
 // DV5 B, Blueprint 4.3/13: stored state is evidence from the gateway, not independent verification.
 export function StoredSettlementSummary({ detail }: { detail: ProcurementDetailResponse }) {
   const hasLifecycleAmounts = Boolean(detail.escrow_lifecycle?.locked_amount_tada && detail.escrow_lifecycle?.script_address);
-  return <section aria-label="Stored Cardano Settlement" className="rounded-lg border border-slate-200 bg-white p-6 space-y-3 text-sm text-slate-800 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200">
-    <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Stored escrow actions and settlements</h2>
-    <p>Cardano testnet — test ADA has no monetary value. Buyer-controlled prototype escrow.</p>
-    <p className="text-slate-600 dark:text-slate-400">Stored gateway data. Chain records have not been independently verified by this screen.</p>
-    {detail.actions.length ? <ul className="list-disc space-y-1 pl-5 break-all">{detail.actions.map(action => <li key={action.id}>{action.action_type}: {action.status} — {action.id}</li>)}</ul> : <p>No stored actions available.</p>}
-    {detail.settlements.length ? <ul className="list-disc space-y-1 pl-5 break-all">{detail.settlements.map(tx => <li key={tx.id}>
-      {tx.kind}: {tx.status} — {tx.network === 'preprod' && tx.chain === 'cardano' && /^[0-9a-f]{64}$/.test(tx.tx_hash) ? <a className="font-medium text-indigo-700 dark:text-sky-400 underline" href={`https://preprod.cardanoscan.io/transaction/${tx.tx_hash}`} target="_blank" rel="noreferrer">View recorded transaction {tx.tx_hash}</a> : <span>Explorer link not available</span>}
-      {tx.escrow_utxo_ref && <span> — Escrow output: {tx.escrow_utxo_ref}</span>}
-    </li>)}</ul> : <p>No stored chain settlements available.</p>}
+  const escrowActions = detail.actions.filter(
+    (action) =>
+      action.action_type === 'ESCROW_LOCK' ||
+      action.action_type === 'ESCROW_RELEASE' ||
+      action.action_type === 'ESCROW_REFUND',
+  );
+  return <section aria-label="Stored Cardano Settlement" className="rounded-lg border border-slate-200 bg-white p-6 space-y-4 text-sm text-slate-800 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200">
+    <div>
+      <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Stored escrow actions and settlements</h2>
+      <p className="mt-1">Cardano testnet — test ADA has no monetary value. Buyer-controlled prototype escrow.</p>
+      <p className="text-slate-600 dark:text-slate-400">Stored gateway data. Chain records have not been independently verified by this screen.</p>
+    </div>
     <EscrowLifecycleTracker detail={detail} />
     {!hasLifecycleAmounts && <p className="text-slate-500 dark:text-slate-400">Locked amount and script address are not available in this summary.</p>}
     <CardanoEscrowCard
@@ -55,6 +59,16 @@ export function StoredSettlementSummary({ detail }: { detail: ProcurementDetailR
       initialLockActionId={detail.escrow_lifecycle?.lock_action_id ?? null}
       initialSettlementActionId={detail.escrow_lifecycle?.settlement_action_id ?? null}
     />
+    <ProofDetailsPanel
+      title="Proof details"
+      subtitle="Stored action IDs, transaction hashes & UTxO references"
+    >
+      {escrowActions.length ? <ul className="list-disc space-y-1 pl-5 break-all text-xs">{escrowActions.map(action => <li key={action.id}>{action.action_type}: {action.status} — {action.id}</li>)}</ul> : <p className="text-xs">No stored actions available.</p>}
+      {detail.settlements.length ? <ul className="list-disc space-y-1 pl-5 break-all text-xs">{detail.settlements.map(tx => <li key={tx.id}>
+        {tx.kind}: {tx.status} — {tx.network === 'preprod' && tx.chain === 'cardano' && /^[0-9a-f]{64}$/.test(tx.tx_hash) ? <a className="font-medium text-indigo-700 dark:text-sky-400 underline" href={`https://preprod.cardanoscan.io/transaction/${tx.tx_hash}`} target="_blank" rel="noreferrer">View recorded transaction {tx.tx_hash}</a> : <span>Explorer link not available</span>}
+        {tx.escrow_utxo_ref && <span> — Escrow output: {tx.escrow_utxo_ref}</span>}
+      </li>)}</ul> : <p className="text-xs">No stored chain settlements available.</p>}
+    </ProofDetailsPanel>
   </section>;
 }
 
