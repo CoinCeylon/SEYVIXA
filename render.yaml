@@ -57,7 +57,7 @@ services:
       - key: ESCROW_AMOUNT_TADA
         value: "5.000000"
       - key: GEMINI_MODEL
-        value: gemini-3-flash-preview
+        value: gemini-4-hydrogen
       - key: MIDNIGHT_INDEXER_URL
         value: https://indexer.preview.midnight.network/api/v4/graphql
       - key: MIDNIGHT_ELIGIBILITY_CONTRACT_ADDRESS
