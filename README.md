@@ -72,11 +72,19 @@
 
 ## Demo, Live Application & Judge Evidence Hub
 
-Judges can evaluate the complete technical proof—from live Cardano Preprod and Midnight Preview transactions to offline cryptographic receipt verification—directly from the links below.
+Judges can evaluate the complete technical proof—from live Cardano Preprod and Midnight Preview transactions to offline cryptographic receipt verification—directly from the official walkthrough and links below.
+
+<p align="center">
+  <a href="https://youtu.be/1ID21DeeMvA" target="_blank" rel="noopener noreferrer">
+    <img src="docs/assets/demo-video-thumbnail.png" alt="SEYVIXA TrustOS — Official Product Demonstration (Team AgniX | CoinCeylon UniHack 2026)" width="100%" />
+  </a>
+  <br />
+  <a href="https://youtu.be/1ID21DeeMvA" target="_blank" rel="noopener noreferrer"><strong>Watch Official Demo on YouTube</strong></a>
+</p>
 
 | Resource | Status | Access / Reference |
 |---|---|---|
-| **Demo Video (Narrated Walkthrough)** | Pending final narrated export | Script & shot plan: [`docs/pitch-deck-script.md`](docs/pitch-deck-script.md) · [`docs/runbooks/demo-storyboard-and-release-checklist.md`](docs/runbooks/demo-storyboard-and-release-checklist.md) · Uninterrupted 7-stage Chrome walkthrough verified 11 Dec 2026 (`docs/STATUS.md`) |
+| **Demo Video (Official Walkthrough)** | Live on YouTube | [Watch Official Demo on YouTube](https://youtu.be/1ID21DeeMvA) · Script & shot plan: [`docs/pitch-deck-script.md`](docs/pitch-deck-script.md) · [`docs/runbooks/demo-storyboard-and-release-checklist.md`](docs/runbooks/demo-storyboard-and-release-checklist.md) |
 | **Live Full-Stack Application** | Local deployment (no public cloud URL) | Console (`http://localhost:3000`) & Marketing Site (`http://localhost:5173`) via Docker Compose + Node 26 — see [Quick-Start](#quick-start-installation-guide) |
 | **Cardano Preprod Escrow Proof (DV4)** | Live & Confirmed | [`docs/evidence/DV4-live-preprod-proof.md`](docs/evidence/DV4-live-preprod-proof.md) · [Lock Tx `39ca871d...`](https://preprod.cardanoscan.io/transaction/39ca871de9e009a17ed4ccd15ecb1c5539a25c33b0cf8aae86745e7ce382c48a) · [Release Tx `fe1d7ee8...`](https://preprod.cardanoscan.io/transaction/fe1d7ee8721c8cff3b91b11846081ac331dba1bb0be0f080abc5dcf07ffe014c) |
 | **Midnight Preview ZK Proof (simulated issuer), recorded 11 Dec 2026** | Recorded earlier, not re-verified. Current code reports Level 2 — Simulated unless the exact ledger binding verifies | [`docs/evidence/T5.4-midnight-eligibility.md`](docs/evidence/T5.4-midnight-eligibility.md) · Contract `0845581b...ea3317` · Verify Tx `fe55976b...7c4e57` (Block `488478`) |
