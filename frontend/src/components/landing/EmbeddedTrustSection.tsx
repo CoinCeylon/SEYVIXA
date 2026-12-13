@@ -17,11 +17,11 @@ export const EmbeddedTrustSection: React.FC = () => {
             </div>
 
             <h2 className="text-3xl sm:text-4xl lg:text-[42px] font-extrabold tracking-[-0.03em] text-[#111118] leading-[1.12]">
-              Ship governed AI agents inside your workflow without rebuilding security.
+              Let AI agents buy for you without giving them your keys.
             </h2>
 
             <p className="text-xl sm:text-2xl text-[#707074] font-normal leading-snug">
-              Owner-controlled, zero-knowledge verified, and built around the authority layer.
+              Owner-approved, privately verified, and enforced by the gateway.
             </p>
 
             <div className="pt-2">
@@ -53,7 +53,7 @@ export const EmbeddedTrustSection: React.FC = () => {
         <div className="grid grid-cols-2 md:grid-cols-4 gap-8 pt-8 border-t border-[#E8E8EE]">
           <a href={consoleUrl("/trust")} className="group space-y-1.5 block">
             <h3 className="text-sm font-bold text-[#111118] group-hover:text-[#61308C] transition-colors">
-              Policy Gateway API
+              Policy Gateway
             </h3>
             <p className="text-xs text-[#707074] leading-relaxed">
               Evaluate every autonomous agent tool call against deterministic scopes and LKR spend caps.

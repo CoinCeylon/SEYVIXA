@@ -42,20 +42,20 @@ export const PublicLayout: React.FC = () => {
     {
       title: 'Product',
       dropdown: [
-        { name: 'AuthorityGraph', desc: 'Agent permission hierarchy and delegation control', href: '#diagram', icon: Layers },
-        { name: 'Permission Passport', desc: 'Verifiable cryptographic agent capabilities', href: '#features', icon: Shield },
-        { name: 'Guardian Firewall', desc: 'Real-time LLM execution inspection & blocking', href: '#features', icon: Lock },
-        { name: 'MoneyGuard', desc: 'Autonomous spending limits & merchant controls', href: '#features', icon: DollarSign },
-        { name: 'Proof-to-Release', desc: 'Cardano smart contract delivery escrow', href: '#blockchain', icon: CardanoIcon },
+        { name: 'Owner grants', desc: 'Scope-list permissions for the two AI agents', href: '#diagram', icon: Layers },
+        { name: 'Policy gateway', desc: 'Evaluate, then execute. The LLM never decides permissions', href: '#usecase', icon: Shield },
+        { name: 'Owner approval', desc: 'Wallet signature over the exact action', href: '#diagram', icon: Lock },
+        { name: 'Simulated LKR budget', desc: 'Budget limits. Test ADA is not payment for it', href: '#usecase', icon: DollarSign },
+        { name: 'Prototype escrow', desc: 'Buyer-controlled Cardano Preprod escrow', href: '#blockchain', icon: CardanoIcon },
       ]
     },
     {
       title: 'Solutions',
       dropdown: [
-        { name: 'Autonomous Enterprise Procurement', desc: 'Safe RFQ negotiation and supplier checkout', href: '#usecase' },
-        { name: 'Multi-Agent Swarm Governance', desc: 'Prevent unauthorized delegation & privilege escalation', href: '#diagram' },
-        { name: 'Financial Escrow Protection', desc: 'Smart contract fund locking until verified delivery', href: '#blockchain', icon: CardanoIcon },
-        { name: 'Zero-Knowledge Privacy', desc: 'Selective credential disclosure powered by Midnight', href: '#blockchain', icon: MidnightIcon },
+        { name: 'Guesthouse procurement', desc: 'Buy recurring supplies safely when AI agents do the legwork', href: '#usecase' },
+        { name: 'Agent permissions', desc: 'Keep Procurement and Finance Agents inside their grants', href: '#diagram' },
+        { name: 'Escrow on Cardano Preprod', desc: 'Test ADA held until the buyer accepts', href: '#blockchain', icon: CardanoIcon },
+        { name: 'Private supplier eligibility', desc: 'Prove eligibility without exposing the credential (Midnight)', href: '#blockchain', icon: MidnightIcon },
       ]
     },
     {
@@ -63,23 +63,15 @@ export const PublicLayout: React.FC = () => {
       href: '#ai-capabilities',
     },
     {
-      title: 'Blog',
-      href: '#latest',
-    },
-    {
       title: 'Demos',
       href: '#usecase',
     },
     {
-      title: 'Pricing',
-      href: '#pricing',
-    },
-    {
       title: 'Resources',
       dropdown: [
-        { name: 'Architecture Whitepaper', desc: 'Technical overview of SEYVIXA trust layers', href: '#diagram' },
+        { name: 'How it works', desc: 'Request, gateway, approval, escrow, receipt', href: '#diagram' },
         { name: 'Cardano & Midnight Integration', desc: 'Decentralized trust specification', href: '#blockchain' },
-        { name: 'TrustReplay Audits', desc: 'Verifiable agent action logs & compliance', href: '#features' },
+        { name: 'Signed receipts', desc: 'Receipt format v0, with an open verifier', href: '#blockchain' },
       ]
     }
   ];
@@ -253,10 +245,10 @@ export const PublicLayout: React.FC = () => {
             <div className="col-span-2 space-y-4">
               <Logo size="lg" />
               <p className="t-eyebrow text-[#61308C]">
-                Universal AI Agent Trust Infrastructure
+                Trust layer for AI agents in SME procurement
               </p>
               <p className="text-sm text-[#707074] leading-relaxed max-w-sm">
-                Your AI. Your Rules. Every Action Accountable. SEYVIXA governs external and custom AI agents with real-time authority graphs, guardian firewalls, and blockchain-backed financial escrow.
+                Let AI agents do the legwork, keep the final say. A gateway checks every protected action, the owner approves with a wallet signature, and a Cardano testnet escrow and signed receipt follow.
               </p>
               
               {/* Trust Badges */}
@@ -295,7 +287,7 @@ export const PublicLayout: React.FC = () => {
                 <li><a href="#blockchain" className="hover:text-[#111118] transition-colors">Developers & APIs</a></li>
                 <li><a href={consoleUrl("/settlement")} className="hover:text-[#111118] transition-colors flex items-center gap-1.5"><MidnightIcon className="w-3.5 h-3.5 text-[#111118]" /><span>Midnight ZK Privacy</span></a></li>
                 <li><a href={consoleUrl("/workspace")} className="hover:text-[#111118] transition-colors">Audit & Reports</a></li>
-                <li><Link to="/login" className="hover:text-[#111118] transition-colors">Security Whitepaper</Link></li>
+                <li><Link to="/login" className="hover:text-[#111118] transition-colors">Sign in</Link></li>
               </ul>
             </div>
 
@@ -310,7 +302,7 @@ export const PublicLayout: React.FC = () => {
                 <li><a href="#about" className="hover:text-[#111118] transition-colors">About Us</a></li>
                 <li><a href="#privacy" className="hover:text-[#111118] transition-colors">Privacy Policy</a></li>
                 <li><a href="#terms" className="hover:text-[#111118] transition-colors">Terms of Service</a></li>
-                <li><a href="#contact" className="hover:text-[#111118] transition-colors">Contact Engineering</a></li>
+                <li><a href="#contact" className="hover:text-[#111118] transition-colors">AgniX Team</a></li>
               </ul>
             </div>
           </div>
@@ -330,10 +322,9 @@ export const PublicLayout: React.FC = () => {
                 Cookie Preferences
               </button>
               <span className="hover:text-[#111118] cursor-pointer">Security Center</span>
-              <span className="hover:text-[#111118] cursor-pointer">Compliance & SOC2</span>
               <span className="hover:text-[#111118] cursor-pointer flex items-center gap-1.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-[#27976B]" />
-                All Systems Operational
+                Testnet prototype
               </span>
             </div>
           </div>

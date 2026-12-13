@@ -39,11 +39,11 @@ export const AgenticDiagramSection: React.FC = () => {
         {/* Section Heading matching Cube.dev exactly */}
         <div className="max-w-3xl mx-auto space-y-4">
           <div className="text-[12px] font-mono uppercase text-[#707074] tracking-[0.1em] font-medium">
-            THE NEXT GENERATION OF AGENT TRUST
+            FOR SMALL HOTELS AND GUESTHOUSES
           </div>
           <h2 className="text-3xl sm:text-4xl lg:text-[44px] font-extrabold tracking-[-0.03em] text-[#111118] leading-[1.15]">
-            The trust layer built for AI agents. <br />
-            And the owners they work for.
+            From request to receipt, <br />
+            the gateway checks every step.
           </h2>
           <p className="text-[17px] text-[#55555C] leading-[1.55] max-w-2xl mx-auto">
             As AI agents become more autonomous, they source suppliers and execute purchases without waiting for manual checks. SEYVIXA enforces deterministic policies, Midnight ZK proofs, and Cardano escrow — so every decision stays under owner authority.
@@ -58,13 +58,13 @@ export const AgenticDiagramSection: React.FC = () => {
         {/* The Exact 5-Column Grid Layout from Cube.dev (minmax(200px,260px) 1fr 540px 1fr minmax(200px,260px)) */}
         <div className="w-full max-w-[1248px] grid grid-cols-1 lg:grid-cols-[minmax(220px,260px)_minmax(48px,1fr)_540px_minmax(48px,1fr)_minmax(220px,260px)] items-center gap-6 lg:gap-0 text-left">
           
-          {/* COLUMN 1: REQUESTS AND TRIGGERS */}
+          {/* COLUMN 1: REQUESTS */}
           <div className="flex flex-col gap-3 justify-center pb-0 lg:pb-10">
             <div className="text-[11px] font-mono uppercase tracking-[0.08em] text-[#707074] font-medium text-center mb-1">
-              REQUESTS AND TRIGGERS
+              REQUESTS
             </div>
 
-            {/* Card 1: Human request */}
+            {/* Card 1: Owner request */}
             <div className="flex flex-col justify-center min-h-[96px] p-4 bg-[#F8F8FC] border border-[#E8E8EE] rounded-xl hover:bg-white hover:border-[#D0CEF2] transition-colors">
               <div className="flex gap-2 text-[#111118] mb-1.5">
                 <svg className="w-5 h-5 text-[#707074]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
@@ -78,7 +78,7 @@ export const AgenticDiagramSection: React.FC = () => {
               </div>
             </div>
 
-            {/* Card 2: Schedule or trigger */}
+            {/* Card 2: Supplier quote */}
             <div className="flex flex-col justify-center min-h-[96px] p-4 bg-[#F8F8FC] border border-[#E8E8EE] rounded-xl hover:bg-white hover:border-[#D0CEF2] transition-colors">
               <div className="flex gap-2 text-[#111118] mb-1.5">
                 <svg className="w-5 h-5 text-[#707074]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
