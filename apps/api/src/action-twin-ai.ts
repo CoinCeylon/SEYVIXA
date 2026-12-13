@@ -5,7 +5,7 @@
 import { z } from "zod";
 import type { ActionTwinExplanationEnhancer, ActionTwinMinimizedFacts } from "./action-twin.ts";
 
-const DEFAULT_GEMINI_MODEL = "gemini-3-flash-preview";
+const DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen";
 const DEFAULT_GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta";
 const TIMEOUT_MS = 8_000;
 
