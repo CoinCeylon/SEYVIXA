@@ -29,13 +29,11 @@ const STEP_RING_STYLES: Record<GuidedStepState, string> = {
 export interface WorkflowGuidedHeaderProps {
   detail: ProcurementDetailResponse | null;
   source: 'api' | 'mock' | null;
-  guidedDemoActive?: boolean;
 }
 
 export default function WorkflowGuidedHeader({
   detail,
   source,
-  guidedDemoActive = false,
 }: WorkflowGuidedHeaderProps) {
   const guidance = deriveWorkflowGuidance(detail, source);
   const { nextAction, steps, isMockOrCached } = guidance;
@@ -45,11 +43,7 @@ export default function WorkflowGuidedHeader({
       {/* Next-Action Card: one primary call to action */}
       <section
         aria-label="Recommended next action"
-        className={`rounded-xl border bg-card p-5 shadow-[0_1px_2px_rgba(17,17,24,0.04)] ${
-          guidedDemoActive
-            ? 'border-brand ring-2 ring-brand/25'
-            : 'border-border'
-        }`}
+        className="rounded-xl border border-border bg-card p-5 shadow-[0_1px_2px_rgba(17,17,24,0.04)]"
       >
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="space-y-1.5 min-w-0">
@@ -60,11 +54,6 @@ export default function WorkflowGuidedHeader({
               {isMockOrCached && (
                 <span className="inline-flex items-center rounded-full border border-amber-600/35 bg-amber-500/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-amber-900 dark:text-amber-300">
                   SAMPLE / CACHED DATA
-                </span>
-              )}
-              {guidedDemoActive && (
-                <span className="inline-flex items-center rounded-full border border-emerald-600/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-emerald-800 dark:text-emerald-300">
-                  GUIDED DEMO PATH
                 </span>
               )}
             </div>
@@ -113,9 +102,7 @@ export default function WorkflowGuidedHeader({
                   className={`group flex h-full flex-col justify-between gap-2.5 rounded-lg border p-3 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
                     isNextStep
                       ? 'border-brand bg-brand-tint/40'
-                      : guidedDemoActive
-                        ? 'border-brand/40 bg-background hover:border-brand'
-                        : 'border-border bg-background hover:border-brand/50 hover:bg-muted/30'
+                      : 'border-border bg-background hover:border-brand/50 hover:bg-muted/30'
                   }`}
                 >
                   <div className="space-y-1.5">

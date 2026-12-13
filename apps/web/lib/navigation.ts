@@ -14,7 +14,6 @@ export interface NavItemConfig {
   readonly group: NavGroupId;
   readonly allowedRoles: readonly EffectiveRole[];
   readonly description?: string;
-  readonly happyPath?: boolean;
 }
 
 export interface NavGroupConfig {
@@ -30,12 +29,12 @@ export const NAV_GROUPS: readonly NavGroupConfig[] = [
     label: 'WORKFLOW',
     defaultOpen: true,
     items: [
-      { id: 'overview', label: 'Overview', href: '/overview', group: 'primary_workflow', allowedRoles: ['owner'], happyPath: true },
-      { id: 'quotations', label: 'Quotations', href: '/quotations', group: 'primary_workflow', allowedRoles: ['owner'], happyPath: true },
-      { id: 'approvals', label: 'Approvals', href: '/approvals', group: 'primary_workflow', allowedRoles: ['owner'], happyPath: true },
-      { id: 'settlement-history', label: 'Settlement', href: '/settlement', group: 'primary_workflow', allowedRoles: ['owner'], happyPath: true },
-      { id: 'digital-receipts', label: 'Receipts', href: '/blockchain/receipts', group: 'primary_workflow', allowedRoles: ['owner'], happyPath: true },
-      { id: 'suppliers', label: 'Suppliers', href: '/suppliers', group: 'primary_workflow', allowedRoles: ['owner'], happyPath: true },
+      { id: 'overview', label: 'Overview', href: '/overview', group: 'primary_workflow', allowedRoles: ['owner'] },
+      { id: 'quotations', label: 'Quotations', href: '/quotations', group: 'primary_workflow', allowedRoles: ['owner'] },
+      { id: 'approvals', label: 'Approvals', href: '/approvals', group: 'primary_workflow', allowedRoles: ['owner'] },
+      { id: 'settlement-history', label: 'Settlement', href: '/settlement', group: 'primary_workflow', allowedRoles: ['owner'] },
+      { id: 'digital-receipts', label: 'Receipts', href: '/blockchain/receipts', group: 'primary_workflow', allowedRoles: ['owner'] },
+      { id: 'suppliers', label: 'Suppliers', href: '/suppliers', group: 'primary_workflow', allowedRoles: ['owner'] },
     ],
   },
   {
@@ -44,7 +43,7 @@ export const NAV_GROUPS: readonly NavGroupConfig[] = [
     defaultOpen: false,
     items: [
       { id: 'workspace', label: 'Procurement Workspace', href: '/workspace', group: 'advanced_evidence', allowedRoles: ['owner'] },
-      { id: 'midnight-verify', label: 'Supplier eligibility', subtitle: 'Midnight', href: '/blockchain/midnight', group: 'advanced_evidence', allowedRoles: ['owner'], happyPath: true },
+      { id: 'midnight-verify', label: 'Supplier eligibility', subtitle: 'Midnight', href: '/blockchain/midnight', group: 'advanced_evidence', allowedRoles: ['owner'] },
       { id: 'cardano-escrow', label: 'Escrow details', subtitle: 'Cardano', href: '/blockchain/cardano', group: 'advanced_evidence', allowedRoles: ['owner'] },
       { id: 'trust-center', label: 'Trust & Approval Centre', href: '/trust', group: 'advanced_evidence', allowedRoles: ['owner'] },
       { id: 'transactions', label: 'Transactions', href: '/transactions', group: 'advanced_evidence', allowedRoles: ['owner'] },
