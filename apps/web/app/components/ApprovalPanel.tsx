@@ -16,6 +16,7 @@ import {
   type StoredApprovedLockSession,
 } from '../../lib/dv3-flows';
 import { connectWallet, getAddress, WalletError } from '../../lib/wallet';
+import { ProofDetailsPanel } from './ui/Primitives';
 
 export interface ActionItem {
   procurement_id: string;
@@ -539,23 +540,28 @@ export default function ApprovalPanel({
               </span>
             </div>
           </div>
-          <div className="bg-background rounded-lg border border-border p-4 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Gateway-Computed Canonical Action Hash (SHA-256)
-              </span>
-              <button
-                type="button"
-                onClick={handleCopyHash}
-                className="text-xs text-muted-foreground hover:text-foreground transition-colors font-mono"
-              >
-                {copied ? 'Copied!' : 'Copy Hash'}
-              </button>
+          <ProofDetailsPanel
+            title="Proof details"
+            subtitle="Gateway-computed canonical SHA-256 action hash"
+          >
+            <div className="bg-background rounded-lg border border-border p-3 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Gateway-Computed Canonical Action Hash (SHA-256)
+                </span>
+                <button
+                  type="button"
+                  onClick={handleCopyHash}
+                  className="text-xs text-muted-foreground hover:text-foreground transition-colors font-mono"
+                >
+                  {copied ? 'Copied!' : 'Copy Hash'}
+                </button>
+              </div>
+              <div className="p-3 bg-muted/60 rounded border border-border font-mono text-xs text-foreground break-all select-all">
+                {computedHash}
+              </div>
             </div>
-            <div className="p-3 bg-muted/60 rounded border border-border font-mono text-xs text-foreground break-all select-all">
-              {computedHash}
-            </div>
-          </div>
+          </ProofDetailsPanel>
         </div>
       ) : (
       /* Exact Stored Action Details (Mock Fixture or Explicit Action Prop) */

@@ -405,6 +405,52 @@ export function NoProcurementState({
   );
 }
 
+/**
+ * Progressive disclosure wrapper for technical proof data (hashes, tx IDs, nonces, raw policy JSON).
+ * Keeps verdicts and primary actions visible above the fold while preserving full verifiable evidence.
+ */
+export function ProofDetailsPanel({
+  title = 'Proof details',
+  subtitle = 'Hashes, transaction IDs & technical parameters',
+  defaultOpen = false,
+  children,
+}: {
+  title?: string;
+  subtitle?: string;
+  defaultOpen?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <details
+      open={defaultOpen || undefined}
+      className="group rounded-lg border border-border bg-muted/20"
+    >
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3.5 py-2.5 text-xs font-semibold text-foreground select-none hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand rounded-lg">
+        <span className="flex flex-wrap items-center gap-2 min-w-0">
+          <span className="font-semibold text-foreground">{title}</span>
+          {subtitle && (
+            <span className="font-normal text-[11px] text-muted-foreground">
+              {subtitle}
+            </span>
+          )}
+        </span>
+        <span
+          aria-hidden="true"
+          className="shrink-0 font-mono text-[11px] text-muted-foreground transition-transform group-open:rotate-90"
+        >
+          ▸
+        </span>
+      </summary>
+      <div className="border-t border-border px-3.5 py-3 space-y-3">
+        <p className="text-[11px] text-muted-foreground">
+          Technical references only — a hash or transaction ID alone is never proof without signature and ledger verification.
+        </p>
+        {children}
+      </div>
+    </details>
+  );
+}
+
 /** Shared honest "Not connected" destination for nav items with no backend endpoint yet. */
 export function NotConnectedPage({
   title,
