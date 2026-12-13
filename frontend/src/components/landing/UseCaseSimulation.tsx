@@ -14,7 +14,7 @@ export const UseCaseSimulation: React.FC = () => {
             Keep authority in your hands.
           </h2>
           <p className="text-[17px] text-[#55555C] leading-[1.55] max-w-2xl mx-auto">
-            See how SEYVIXA intercepts, inspects, and cryptographically governs autonomous agent tool calls before executing model inference or financial settlement.
+            Example: a guesthouse owner asks the Procurement Agent to buy linen. The gateway checks the request against the owner's grants and budget. Only after the owner signs does the gateway act. Illustrative diagram.
           </p>
         </div>
 

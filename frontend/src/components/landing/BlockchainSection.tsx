@@ -12,13 +12,13 @@ export const BlockchainSection: React.FC = () => {
         {/* Section Heading matching Cube.dev exact typography */}
         <div className="max-w-3xl mx-auto space-y-4">
           <div className="text-[12px] font-mono uppercase text-[#707074] tracking-[0.1em] font-medium">
-            DECENTRALIZED ARCHITECTURE
+            TESTNET PROTOTYPE
           </div>
           <h2 className="text-3xl sm:text-4xl lg:text-[44px] font-extrabold tracking-[-0.03em] text-[#111118] leading-[1.15]">
-            Privacy and financial trust, built into the foundation.
+            Private supplier checks. Payment held until you accept.
           </h2>
           <p className="text-[17px] text-[#55555C] leading-[1.55] max-w-2xl mx-auto">
-            Combining Cardano's determinism for financial escrow with Midnight's zero-knowledge proofs for data privacy. No private business data is ever exposed publicly on-chain.
+            Midnight proves a supplier is eligible without exposing private credentials. A Cardano testnet escrow holds test ADA until the buyer accepts. Test networks only, no real money. Personal and confidential business data is not put on-chain.
           </p>
         </div>
 
@@ -47,7 +47,7 @@ export const BlockchainSection: React.FC = () => {
 
               {/* Description */}
               <p className="text-sm text-[#55555C] leading-relaxed">
-                Autonomous AI agents cannot be given direct access to corporate bank accounts without guardrails. Cardano smart contracts act as programmatic escrow, locking funds conditionally until real-world delivery milestones are verified.
+                AI agents should never hold your money. A Cardano Preprod smart contract locks test ADA for an approved purchase, and release or refund follows the rules in the contract. This is a buyer-controlled prototype escrow, not a neutral or trustless one.
               </p>
 
               {/* Core Capabilities */}
@@ -59,7 +59,7 @@ export const BlockchainSection: React.FC = () => {
                   <div>
                     <h4 className="text-xs font-bold text-[#111118]">Smart Contract Escrow</h4>
                     <p className="text-xs text-[#707074] leading-relaxed mt-0.5">
-                      Funds are held securely in non-custodial script addresses, inaccessible by rogue agents.
+                      Test ADA sits at a script address. Agents have no key to it.
                     </p>
                   </div>
                 </li>
@@ -71,7 +71,7 @@ export const BlockchainSection: React.FC = () => {
                   <div>
                     <h4 className="text-xs font-bold text-[#111118]">Conditional Payment Release</h4>
                     <p className="text-xs text-[#707074] leading-relaxed mt-0.5">
-                      Automated release only occurs when Proof-to-Release cryptographic receipts match contract terms.
+                      The escrow datum commits to the exact action the owner approved.
                     </p>
                   </div>
                 </li>
@@ -83,7 +83,7 @@ export const BlockchainSection: React.FC = () => {
                   <div>
                     <h4 className="text-xs font-bold text-[#111118]">Immutable Transaction Records</h4>
                     <p className="text-xs text-[#707074] leading-relaxed mt-0.5">
-                      Every authorized settlement creates a tamper-proof audit trail on the Cardano Preprod ledger.
+                      Lock and release are Cardano Preprod transactions you can look up. The signed receipt records the result.
                     </p>
                   </div>
                 </li>
@@ -95,7 +95,7 @@ export const BlockchainSection: React.FC = () => {
             <div className="pt-5 border-t border-[#E8E8EE] flex items-center justify-between">
               <span className="text-xs font-mono text-[#707074] flex items-center gap-1.5">
                 <CardanoIcon className="w-3.5 h-3.5" color="#0033ad" />
-                <span>Cardano Preprod Testnet Integrated</span>
+                <span>Cardano Preprod testnet · test ADA has no monetary value</span>
               </span>
               <a 
                 href={consoleUrl("/settlement")}
@@ -129,7 +129,7 @@ export const BlockchainSection: React.FC = () => {
 
               {/* Description */}
               <p className="text-sm text-[#55555C] leading-relaxed">
-                Enterprises cannot risk leaking sensitive tax identification, owner bank balances, or proprietary supplier pricing. Midnight allows agents to prove eligibility and business authority without revealing underlying data.
+                A guesthouse should not have to see a supplier's private paperwork, and a supplier should not have to publish it. Midnight lets a supplier prove one claim, eligibility, without revealing the credential behind it. Check the Level label in the app for what is live and what is simulated.
               </p>
 
               {/* Core Capabilities */}
@@ -141,7 +141,7 @@ export const BlockchainSection: React.FC = () => {
                   <div>
                     <h4 className="text-xs font-bold text-[#111118]">Private Identity Verification</h4>
                     <p className="text-xs text-[#707074] leading-relaxed mt-0.5">
-                      Agents verify corporate solvency and registration without disclosing private financial statements.
+                      The verifier learns the eligibility result, not the credential.
                     </p>
                   </div>
                 </li>
@@ -153,7 +153,7 @@ export const BlockchainSection: React.FC = () => {
                   <div>
                     <h4 className="text-xs font-bold text-[#111118]">Selective Disclosure</h4>
                     <p className="text-xs text-[#707074] leading-relaxed mt-0.5">
-                      Specify exact parameters that can be verified while keeping personal identification cryptographically shielded.
+                      The proof is bound to the specific supplier being requested.
                     </p>
                   </div>
                 </li>
@@ -165,7 +165,7 @@ export const BlockchainSection: React.FC = () => {
                   <div>
                     <h4 className="text-xs font-bold text-[#111118]">Compact ZK SNARKs</h4>
                     <p className="text-xs text-[#707074] leading-relaxed mt-0.5">
-                      Fast, mathematical attestations validated within milliseconds by the Guardian AI Firewall.
+                      The gateway checks the proof before it will prepare any escrow.
                     </p>
                   </div>
                 </li>

@@ -4,10 +4,8 @@ import { AgenticDiagramSection } from '../../components/landing/AgenticDiagramSe
 import { EmbeddedTrustSection } from '../../components/landing/EmbeddedTrustSection';
 import { AiCapabilitiesSection } from '../../components/landing/AiCapabilitiesSection';
 import { GovernedGovernanceSection } from '../../components/landing/GovernedGovernanceSection';
-import { UserStoriesSection } from '../../components/landing/UserStoriesSection';
 import { BlockchainSection } from '../../components/landing/BlockchainSection';
 import { UseCaseSimulation } from '../../components/landing/UseCaseSimulation';
-import { LatestChangelogSection } from '../../components/landing/LatestChangelogSection';
 import { FinalCta } from '../../components/landing/FinalCta';
 
 export const LandingPage: React.FC = () => {
@@ -29,7 +27,6 @@ export const LandingPage: React.FC = () => {
       <GovernedGovernanceSection />
 
       {/* 5. Customer Stories & User Reviews (Screenshot 5: Brex Top Card + 3 Review Cards Alcon, Drata, Webflow) */}
-      <UserStoriesSection />
 
       {/* 6. Dual Blockchain Trust Layer: Cardano Escrow & Midnight ZK Privacy */}
       <BlockchainSection />
@@ -38,7 +35,6 @@ export const LandingPage: React.FC = () => {
       <UseCaseSimulation />
 
       {/* 8. Latest in SEYVIXA & Changelog (Screenshot 6: 3 Dark Cards + 4 Changelog Horizontal Pills) */}
-      <LatestChangelogSection />
 
       {/* 9. Dark Shimmer CTA Section with Dual Action Cards */}
       <FinalCta />
