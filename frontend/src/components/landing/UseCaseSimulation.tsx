@@ -20,7 +20,7 @@ export const UseCaseSimulation: React.FC = () => {
 
         {/* Animated SEYVIXA Trust Workflow SVG */}
         <div className="w-full max-w-[1160px] mx-auto pt-2">
-          <img
+          <img loading="lazy" decoding="async"
             src="/seyvixa-logo-flow.svg"
             alt="SEYVIXA trust workflow: AI agent propose, Owner approval, SEYVIXA trust gateway, AI models, and Cardano & Midnight settlement"
             className="w-full h-auto block mx-auto"
