@@ -82,10 +82,19 @@ export default function DigitalReceiptsPage() {
       <div className="mx-auto max-w-[1200px] space-y-6">
         <div className="sx-no-print space-y-5">
           <PageHeader
-            title="Digital Receipts"
-            subtitle="Signed, tamper-evident verification receipts (receipt.v0) for settled procurements."
-            breadcrumbs={[{ label: 'Blockchain & Settlement' }, { label: 'Digital Receipts' }]}
+            title="Receipts"
+            productSubtitle="receipt.v0"
+            subtitle="Inspect and verify the signed procurement receipt against the published SEYVIXA key and Cardano Preprod settlement."
+            breadcrumbs={[{ label: 'Workflow', href: '/overview' }, { label: 'Receipts' }]}
             badge={headerBadge}
+            actions={
+              <Link
+                href="/overview"
+                className="rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted"
+              >
+                Back to Overview
+              </Link>
+            }
           />
 
           <ProcurementSelector

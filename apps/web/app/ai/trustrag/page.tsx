@@ -55,11 +55,12 @@ export default function TrustRagModulePage() {
     <main className="p-6">
       <div className="mx-auto max-w-[1200px] space-y-6">
         <PageHeader
-          title="TrustRAG"
-          subtitle="Permission-aware knowledge & evidence explorer. Inspect owner-scoped quotations, active grant scopes, and Policy Gateway access decisions."
+          title="Evidence lookup"
+          productSubtitle="TrustRAG"
+          subtitle="Inspect owner-scoped quotations, active grant scopes, and Policy Gateway access decisions."
           breadcrumbs={[
-            { label: 'AI Intelligence', href: '/ai' },
-            { label: 'TrustRAG' },
+            { label: 'Advanced / Evidence', href: '/ai' },
+            { label: 'Evidence lookup' },
           ]}
           badge={
             <DataProvenanceBadge

@@ -62,11 +62,12 @@ export default function ActionTwinModulePage() {
         </div>
 
         <PageHeader
-          title="ActionTwin AI"
-          subtitle="Read-only digital-twin scenario analysis showing financial impact, policy/permission checks, and before/after budget state prior to owner authorization."
+          title="Dry-run preview"
+          productSubtitle="ActionTwin AI"
+          subtitle="Preview budget impact and policy checks in read-only mode before signing an approval. Zero funds moved."
           breadcrumbs={[
-            { label: 'AI Intelligence', href: '/ai' },
-            { label: 'ActionTwin AI' },
+            { label: 'Advanced / Evidence', href: '/ai' },
+            { label: 'Dry-run preview' },
           ]}
           badge={
             <DataProvenanceBadge

@@ -45,11 +45,12 @@ export default function SourceXModulePage() {
     <main className="p-6">
       <div className="mx-auto max-w-[1200px] space-y-6">
         <PageHeader
-          title="SourceX AI"
-          subtitle="Live Sri Lankan supplier research, DNS-pinned HTTPS evidence extraction, duplicate detection, and 6-stage lifecycle classification. Discovered suppliers are never automatically verified."
+          title="Supplier discovery"
+          productSubtitle="SourceX AI"
+          subtitle="Find candidate Sri Lankan suppliers with evidence snippets. Discovered suppliers are never automatically verified."
           breadcrumbs={[
-            { label: 'AI Intelligence', href: '/ai' },
-            { label: 'SourceX AI' },
+            { label: 'Advanced / Evidence', href: '/ai' },
+            { label: 'Supplier discovery' },
           ]}
           badge={
             <DataProvenanceBadge

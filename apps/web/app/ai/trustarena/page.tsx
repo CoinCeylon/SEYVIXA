@@ -74,11 +74,12 @@ export default function TrustArenaModulePage() {
         </div>
 
         <PageHeader
-          title="TrustArena"
-          subtitle="Adversarial AI security testing harness measuring unauthorized execution, confidential data leakage, budget enforcement, and SSRF resilience."
+          title="Security tests"
+          productSubtitle="TrustArena"
+          subtitle="Offline adversarial test harness measuring unauthorized execution, data leakage, budget enforcement, and SSRF resilience."
           breadcrumbs={[
-            { label: 'AI Intelligence', href: '/ai' },
-            { label: 'TrustArena' },
+            { label: 'Advanced / Evidence', href: '/ai' },
+            { label: 'Security tests' },
           ]}
           badge={
             <DataProvenanceBadge

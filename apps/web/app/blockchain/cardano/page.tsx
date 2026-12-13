@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import Link from 'next/link';
 import { StoredSettlementSummary } from '../../components/CardanoEscrowCard';
 import GatewayNotice from '../../components/GatewayNotice';
 import SignInRequired from '../../components/SignInRequired';
@@ -30,13 +31,22 @@ export default function CardanoEscrowPage() {
     <main className="p-6">
       <div className="mx-auto max-w-[1200px] space-y-6">
         <PageHeader
-          title="Cardano Escrow"
-          subtitle="Cardano Preprod buyer-controlled prototype escrow lifecycle, UTxO state, and reconciliation."
-          breadcrumbs={[{ label: 'Blockchain & Settlement' }, { label: 'Cardano Escrow' }]}
+          title="Escrow details"
+          productSubtitle="Cardano Preprod"
+          subtitle="Inspect buyer-controlled prototype escrow status, UTxO references, and reconciliation on Cardano testnet (test ADA is not payment)."
+          breadcrumbs={[{ label: 'Advanced / Evidence', href: '/settlement' }, { label: 'Escrow details' }]}
           badge={
             <DataProvenanceBadge
               state={!detail ? 'UNAVAILABLE' : source === 'api' ? 'DETERMINISTIC FALLBACK' : 'CACHED'}
             />
+          }
+          actions={
+            <Link
+              href="/settlement"
+              className="rounded-md bg-brand px-3 py-1.5 text-xs font-semibold text-brand-on hover:bg-brand-hover"
+            >
+              Open Settlement →
+            </Link>
           }
         />
 

@@ -102,11 +102,12 @@ export default function QuoteShieldModulePage() {
     <main className="p-6">
       <div className="mx-auto max-w-[1200px] space-y-6">
         <PageHeader
-          title="QuoteShield AI"
-          subtitle="Cryptographic Ed25519 quotation authentication, immutable revision binding, payee-address verification, and fraud/prompt-injection inspection."
+          title="Fraud check"
+          productSubtitle="QuoteShield AI"
+          subtitle="Verify supplier quotation signatures, catch price anomalies or prompt-injection attempts, and bind exact quote revisions before approval."
           breadcrumbs={[
-            { label: 'AI Intelligence', href: '/ai' },
-            { label: 'QuoteShield AI' },
+            { label: 'Advanced / Evidence', href: '/ai' },
+            { label: 'Fraud check' },
           ]}
           badge={
             <DataProvenanceBadge

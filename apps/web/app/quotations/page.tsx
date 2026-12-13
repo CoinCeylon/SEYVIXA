@@ -9,7 +9,7 @@ import SignInRequired from '../components/SignInRequired';
 import DataProvenanceBadge from '../components/ui/DataProvenanceBadge';
 import PageHeader from '../components/ui/PageHeader';
 import ProcurementSelector from '../components/ui/ProcurementSelector';
-import { NoProcurementState, SkeletonLoader } from '../components/ui/Primitives';
+import { EmptyState, NoProcurementState, SkeletonLoader } from '../components/ui/Primitives';
 import {
   DEFAULT_PROCUREMENT_ID,
   useActiveProcurement,
@@ -33,20 +33,28 @@ export default function QuotationsPage() {
       <div className="mx-auto max-w-[1200px] space-y-6">
         <PageHeader
           title="Quotations"
-          subtitle="Supplier quotations and cryptographic QuoteShield authenticity statuses for the active procurement."
-          breadcrumbs={[{ label: 'Main Workspace' }, { label: 'Quotations' }]}
+          subtitle="Compare supplier offers and fraud check statuses before checking eligibility or approving a purchase."
+          breadcrumbs={[{ label: 'Workflow', href: '/overview' }, { label: 'Quotations' }]}
           badge={
             <DataProvenanceBadge
               state={!detail ? 'UNAVAILABLE' : source === 'api' ? 'DETERMINISTIC FALLBACK' : 'CACHED'}
             />
           }
           actions={
-            <Link
-              href="/ai/quoteshield"
-              className="rounded-md bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground hover:bg-primary/90"
-            >
-              Open QuoteShield AI →
-            </Link>
+            <>
+              <Link
+                href="/ai/quoteshield"
+                className="rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted"
+              >
+                Fraud check (QuoteShield AI)
+              </Link>
+              <Link
+                href="/blockchain/midnight"
+                className="rounded-md bg-brand px-3 py-1.5 text-xs font-semibold text-brand-on hover:bg-brand-hover"
+              >
+                Next: Supplier check →
+              </Link>
+            </>
           }
         />
 
@@ -67,23 +75,46 @@ export default function QuotationsPage() {
         ) : loading && !detail ? (
           <SkeletonLoader rows={3} />
         ) : detail ? (
-          <>
-            <QuoteShieldPanel
-              authenticity={detail.quote_authenticity}
-              quotesCount={detail.quotes.length}
-              source={source === 'api' ? 'api' : 'mock'}
-              mode="evidence"
+          detail.quotes.length === 0 ? (
+            <EmptyState
+              title="No supplier quotations recorded yet"
+              description="Discover suppliers or submit a supplier quote before checking eligibility and approving a purchase."
+              action={
+                <div className="flex flex-wrap justify-center gap-2">
+                  <Link
+                    href="/suppliers"
+                    className="rounded-md bg-brand px-4 py-2 text-xs font-semibold text-brand-on hover:bg-brand-hover"
+                  >
+                    Find suppliers →
+                  </Link>
+                  <Link
+                    href="/ai/quoteshield"
+                    className="rounded-md border border-border bg-card px-4 py-2 text-xs font-medium text-foreground hover:bg-muted"
+                  >
+                    Submit a quotation
+                  </Link>
+                </div>
+              }
             />
-            <QuoteTable
-              quotes={detail.quotes.map((q) => ({
-                ...q,
-                quote_data: (q.quote_data && typeof q.quote_data === 'object' && !Array.isArray(q.quote_data)
-                  ? q.quote_data
-                  : {}) as Record<string, unknown>,
-              }))}
-              quoteAuthenticity={detail.quote_authenticity}
-            />
-          </>
+          ) : (
+            <>
+              <QuoteShieldPanel
+                authenticity={detail.quote_authenticity}
+                quotesCount={detail.quotes.length}
+                source={source === 'api' ? 'api' : 'mock'}
+                mode="evidence"
+              />
+              <QuoteTable
+                quotes={detail.quotes.map((q) => ({
+                  ...q,
+                  quote_data: (q.quote_data && typeof q.quote_data === 'object' && !Array.isArray(q.quote_data)
+                    ? q.quote_data
+                    : {}) as Record<string, unknown>,
+                }))}
+                quoteAuthenticity={detail.quote_authenticity}
+              />
+            </>
+          )
         ) : null}
       </div>
     </main>
