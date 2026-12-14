@@ -564,11 +564,29 @@ Edit `.env` locally (never commit `.env` or real keys). The services refuse to s
 - `SESSION_COOKIE_SECURE=false` — add this line when you open the console over plain `http://localhost`; otherwise some browsers drop the `Secure` session cookie and sign-in appears to do nothing.
 
 **Optional (each falls back honestly and is labelled in the UI when omitted):**
-- `GEMINI_API_KEY` (`gemini-3-flash-preview`) — live advisory AI; without it TrustRAG uses its labelled deterministic fallback.
+- `GEMINI_API_KEY` (`gemini-4-hydrogen` default; `gemini-3-flash-preview` also supported) — live advisory AI; without it TrustRAG uses its labelled deterministic fallback.
 - `SERPER_API_KEY` — live Sri Lankan SourceX discovery.
 - `MIDNIGHT_ELIGIBILITY_CONTRACT_ADDRESS` — set to the deployed Preview contract (`0845581b...ea3317`, full address in [`docs/evidence/T5.4-midnight-eligibility.md`](docs/evidence/T5.4-midnight-eligibility.md)) for a live Level 1 check; omitted, the app shows Level 2 (simulated).
+- `FIREBASE_API_KEY` (and `FIREBASE_*`) — enables Google/GitHub OAuth on the console; omit to sign in locally with `DEMO_OWNER_LOGIN` / `DEMO_OWNER_PASSWORD`.
 
-> **No wallet or API keys needed to explore:** sign-in, creating a procurement, quotes, policy decisions, the budget guard and the Screen 2 decision log work without a wallet. A live escrow lock/release needs a Lace or Eternl wallet on Preprod with test ADA (step 4 below).
+#### How to Obtain API Keys & Testnet Funds (For Local Evaluation)
+
+> **Fastest option for judges (zero keys required):** You can evaluate the live full-stack app immediately on Render at [`https://seyvixa-landing.onrender.com`](https://seyvixa-landing.onrender.com) and [`https://seyvixa-console.onrender.com`](https://seyvixa-console.onrender.com) (allow ~30–50s on the first request if the free-tier service is waking up).
+
+If you prefer to run locally, copy `.env.example` to `.env` (no real keys are committed) and obtain free-tier keys below:
+
+| Variable(s) | Required? | Where to Obtain (Free Tier) | How to Set Up |
+|---|---|---|---|
+| `BLOCKFROST_PROJECT_ID` | **Required** (for API startup & Cardano Preprod) | [blockfrost.io](https://blockfrost.io) | Sign up free → **Add Project** → select **Cardano Preprod** → copy the `preprod...` Project ID into `.env`. |
+| `GEMINI_API_KEY` | Optional | [Google AI Studio](https://aistudio.google.com/apikey) | Sign in with Google → **Create API key** → paste into `.env`. Without it, AI modules use labelled deterministic fallbacks. |
+| `SERPER_API_KEY` | Optional | [serper.dev](https://serper.dev) | Sign up (2,500 free queries) → copy API key from dashboard into `.env` to enable live Sri Lankan supplier web search in SourceX AI. |
+| `FIREBASE_API_KEY` & `FIREBASE_*` | Optional | [Firebase Console](https://console.firebase.google.com) | Create a free project → **Authentication** → enable Google/GitHub → **Project Settings → Web App** config. Local username/password login works without Firebase. |
+| `MIDNIGHT_ELIGIBILITY_CONTRACT_ADDRESS` | Optional | Public Preview contract in [`docs/evidence/T5.4-midnight-eligibility.md`](docs/evidence/T5.4-midnight-eligibility.md) | Copy the deployed Midnight Preview contract address (`0845581b9ea04ebc86594245ce5e4003c87527bda9cb169ecd62ce8a98ea3317`) into `.env`; no API key needed (public Preview indexer). |
+| `PROCUREMENT_AGENT_CREDENTIAL`, `FINANCE_AGENT_CREDENTIAL`, `CONNECTOR_GATEWAY_CREDENTIAL`, `GRANT_INTEGRITY_KEY` | **Required** (local secrets) | Generated locally (no account) | Run `node -e "console.log('sva_' + require('node:crypto').randomBytes(32).toString('base64url'))"` four times and paste each value into `.env`. |
+| `RECEIPT_SIGNING_PRIVATE_KEY` | **Required** (local Ed25519 key) | Generated locally (no account) | Run `node tools/keygen/generate-receipt-key.mjs --write-env .env --write-public ./local-receipt-public.json`. |
+| Cardano Preprod Wallet + Test ADA | Optional (for live escrow lock/release) | [Lace Wallet](https://www.lace.io) + [Cardano Preprod Faucet](https://docs.cardano.org/cardano-testnets/tools/faucet) | Install Lace → switch network to **Preprod** → request free `tADA` (`> 5 tADA`) from the faucet. |
+
+> **No wallet or optional API keys needed to explore:** sign-in, creating a procurement, quotes, policy decisions, the budget guard and the Screen 2 decision log work without a wallet. A live escrow lock/release needs a Lace or Eternl wallet on Preprod with test ADA (step 4 below).
 
 ### 2. Start PostgreSQL, Run Migrations & Seed (Fresh DB Only)
 
